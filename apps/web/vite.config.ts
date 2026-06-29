@@ -5,6 +5,11 @@ import { defineConfig } from "vite";
 
 export default defineConfig({
   plugins: [react(), tailwindcss()],
+  // The single `.env.local` lives at the monorepo root (see DEVOPS.md), not in
+  // apps/web — point Vite there so `VITE_*` vars (gateway URL/token) inline at
+  // build. Without this the prod bundle ships an empty token and the assistant
+  // 401s, since `bun run build` doesn't forward the root env into Vite's cwd.
+  envDir: fileURLToPath(new URL("../..", import.meta.url)),
   resolve: {
     alias: {
       "@web": fileURLToPath(new URL("./src", import.meta.url)),
