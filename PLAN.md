@@ -74,7 +74,7 @@ Goal: the core IP — live view of what's running on localhost, pinnable. *(Opus
 
 - [x] Daemon: `lsof -iTCP -sTCP:LISTEN` discovery of listening ports + TCP-connect health probe; HTTP HEAD/GET for title/favicon where available
 - [x] Status engine: per-service online/offline, pushed over SSE on change (no client polling); cheap interval, debounced
-- [ ] `/api/services` CRUD: pin/add (port + optional name), rename (override), remove; persisted to the JSON store
+- [x] `/api/services` CRUD: pin/add (port + optional name), rename (override), remove; persisted to the JSON store
 - [ ] Frontend services rail: list with status dots, name/port/icon, add + edit + remove, online/offline states matching the mockup
 - [ ] Tests: lsof parser, probe logic, name-override precedence
 

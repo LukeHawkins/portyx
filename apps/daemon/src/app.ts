@@ -1,5 +1,11 @@
 import { join } from "node:path";
-import { configRoutes, eventRoutes, healthRoutes, wallpaperRoutes } from "@daemon/routes";
+import {
+  configRoutes,
+  eventRoutes,
+  healthRoutes,
+  serviceRoutes,
+  wallpaperRoutes,
+} from "@daemon/routes";
 import { ConfigStore, EventBus, ServiceMonitor, WallpaperStore } from "@daemon/services";
 import { Hono } from "hono";
 import { serveStatic } from "hono/bun";
@@ -43,6 +49,7 @@ export function createApp(store: ConfigStore, bus: EventBus, options: AppOptions
   app.route("/api/health", healthRoutes());
   app.route("/api/config", configRoutes(store, bus));
   app.route("/api/events", eventRoutes(store, bus, monitor));
+  app.route("/api/services", serviceRoutes(store, bus, monitor));
   app.route("/api/wallpapers", wallpaperRoutes(wallpapers));
 
   // Prod: serve the built SPA, falling back to index.html for client-side routes.

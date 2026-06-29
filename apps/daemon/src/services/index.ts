@@ -1,4 +1,4 @@
-export { ConfigStore, defaultConfig, defaultConfigDir } from "./config-store";
+export { ConfigStore, defaultConfig, defaultConfigDir, type ServicePinInput } from "./config-store";
 export { EventBus } from "./event-bus";
 export {
   defaultProbes,

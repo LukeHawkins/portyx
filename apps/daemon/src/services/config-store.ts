@@ -1,7 +1,14 @@
+import { randomUUID } from "node:crypto";
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import type { PortyxConfig, Settings, SettingsPatch } from "@shared";
+import type { PortyxConfig, ServicePin, Settings, SettingsPatch } from "@shared";
+
+/** Validated input for pinning a service — the route assembles the `ServicePin`. */
+export interface ServicePinInput {
+  port: number;
+  name?: string;
+}
 
 /**
  * Sensible defaults for a fresh install. Location bootstraps from the optional
@@ -122,6 +129,49 @@ export class ConfigStore {
       ...current,
       settings: mergeSettings(current.settings, patch),
     };
+    await this.write(next);
+    return next;
+  }
+
+  /**
+   * Pin a service by port (or update the name override if a pin for that port
+   * already exists — port is a service's identity, so pins are unique per port).
+   */
+  async upsertService(input: ServicePinInput): Promise<PortyxConfig> {
+    const current = await this.read();
+    const exists = current.services.some((s) => s.port === input.port);
+    const services: ServicePin[] = exists
+      ? current.services.map((s) => (s.port === input.port ? { ...s, name: input.name } : s))
+      : [
+          ...current.services,
+          { id: randomUUID(), port: input.port, name: input.name, autoDiscovered: false },
+        ];
+    const next: PortyxConfig = { ...current, services };
+    await this.write(next);
+    return next;
+  }
+
+  /**
+   * Set (or clear, with `null`) a pinned service's name override. Returns the new
+   * config, or `null` if no pin exists for that port (a 404 at the route).
+   */
+  async renameService(port: number, name: string | null): Promise<PortyxConfig | null> {
+    const current = await this.read();
+    if (!current.services.some((s) => s.port === port)) return null;
+    const services = current.services.map((s) =>
+      s.port === port ? { ...s, name: name ?? undefined } : s,
+    );
+    const next: PortyxConfig = { ...current, services };
+    await this.write(next);
+    return next;
+  }
+
+  /** Remove the pin for `port`. Idempotent: a no-op (no write) if none exists. */
+  async removeService(port: number): Promise<PortyxConfig> {
+    const current = await this.read();
+    const services = current.services.filter((s) => s.port !== port);
+    if (services.length === current.services.length) return current;
+    const next: PortyxConfig = { ...current, services };
     await this.write(next);
     return next;
   }
