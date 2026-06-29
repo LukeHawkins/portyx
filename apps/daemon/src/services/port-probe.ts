@@ -34,11 +34,20 @@ export interface ServiceProbes {
   meta(port: number): Promise<ServiceMeta>;
 }
 
+/** `lsof` escapes spaces and other specials in command names as `\xHH`; undo that. */
+function decodeLsofName(raw: string): string {
+  return raw.replace(/\\x([0-9a-fA-F]{2})/g, (_, hex) =>
+    String.fromCharCode(Number.parseInt(hex, 16)),
+  );
+}
+
 /**
- * Parse `lsof -iTCP -sTCP:LISTEN -P -n` output into the set of listening ports.
- * Deduped by port (one process listens on both IPv4 and IPv6, and `lsof` emits a
- * row for each), keeping the first command seen and sorted ascending. Pure: the
- * shell-out lives in `discoverListeningPorts`, this just reads its text.
+ * Parse `lsof -iTCP -sTCP:LISTEN -P -n +c 0` output into the set of listening
+ * ports. Deduped by port (one process listens on both IPv4 and IPv6, and `lsof`
+ * emits a row for each), keeping the first command seen and sorted ascending.
+ * `+c 0` un-truncates the COMMAND column; its internal spaces stay escaped as
+ * `\x20`, so the command is still a single whitespace-delimited token we decode.
+ * Pure: the shell-out lives in `discoverListeningPorts`, this just reads its text.
  */
 export function parseLsofListening(stdout: string): ListeningPort[] {
   const byPort = new Map<number, string>();
@@ -52,7 +61,7 @@ export function parseLsofListening(stdout: string): ListeningPort[] {
     if (!match) continue;
     const port = Number(match[1]);
     if (!Number.isInteger(port) || port < 1 || port > 65535) continue;
-    const command = trimmed.split(/\s+/)[0];
+    const command = decodeLsofName(trimmed.split(/\s+/)[0]);
     if (!byPort.has(port)) byPort.set(port, command);
   }
   return [...byPort].map(([port, command]) => ({ port, command })).sort((a, b) => a.port - b.port);
@@ -66,7 +75,7 @@ export function parseLsofListening(stdout: string): ListeningPort[] {
  */
 export async function discoverListeningPorts(): Promise<ListeningPort[]> {
   try {
-    const proc = Bun.spawn(["lsof", "-iTCP", "-sTCP:LISTEN", "-P", "-n"], {
+    const proc = Bun.spawn(["lsof", "-iTCP", "-sTCP:LISTEN", "-P", "-n", "+c", "0"], {
       stdout: "pipe",
       stderr: "ignore",
     });

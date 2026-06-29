@@ -30,6 +30,13 @@ test("parseLsofListening ignores the header, blanks, and non-LISTEN rows", () =>
   expect(parseLsofListening(established)).toEqual([]);
 });
 
+test("parseLsofListening decodes escaped spaces in un-truncated command names", () => {
+  // With `+c 0`, names keep their `\x20`-escaped spaces as a single token.
+  const escaped =
+    "Adobe\\x20Desktop\\x20Service 1798 luke 32u IPv4 0xf 0t0 TCP 127.0.0.1:15292 (LISTEN)\n";
+  expect(parseLsofListening(escaped)).toEqual([{ port: 15292, command: "Adobe Desktop Service" }]);
+});
+
 test("parseLsofListening rejects out-of-range ports", () => {
   const bad =
     "x 1 luke 3u IPv4 0x0 0t0 TCP *:0 (LISTEN)\ny 2 luke 4u IPv4 0x0 0t0 TCP *:70000 (LISTEN)\n";
