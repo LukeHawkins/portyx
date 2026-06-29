@@ -1,8 +1,6 @@
-# Personal Dash
+# Portyx
 
 A slick, fully-custom browser **new-tab dashboard** for this Mac — a frosted bento grid over a liquid-gradient wallpaper showing a live **localhost service monitor**, custom **shortcuts** (open URLs *or* launch native apps), native **Now Playing**, the **clock/search**, and **weather**. It's backed by an always-on local **daemon** that doubles as the machine's general-purpose local server, including an OpenAI-compatible **LLM gateway** over Claude Code.
-
-*("Personal Dash" is a working name.)*
 
 ## How it works
 
@@ -41,7 +39,7 @@ See [`.claude/COMMANDS.md`](.claude/COMMANDS.md) for the full list with gotchas.
 ## Project Structure
 
 ```
-personal-dash/
+portyx/
 ├── .claude/          # AI working protocol, commands, conventions, design reference
 ├── apps/
 │   ├── web/          # React + Vite SPA (the dashboard)

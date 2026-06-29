@@ -1,4 +1,4 @@
-# DESIGN.md — Personal Dash Design & Art Direction
+# DESIGN.md — Portyx Design & Art Direction
 
 Source of truth for the visual identity. Update it in the same commit as any change to theme colours, layout, component styles, or motion.
 

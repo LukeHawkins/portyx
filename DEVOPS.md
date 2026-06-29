@@ -1,6 +1,6 @@
-# DEVOPS.md — Running Personal Dash
+# DEVOPS.md — Running Portyx
 
-How Personal Dash is hosted and kept always-on. The target is **this Mac**, with the daemon and the LLM gateway running as **`launchd` agents** so they survive logout and reboot. There is **no Docker, no Pi, no CI auto-deploy** — see [`DECISIONS.md`](DECISIONS.md) for why.
+How Portyx is hosted and kept always-on. The target is **this Mac**, with the daemon and the LLM gateway running as **`launchd` agents** so they survive logout and reboot. There is **no Docker, no Pi, no CI auto-deploy** — see [`DECISIONS.md`](DECISIONS.md) for why.
 
 ## Hosts / processes
 
@@ -22,20 +22,20 @@ brew install caddy nowplaying-cli         # Caddy (TLS/proxy), media state/contr
 
 ## launchd agents
 
-Agents live in `~/Library/LaunchAgents/` as `eu.lukehawkins.personal-dash.*.plist`. The repo keeps templates + an installer under `ops/` (created in Phase 1). Pattern:
+Agents live in `~/Library/LaunchAgents/` as `eu.lukehawkins.portyx.*.plist`. The repo keeps templates + an installer under `ops/` (created in Phase 1). Pattern:
 
 ```bash
 # Install / reload an agent
-cp ops/launchd/eu.lukehawkins.personal-dash.daemon.plist ~/Library/LaunchAgents/
-launchctl unload ~/Library/LaunchAgents/eu.lukehawkins.personal-dash.daemon.plist 2>/dev/null
-launchctl load   ~/Library/LaunchAgents/eu.lukehawkins.personal-dash.daemon.plist
+cp ops/launchd/eu.lukehawkins.portyx.daemon.plist ~/Library/LaunchAgents/
+launchctl unload ~/Library/LaunchAgents/eu.lukehawkins.portyx.daemon.plist 2>/dev/null
+launchctl load   ~/Library/LaunchAgents/eu.lukehawkins.portyx.daemon.plist
 
 # Status / logs
-launchctl list | grep personal-dash
-tail -f ~/Library/Logs/personal-dash/daemon.log
+launchctl list | grep portyx
+tail -f ~/Library/Logs/portyx/daemon.log
 ```
 
-Each plist sets `RunAtLoad` + `KeepAlive` (restart on crash), an absolute `bun` path, the repo working dir, and stdout/stderr to `~/Library/Logs/personal-dash/`. `ops/install.sh` builds the SPA, installs both plists, and (re)loads them.
+Each plist sets `RunAtLoad` + `KeepAlive` (restart on crash), an absolute `bun` path, the repo working dir, and stdout/stderr to `~/Library/Logs/portyx/`. `ops/install.sh` builds the SPA, installs both plists, and (re)loads them.
 
 ## Making it your Safari new tab
 
@@ -68,14 +68,14 @@ Stood up in **Phase 2**. Summary of the moving parts:
 
 - **File**: `.env.local` (dev) — never committed. Template: `.env.example` (keep in sync when adding a var).
 - `VITE_*` vars are **build-time** — Vite inlines them at `vite build`; changing one means a rebuild, not a restart.
-- After changing the daemon's env, reload its agent: `launchctl kickstart -k gui/$(id -u)/eu.lukehawkins.personal-dash.daemon`.
+- After changing the daemon's env, reload its agent: `launchctl kickstart -k gui/$(id -u)/eu.lukehawkins.portyx.daemon`.
 
 ## Observability
 
 ```bash
-tail -f ~/Library/Logs/personal-dash/daemon.log
-tail -f ~/Library/Logs/personal-dash/gateway.log
-launchctl print gui/$(id -u)/eu.lukehawkins.personal-dash.daemon | head -40   # state, last exit
+tail -f ~/Library/Logs/portyx/daemon.log
+tail -f ~/Library/Logs/portyx/gateway.log
+launchctl print gui/$(id -u)/eu.lukehawkins.portyx.daemon | head -40   # state, last exit
 lsof -iTCP -sTCP:LISTEN -P -n | grep -E '5050|8787'                            # are they up?
 ```
 

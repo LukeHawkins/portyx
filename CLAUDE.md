@@ -1,8 +1,8 @@
-# CLAUDE.md — Personal Dash
+# CLAUDE.md — Portyx
 
 **A slick, fully-custom browser new-tab dashboard for this Mac — live localhost service monitor, custom shortcuts (open URLs *or* native apps), native Now Playing, and weather — backed by an always-on local daemon that doubles as the machine's general-purpose local server (incl. an OpenAI-compatible LLM gateway over Claude Code).**
 
-> "Personal Dash" is a working name — kept centralised (root `package.json` `name`, this title, README) so it's cheap to rebrand later.
+> The project name lives in a few centralised places (root `package.json` `name`, this title, the `eu.lukehawkins.portyx.*` launchd/config identifiers), so any future rebrand is a cheap find-and-replace.
 
 ## Reference files — read when relevant
 

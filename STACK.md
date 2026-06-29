@@ -1,6 +1,6 @@
 # STACK.md — Technology Decisions
 
-Quick reference for every technology choice and *why* it was made for Personal Dash. Add the reasoning whenever a choice changes.
+Quick reference for every technology choice and *why* it was made for Portyx. Add the reasoning whenever a choice changes.
 
 ---
 

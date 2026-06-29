@@ -1,4 +1,4 @@
-# ARCHITECTURE.md — Personal Dash
+# ARCHITECTURE.md — Portyx
 
 > Keep this matched to reality — update it in the same commit that changes the architecture (see the CLAUDE.md update rule).
 
@@ -29,7 +29,7 @@
         ┌───────▼─────────────────────────────┐
         │ macOS: lsof · open · nowplaying-cli  │
         │ ~/Library/Application Support/        │
-        │   personal-dash/config.json          │
+        │   portyx/config.json          │
         └──────────────────────────────────────┘
 ```
 
@@ -47,7 +47,7 @@
 - **Live device state (services, now-playing)** flows daemon → web. The daemon polls the OS on a sensible interval and **pushes** changes to the SPA over **SSE**; TanStack Query holds the cache. The browser never polls the OS (it can't).
 - **User config (pin a service, add a shortcut, change settings)** flows web → daemon via REST mutations → written to the JSON store → re-broadcast over SSE so every open tab stays in sync.
 - **Weather** flows Open-Meteo → daemon (proxy + light cache) → web, keyed by the configured location.
-- **AI** flows web → Caddy → `claude-code-proxy` → `claude --print`, streamed back via SSE. The daemon is *not* in this path — the SPA talks to the gateway directly as an OpenAI client.
+- **AI** flows web → Caddy → `claude-code-proxy` → `claude --print`, streamed back via SSE. The daemon is *not* in this path — the SPA talks to the gateway directly as an OpenAI client. *(For the localhost-only MVP the SPA may call the proxy directly on `:8787`; Caddy and a server-side token come in only with off-LAN exposure — see DECISIONS / PLAN post-MVP.)*
 
 ## Core Data Model
 

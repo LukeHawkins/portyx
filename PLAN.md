@@ -1,6 +1,6 @@
 # PLAN.md — Phased Build Plan
 
-**Personal Dash: a slick custom Safari new-tab dashboard for this Mac, backed by an always-on local daemon that maps the machine (localhost services, Now Playing, app launch, weather) and hosts a shared OpenAI-compatible LLM gateway.**
+**Portyx: a slick custom Safari new-tab dashboard for this Mac, backed by an always-on local daemon that maps the machine (localhost services, Now Playing, app launch, weather) and hosts a shared OpenAI-compatible LLM gateway.**
 
 > Source of truth for *what to build next*. Refine a phase with `/plan`, build it with `/phase N`. `[x]` means done *and* verified *and* committed.
 
@@ -40,10 +40,10 @@ Goal: a running, committable monorepo skeleton. Do this once.
 
 Goal: a durable, always-on daemon that persists config and serves the SPA. *(Opus: store + SSE + launchd; Sonnet: routes.)*
 
-- [ ] JSON config store: read/write `~/Library/Application Support/personal-dash/config.json`, typed via `@shared`, atomic writes, sensible defaults
+- [ ] JSON config store: read/write `~/Library/Application Support/portyx/config.json`, typed via `@shared`, atomic writes, sensible defaults
 - [ ] `/api/config` GET + PATCH (validated at the edge); broadcast changes over an SSE channel (`/api/events`) so all tabs converge
 - [ ] Serve the built SPA from the daemon in prod (single origin on :5050); CORS only for the dev origin
-- [ ] `ops/launchd/*.daemon.plist` template + `ops/install.sh` (build SPA → install/reload agent → logs to `~/Library/Logs/personal-dash/`)
+- [ ] `ops/launchd/*.daemon.plist` template + `ops/install.sh` (build SPA → install/reload agent → logs to `~/Library/Logs/portyx/`)
 - [ ] Document the Safari "Homepage" setup in DEVOPS (verify it actually takes over the new tab)
 - [ ] Tests: config store round-trip, PATCH validation, health
 
@@ -53,7 +53,7 @@ Goal: a working OpenAI-compatible endpoint, built alongside so later AI widgets 
 
 - [ ] Build `claude-code-proxy` from source; binary into `ops/bin/`; note the CC BY-NC-SA non-commercial constraint in DECISIONS (done) + DEVOPS
 - [ ] `ops/launchd/*.gateway.plist`: run the proxy on `localhost:8787` with bearer token + model mapping (opus/sonnet/haiku) from env
-- [ ] `ops/Caddyfile`: TLS + reverse-proxy a hostname → `:8787`; reload + document
+- [ ] `ops/Caddyfile`: TLS + reverse-proxy a hostname → `:8787`; reload + document. *(Only needed for LAN/remote access — the local SPA can call `:8787` directly, so don't block this phase on cert/hostname setup; Caddy earns its keep with the post-MVP off-LAN exposure.)*
 - [ ] Verify end-to-end with `curl` (non-stream + SSE stream) using the bearer token
 - [ ] DEVOPS section finalised (build, secrets, verify, optional tunnel exposure)
 
@@ -61,7 +61,7 @@ Goal: a working OpenAI-compatible endpoint, built alongside so later AI widgets 
 
 Goal: the SLICK foundation — bento glass over a gradient wallpaper, clock, search. *(Opus — this sets the visual bar.)*
 
-- [ ] Wallpaper layer: daemon serves images from `WALLPAPERS_DIR`; SPA renders full-bleed with scrim; settings-selectable, optional slow rotation
+- [ ] Wallpaper layer: daemon serves images from `WALLPAPERS_DIR` — **downscaled + cached web-optimised** (source files run several MB; raw serving breaks the instant-paint goal); SPA renders full-bleed with scrim; settings-selectable, optional slow rotation
 - [ ] Glass card primitive + bento grid layout matching the reference (left rail / centre stack / right rail); design tokens per DESIGN.md
 - [ ] Clock + greeting tile (live time, "Good morning, Luke" by time of day, date) — the centrepiece, self-hosted fonts
 - [ ] Search tile (Google query or open-as-URL detection)
@@ -119,7 +119,7 @@ Goal: the settings surface tying it together. *(Sonnet.)*
 
 Goal: wire the dashboard to the Phase 2 gateway. *(Opus.)*
 
-- [ ] Minimal OpenAI client in the SPA pointing at `VITE_GATEWAY_URL` with the bearer token; SSE streaming
+- [ ] Minimal OpenAI client in the SPA pointing at `VITE_GATEWAY_URL` with the bearer token; SSE streaming. *(MVP is localhost-only, so a token in the bundle is contained to this Mac. If/when the gateway is exposed off-LAN — see post-MVP — move the token server-side by proxying AI through the daemon, so it never ships in the browser.)*
 - [ ] Ask-bar / assistant tile: prompt → streamed response, model selector (opus/sonnet/haiku), graceful gateway-down state
 - [ ] Tests: client request shaping, stream parsing, error/empty states
 
@@ -130,6 +130,6 @@ Goal: wire the dashboard to the Phase 2 gateway. *(Opus.)*
 - Auto-rotate wallpapers on a schedule; per-time-of-day wallpaper.
 - Service actions (start/stop/restart known dev servers) — needs a safe command registry.
 - Keyboard-first command palette (⌘K) over shortcuts + services + search.
-- Expose the gateway off-LAN via the existing Cloudflare Tunnel.
+- Expose the gateway off-LAN via the existing Cloudflare Tunnel (+ Caddy TLS) — at which point move the AI bearer token server-side (proxy through the daemon) so it never ships in the browser bundle.
 - Calendar / unread / system stats tiles.
 - Multi-machine: point the daemon at remote hosts.

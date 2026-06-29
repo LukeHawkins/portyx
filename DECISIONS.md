@@ -40,7 +40,7 @@ Adopt **Tailwind + shadcn/ui** for the frontend (the boilerplate leaves Tailwind
 
 ## Persistence: flat JSON file, not Postgres
 
-User config (pinned services, shortcuts, settings) is a single JSON document under `~/Library/Application Support/personal-dash/`.
+User config (pinned services, shortcuts, settings) is a single JSON document under `~/Library/Application Support/portyx/`.
 
 **Why:** it's kilobytes of low-concurrency data. A file is the leanest durable option, trivially inspectable/editable, zero infra. Keeps the always-on footprint tiny.
 
