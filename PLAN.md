@@ -45,7 +45,7 @@ Goal: a durable, always-on daemon that persists config and serves the SPA. *(Opu
 - [x] Serve the built SPA from the daemon in prod (single origin on :5050); CORS only for the dev origin
 - [x] `ops/launchd/*.daemon.plist` template + `ops/install.sh` (build SPA → install/reload agent → logs to `~/Library/Logs/portyx/`)
 - [x] Document the Safari "Homepage" setup in DEVOPS (verify it actually takes over the new tab)
-- [ ] Tests: config store round-trip, PATCH validation, health
+- [x] Tests: config store round-trip, PATCH validation, health
 
 ## Phase 2 — LLM gateway (claude-code-proxy + Caddy)
 
