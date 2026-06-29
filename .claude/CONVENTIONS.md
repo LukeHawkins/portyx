@@ -1,0 +1,42 @@
+# Code Conventions
+
+Starting conventions. Keep this file matched to what the project actually does — add rules as patterns settle, delete ones that don't apply.
+
+## TypeScript
+
+- **Strict mode everywhere.** No `any` unless genuinely unavoidable — and comment *why* when you reach for it.
+- **Path aliases** over deep relative imports (e.g. `@web/`, `@api/`, `@shared/`). Configure in `tsconfig.json` + Vite/Bun.
+- **Explicit module boundaries.** Every multi-file directory exports its public API through an `index.ts`. Import from the barrel, not from deep internals.
+
+## API (if the project has one)
+
+- **RESTful, grouped by resource.** Always return typed responses.
+- **Consistent error shape**: `{ error: string, code: string, details?: unknown }`.
+- **Validate at the edge.** Parse/validate input in the route layer; services assume valid input.
+
+## Database (if used)
+
+- **All schema changes go through migrations** (Drizzle). Never raw SQL in application code.
+- **Pure logic stays pure.** Domain/transform logic has zero side effects; all I/O lives in the service layer.
+
+## UI
+
+- **Component library first.** Use the project's chosen primitives; don't hand-roll a parallel design system for app chrome — save that energy for the actual product.
+- **Polish defaults**: dark mode by default with a light toggle; minimalist and clean; subtle transitions on interaction; skeleton screens over spinners. It should feel premium and responsive.
+- **Icons**: Lucide (`lucide-react`) unless the project says otherwise. Tree-shakeable, consistent.
+- **Read [`design-reference/`](design-reference/) for any real UI work** — the goal is output that doesn't look AI-generated.
+
+## State
+
+- **Zustand** for client state — minimal, no boilerplate. Redux is overkill; don't reach for it.
+- **TanStack Query** for server state, caching, and mutations.
+
+## Formatting & tooling
+
+- **Biome** for lint + format. Configured once in `biome.json`, no debates. Run `bun run lint:fix` before committing if unsure.
+- **2-space indent, double quotes, trailing commas, 100-col width** (set in `biome.json`).
+
+## Dependency hygiene
+
+- Prefer the leanest tool that does the job. Every dependency is a liability — justify it (and ideally record the reasoning in `STACK.md`).
+- **Version-align shared runtime deps across workspaces.** If the repo is a monorepo, `react`/`react-dom`/etc. must carry the *exact* same semver range in every `package.json` that lists them, or bundlers hoist mismatched copies and break at runtime. Bump everywhere at once + `bun install`.

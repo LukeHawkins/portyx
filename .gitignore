@@ -1,0 +1,25 @@
+node_modules/
+dist/
+.env
+.env.local
+.env.local.test
+.env.production
+*.log
+.DS_Store
+*.tsbuildinfo
+bun.lockb
+
+# Reference material — read-only, not committed
+temp/
+
+# Playwright / test output
+test-results/
+playwright-report/
+tests/e2e/screenshots/
+
+# Claude Code — commit commands + project docs, ignore local-only state
+.claude/projects/
+.claude/settings.local.json
+
+# Secrets
+.secrets/

@@ -1,0 +1,68 @@
+# ARCHITECTURE.md — Personal Dash
+
+> Keep this matched to reality — update it in the same commit that changes the architecture (see the CLAUDE.md update rule).
+
+## System Overview
+
+```
+                    Safari "new tab" → http://localhost:5050
+┌──────────────────────────────────────────────────────────┐
+│                  apps/web — React SPA (Vite)               │
+│   Bento dashboard: services · clock · search · weather ·   │
+│   now-playing · shortcuts · controls · AI ask-bar          │
+└───────────────┬────────────────────────────┬──────────────┘
+                │ REST + SSE (localhost)      │ OpenAI-compatible
+                │                             │ /v1/chat/completions
+┌───────────────▼──────────────┐   ┌──────────▼───────────────┐
+│  apps/daemon — Hono (Bun)     │   │  Caddy (TLS, :443)        │
+│  always-on launchd agent      │   │       │ reverse proxy     │
+│  ── the only native surface ──│   │  ┌────▼──────────────┐    │
+│  /api/services   (lsof + TCP) │   │  │ claude-code-proxy │    │
+│  /api/nowplaying (mediaremote)│   │  │ (Rust, localhost) │    │
+│  /api/launch     (open -a)    │   │  │ bearer auth +     │    │
+│  /api/weather    (Open-Meteo) │   │  │ model mapping →   │    │
+│  /api/shortcuts  (favicon)    │   │  │ `claude --print`  │    │
+│  /api/config     (JSON store) │   │  └───────────────────┘    │
+│  serves built SPA in prod     │   └───────────────────────────┘
+└───────────────┬──────────────┘
+                │ shell-outs / fs
+        ┌───────▼─────────────────────────────┐
+        │ macOS: lsof · open · nowplaying-cli  │
+        │ ~/Library/Application Support/        │
+        │   personal-dash/config.json          │
+        └──────────────────────────────────────┘
+```
+
+## Module Map
+
+| Module / dir | Responsibility |
+|---|---|
+| `apps/web` | The dashboard SPA. Renders bento widgets, holds UI state (Zustand), reads daemon state via TanStack Query + an SSE subscription. **No native access** — everything device-specific is a daemon call. |
+| `apps/daemon` | Always-on Hono server. Owns all native I/O, the JSON config store, the Open-Meteo proxy, and (in prod) serving the built SPA. Routes grouped by resource under `src/routes/`, logic in `src/services/`. |
+| `packages/shared` | TypeScript types that form the web↔daemon API contract (service status, shortcut, weather, now-playing, config). Imported by both sides via path alias. |
+| *(external)* `claude-code-proxy` + Caddy | Standalone always-on LLM gateway. Not in this repo; consumed as an OpenAI endpoint. |
+
+## Data Flow
+
+- **Live device state (services, now-playing)** flows daemon → web. The daemon polls the OS on a sensible interval and **pushes** changes to the SPA over **SSE**; TanStack Query holds the cache. The browser never polls the OS (it can't).
+- **User config (pin a service, add a shortcut, change settings)** flows web → daemon via REST mutations → written to the JSON store → re-broadcast over SSE so every open tab stays in sync.
+- **Weather** flows Open-Meteo → daemon (proxy + light cache) → web, keyed by the configured location.
+- **AI** flows web → Caddy → `claude-code-proxy` → `claude --print`, streamed back via SSE. The daemon is *not* in this path — the SPA talks to the gateway directly as an OpenAI client.
+
+## Core Data Model
+
+State is a single JSON document persisted by the daemon (`config.json`):
+
+- `services[]` — pinned localhost services: `{ id, name?, port, autoDiscovered, icon? }` (name overrides the auto-detected title).
+- `shortcuts[]` — `{ id, kind: "url" | "app", target, name?, iconUrl?, category, pinned }` (name/icon overrides auto-fetched favicon/title).
+- `settings` — `{ theme, wallpaper, location: { lat, lon, label }, intervals, gateway: { baseUrl } }`.
+
+Live runtime state (current service up/down, current track) is derived on the daemon and never persisted.
+
+## Key Invariants
+
+- **The daemon is the only component with native/OS access, and it binds to localhost only.** The browser has zero native capability by design.
+- **`packages/shared` is the single source of truth for the API contract.** Both sides import the same types; a shape change is one edit.
+- **The JSON store is the single source of truth for user config**, and every mutation re-broadcasts over SSE so all tabs converge.
+- **The LLM gateway is a separate process** the SPA treats as a generic OpenAI endpoint — swappable without touching the daemon.
+- **Native inputs are untrusted.** Ports, app paths, and URLs from config are validated before being handed to `lsof`/`open`.

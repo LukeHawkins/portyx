@@ -1,0 +1,135 @@
+# PLAN.md — Phased Build Plan
+
+**Personal Dash: a slick custom Safari new-tab dashboard for this Mac, backed by an always-on local daemon that maps the machine (localhost services, Now Playing, app launch, weather) and hosts a shared OpenAI-compatible LLM gateway.**
+
+> Source of truth for *what to build next*. Refine a phase with `/plan`, build it with `/phase N`. `[x]` means done *and* verified *and* committed.
+
+## Guiding Principles
+
+- Ship fast, iterate. It's a personal tool — but it must clear the north-star bar below.
+- **Performance is a feature.** Always-on + a new-tab page: the daemon idles near-zero CPU, the SPA paints fast, no busy polling (SSE push + sane intervals).
+- The core IP is the **localhost monitor + the slick glass dashboard** — get those excellent; everything else can be rough first.
+- No feature creep. Not in the current phase → it doesn't exist. Post-MVP ideas go to the bottom.
+- The daemon is the only native surface and binds to localhost only.
+
+**North-star test:** *Open a Safari tab → the dashboard paints near-instantly, every widget reflects the real live state of this Mac, and it looks like something you'd pay for — not AI-generated.*
+
+## Model Usage Guide
+
+| Model | When to use | Cost |
+|---|---|---|
+| **Opus** | Architecture, the SSE/state design, native shell-out integration (lsof/nowplaying/open), the design system, debugging subtle issues | $$$ |
+| **Sonnet / cheaper** | CRUD routes, UI from established patterns, settings forms, refactors, tests | $ |
+
+---
+
+## Phase 0 — Project setup
+
+Goal: a running, committable monorepo skeleton. Do this once.
+
+- [ ] Init Bun workspaces: `apps/web`, `apps/daemon`, `packages/shared`; root scripts (`dev`, `dev:web`, `dev:daemon`, `build`, `test*`, `lint`) wired with `concurrently`-style parallelism (Opus picks the leanest runner)
+- [ ] Scaffold `apps/web` with `bun create vite` (React + TS), add Tailwind + shadcn/ui (init, base tokens), Zustand, TanStack Query, Lucide; path alias `@web/*`
+- [ ] Scaffold `apps/daemon`: minimal Hono server with `GET /api/health`, `@daemon/*` alias; runs under `bun --watch`
+- [ ] `packages/shared`: first shared type + barrel `index.ts`; wire `@shared/*` alias in both apps
+- [ ] Vite dev proxy `/api` → daemon:3000; confirm web↔daemon talk in dev
+- [ ] Replace `tests/smoke.test.ts` with a real `/api/health` test and a web render test
+- [ ] `bun run lint` and `bun run test` pass clean
+- [ ] First commit: working skeleton
+
+## Phase 1 — Daemon foundation & always-on
+
+Goal: a durable, always-on daemon that persists config and serves the SPA. *(Opus: store + SSE + launchd; Sonnet: routes.)*
+
+- [ ] JSON config store: read/write `~/Library/Application Support/personal-dash/config.json`, typed via `@shared`, atomic writes, sensible defaults
+- [ ] `/api/config` GET + PATCH (validated at the edge); broadcast changes over an SSE channel (`/api/events`) so all tabs converge
+- [ ] Serve the built SPA from the daemon in prod (single origin on :5050); CORS only for the dev origin
+- [ ] `ops/launchd/*.daemon.plist` template + `ops/install.sh` (build SPA → install/reload agent → logs to `~/Library/Logs/personal-dash/`)
+- [ ] Document the Safari "Homepage" setup in DEVOPS (verify it actually takes over the new tab)
+- [ ] Tests: config store round-trip, PATCH validation, health
+
+## Phase 2 — LLM gateway (claude-code-proxy + Caddy)
+
+Goal: a working OpenAI-compatible endpoint, built alongside so later AI widgets have something real to call. *(Opus.)*
+
+- [ ] Build `claude-code-proxy` from source; binary into `ops/bin/`; note the CC BY-NC-SA non-commercial constraint in DECISIONS (done) + DEVOPS
+- [ ] `ops/launchd/*.gateway.plist`: run the proxy on `localhost:8787` with bearer token + model mapping (opus/sonnet/haiku) from env
+- [ ] `ops/Caddyfile`: TLS + reverse-proxy a hostname → `:8787`; reload + document
+- [ ] Verify end-to-end with `curl` (non-stream + SSE stream) using the bearer token
+- [ ] DEVOPS section finalised (build, secrets, verify, optional tunnel exposure)
+
+## Phase 3 — Dashboard shell & design system
+
+Goal: the SLICK foundation — bento glass over a gradient wallpaper, clock, search. *(Opus — this sets the visual bar.)*
+
+- [ ] Wallpaper layer: daemon serves images from `WALLPAPERS_DIR`; SPA renders full-bleed with scrim; settings-selectable, optional slow rotation
+- [ ] Glass card primitive + bento grid layout matching the reference (left rail / centre stack / right rail); design tokens per DESIGN.md
+- [ ] Clock + greeting tile (live time, "Good morning, Luke" by time of day, date) — the centrepiece, self-hosted fonts
+- [ ] Search tile (Google query or open-as-URL detection)
+- [ ] Theme store (dark default + light toggle), `prefers-reduced-motion` / reduce-transparency honoured; staggered entrance + wallpaper drift
+- [ ] Visual check against DESIGN.md anti-AI bar; tests for time/greeting + URL-vs-query logic
+
+## Phase 4 — Localhost services monitor (left panel)
+
+Goal: the core IP — live view of what's running on localhost, pinnable. *(Opus: probing + SSE.)*
+
+- [ ] Daemon: `lsof -iTCP -sTCP:LISTEN` discovery of listening ports + TCP-connect health probe; HTTP HEAD/GET for title/favicon where available
+- [ ] Status engine: per-service online/offline, pushed over SSE on change (no client polling); cheap interval, debounced
+- [ ] `/api/services` CRUD: pin/add (port + optional name), rename (override), remove; persisted to the JSON store
+- [ ] Frontend services rail: list with status dots, name/port/icon, add + edit + remove, online/offline states matching the mockup
+- [ ] Tests: lsof parser, probe logic, name-override precedence
+
+## Phase 5 — Shortcuts (right panel + pinned row)
+
+Goal: custom launches — open URLs *or* native apps, fully customisable. *(Sonnet, Opus for the launch/fetch bits.)*
+
+- [ ] Daemon: favicon + title fetch for URL shortcuts (cache to disk); `open <url>` / `open -a <app>` launcher with input validation
+- [ ] `/api/shortcuts` CRUD: kind (`url`/`app`), target, name/icon override, category, pinned flag
+- [ ] Frontend shortcuts rail: categorised grid (Development/Work/Social/Media/Tools…), tiles with brand-coloured icons, add/edit (name override wins), launch on click
+- [ ] Pinned quick-launch row in the centre column
+- [ ] Tests: url-vs-app dispatch, override precedence, favicon fallback
+
+## Phase 6 — Now Playing
+
+Goal: native macOS media on the dashboard with transport controls. *(Opus — defensive parsing of `nowplaying-cli`.)*
+
+- [ ] Daemon: `nowplaying-cli` wrapper — current title/artist/album/artwork; play/pause/next/previous; empty-state handling
+- [ ] `/api/nowplaying` GET + control POST; push track changes over SSE
+- [ ] Frontend Now Playing tile: artwork, metadata, transport controls, smooth cross-fade on track change
+- [ ] Tests: parser against sample outputs incl. nothing-playing
+
+## Phase 7 — Weather
+
+Goal: real local weather + daily forecast row. *(Sonnet.)*
+
+- [ ] Daemon: Open-Meteo proxy (current + daily), light cache; location from config (label + lat/lon), optional geocoding lookup
+- [ ] `/api/weather` GET keyed by configured location
+- [ ] Frontend weather tile: current temp + the multi-day forecast row (icons/highs/lows) from the mockup
+- [ ] Tests: response mapping, cache behaviour, location change
+
+## Phase 8 — Controls panel & settings
+
+Goal: the settings surface tying it together. *(Sonnet.)*
+
+- [ ] Controls strip (top-centre): theme toggle, quick toggles, link into settings
+- [ ] Settings: wallpaper picker, weather location, refresh intervals, gateway base URL, manage services & shortcuts
+- [ ] Everything persists via `/api/config` and live-updates over SSE
+- [ ] Tests: settings round-trip + live propagation
+
+## Phase 9 — AI assistant widget
+
+Goal: wire the dashboard to the Phase 2 gateway. *(Opus.)*
+
+- [ ] Minimal OpenAI client in the SPA pointing at `VITE_GATEWAY_URL` with the bearer token; SSE streaming
+- [ ] Ask-bar / assistant tile: prompt → streamed response, model selector (opus/sonnet/haiku), graceful gateway-down state
+- [ ] Tests: client request shaping, stream parsing, error/empty states
+
+---
+
+## Later / post-MVP
+
+- Auto-rotate wallpapers on a schedule; per-time-of-day wallpaper.
+- Service actions (start/stop/restart known dev servers) — needs a safe command registry.
+- Keyboard-first command palette (⌘K) over shortcuts + services + search.
+- Expose the gateway off-LAN via the existing Cloudflare Tunnel.
+- Calendar / unread / system stats tiles.
+- Multi-machine: point the daemon at remote hosts.

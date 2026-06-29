@@ -1,0 +1,79 @@
+# DECISIONS.md — Architectural & Product Decisions
+
+Living record of the key decisions and *why*. Read before changing anything these touch. Append new ones as they're made.
+
+**Entry format:** short heading, then the decision, the reasoning, and what was rejected.
+
+---
+
+## Host: native macOS launchd, not the Pi/Docker
+
+The always-on daemon (and the LLM gateway) run on **this Mac as `launchd` agents**. No Docker, no Raspberry Pi.
+
+**Why:** the headline features — scanning localhost listening ports, reading/controlling Now Playing, launching native apps — are all about *this machine*. A container on the Pi physically can't reach them. This is a deliberate break from the usual self-hosting default.
+
+**Rejected:** Docker on the Pi (kills every device-local feature); `nohup`/tmux (not durable across reboots/logout).
+
+## The browser is just a face; a local daemon provides the capabilities
+
+The dashboard is a browser new-tab page, but a small **always-on local daemon** does everything the browser sandbox can't.
+
+**Why:** web pages cannot enumerate ports, read native media, or launch apps. The "always-on local server I need anyway" *is* the enabler — one stone, two birds. The daemon is the sole native/trust boundary and binds to localhost only.
+
+**Rejected:** a pure web app (can't do the core features); a Tauri/Electron native shell (then it's no longer a *new tab*, which is the whole point).
+
+## New-tab delivery: Safari "Homepage" URL, no extension
+
+New tabs open via Safari Settings → "New tabs open with: Homepage" pointed at `http://localhost:5050`.
+
+**Why:** target browser is Safari, which heavily restricts new-tab-override extensions. The homepage approach is zero-maintenance and needs no extension review. The daemon serves the SPA at a stable local URL.
+
+**Rejected:** a new-tab-override browser extension (Safari blocks it); just bookmarking (not actually a new-tab takeover).
+
+## UI: Tailwind + shadcn/ui
+
+Adopt **Tailwind + shadcn/ui** for the frontend (the boilerplate leaves Tailwind as a per-project call).
+
+**Why:** the design is heavy custom bento layout + glassmorphism. Tailwind makes that fast; shadcn gives unstyled, owned (copied-in), accessible Radix primitives we restyle — slick without a generic component-kit look, and no runtime UI dependency to track.
+
+**Rejected:** hand-rolled CSS (slower); a fully-styled component kit (fights the custom look, reads as AI-made).
+
+## Persistence: flat JSON file, not Postgres
+
+User config (pinned services, shortcuts, settings) is a single JSON document under `~/Library/Application Support/personal-dash/`.
+
+**Why:** it's kilobytes of low-concurrency data. A file is the leanest durable option, trivially inspectable/editable, zero infra. Keeps the always-on footprint tiny.
+
+**Rejected:** PostgreSQL + Docker (absurd for this scale, and we're not on the Pi). `bun:sqlite` is the noted upgrade path if data ever turns relational/concurrent.
+
+## LLM gateway: standalone Rust `claude-code-proxy` behind Caddy
+
+A separate always-on **`claude-code-proxy`** (Rust) exposes an OpenAI-compatible endpoint over the Claude Code CLI; **Caddy** fronts it for TLS/network exposure. The proxy binds to localhost.
+
+**Why:** as an always-on service, footprint and robustness matter — a single static binary (~1K LOC, Tokio), no runtime to maintain. It ships **real bearer-token auth** (Node/Express equivalents don't — a hard requirement once other devices can reach it), **per-request model selection** (opus/sonnet/haiku), and **SSE streaming**. Running it as a shared gateway (not embedded in the dashboard) means every local service reuses one drop-in OpenAI endpoint backed by the existing Claude Code subscription rather than a metered API key.
+
+**Rejected:** Node/Express proxies (no bearer auth, heavier); embedding the proxy in the daemon (couples a shared capability to one app); a metered API key (defeats reusing the subscription).
+
+**Constraint:** `claude-code-proxy` is **CC BY-NC-SA 4.0 (non-commercial)** — fine for personal/internal use, must be revisited if it ever serves commercial workloads. The dashboard only talks to it over HTTP and does not inherit the licence.
+
+## Two separate services, not one
+
+The **daemon (Bun/Hono)** and the **LLM gateway (Rust)** are distinct always-on processes.
+
+**Why:** they have different jobs and lifecycles — the daemon is device glue (native I/O, config, weather), the gateway is a shared OpenAI endpoint. Keeping them separate means the gateway is reusable by other services and swappable without touching the dashboard. ("Should the web part be Bun instead of the Rust proxy?" was a category confusion — the proxy isn't the web backend; the daemon is.)
+
+**Rejected:** folding the proxy into the Bun daemon (loses the single-binary robustness and the shared-gateway model).
+
+## Frontend rendering: SPA, no SSR
+
+React SPA on Vite.
+
+**Why:** a local page behind nothing, zero SEO value. SSR would add hydration/server-component complexity for no benefit.
+
+**Rejected:** Next.js.
+
+## Weather: Open-Meteo
+
+**Why:** genuinely free, **no API key**, current + daily forecast. Proxied through the daemon so there's no key or CORS handling in the browser.
+
+**Rejected:** OpenWeatherMap / WeatherAPI (require keys, free-tier limits).
