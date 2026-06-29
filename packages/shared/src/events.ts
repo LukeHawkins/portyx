@@ -6,6 +6,3 @@ import type { PortyxConfig } from "./config";
  * channel (services, now-playing) later is one new member here.
  */
 export type DaemonEvent = { type: "config"; data: PortyxConfig };
-
-/** The SSE event names the daemon emits, including the keep-alive heartbeat. */
-export type DaemonEventType = DaemonEvent["type"] | "ping";

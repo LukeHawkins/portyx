@@ -48,9 +48,9 @@ export function createApp(store: ConfigStore, bus: EventBus, options: AppOptions
   return app;
 }
 
-/** Shared singletons for the running daemon. */
-export const store = new ConfigStore();
-export const bus = new EventBus();
+// Shared singletons for the running daemon (tests build their own via createApp).
+const store = new ConfigStore();
+const bus = new EventBus();
 
 // Resolve the SPA bundle relative to this file so it's correct regardless of the
 // process working directory (launchd runs the daemon from `apps/daemon`).
