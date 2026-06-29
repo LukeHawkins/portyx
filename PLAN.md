@@ -113,7 +113,7 @@ Goal: the settings surface tying it together. *(Sonnet.)*
 - [x] Controls strip (top-centre): theme toggle, quick toggles, link into settings
 - [x] Settings: wallpaper picker, weather location, refresh intervals, gateway base URL, manage services & shortcuts
 - [x] Everything persists via `/api/config` and live-updates over SSE
-- [ ] Tests: settings round-trip + live propagation
+- [x] Tests: settings round-trip + live propagation
 
 ## Phase 9 — AI assistant widget
 
