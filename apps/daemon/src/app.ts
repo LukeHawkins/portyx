@@ -1,3 +1,4 @@
+import type { HealthResponse } from "@shared";
 import { Hono } from "hono";
 
 /**
@@ -6,10 +7,11 @@ import { Hono } from "hono";
  */
 export const app = new Hono();
 
-app.get("/api/health", (c) =>
-  c.json({
-    status: "ok" as const,
+app.get("/api/health", (c) => {
+  const body: HealthResponse = {
+    status: "ok",
     service: "portyx-daemon",
     timestamp: new Date().toISOString(),
-  }),
-);
+  };
+  return c.json(body);
+});
