@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { Wallpaper } from "@web/components/wallpaper";
 import { fetchHealth } from "@web/lib/api";
 import { useUiStore } from "@web/store/ui";
 import { LayoutDashboard } from "lucide-react";
@@ -14,14 +15,17 @@ export function App() {
       : `online · ${health.data.service}`;
 
   return (
-    <main className="flex min-h-dvh flex-col items-center justify-center gap-2 bg-background text-foreground">
-      <div className="flex items-center gap-3">
-        <LayoutDashboard className="size-8" aria-hidden />
-        <h1 className="text-3xl font-semibold tracking-tight">Portyx</h1>
-      </div>
-      <p className="text-sm text-muted-foreground">
-        daemon: {daemonStatus} · theme: {theme}
-      </p>
-    </main>
+    <>
+      <Wallpaper />
+      <main className="relative flex min-h-dvh flex-col items-center justify-center gap-2 text-white/90">
+        <div className="flex items-center gap-3">
+          <LayoutDashboard className="size-8" aria-hidden />
+          <h1 className="text-3xl font-semibold tracking-tight">Portyx</h1>
+        </div>
+        <p className="text-sm text-white/55">
+          daemon: {daemonStatus} · theme: {theme}
+        </p>
+      </main>
+    </>
   );
 }

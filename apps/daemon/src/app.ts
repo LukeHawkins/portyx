@@ -1,6 +1,6 @@
 import { join } from "node:path";
-import { configRoutes, eventRoutes, healthRoutes } from "@daemon/routes";
-import { ConfigStore, EventBus } from "@daemon/services";
+import { configRoutes, eventRoutes, healthRoutes, wallpaperRoutes } from "@daemon/routes";
+import { ConfigStore, EventBus, WallpaperStore } from "@daemon/services";
 import { Hono } from "hono";
 import { serveStatic } from "hono/bun";
 import { cors } from "hono/cors";
@@ -14,6 +14,11 @@ export interface AppOptions {
    * serves it (single-origin prod). Left unset in dev, where Vite serves it.
    */
   webDist?: string;
+  /**
+   * Wallpaper store. Defaults to one reading WALLPAPERS_DIR; tests inject one
+   * pointed at a throwaway directory.
+   */
+  wallpapers?: WallpaperStore;
 }
 
 /**
@@ -23,6 +28,7 @@ export interface AppOptions {
  */
 export function createApp(store: ConfigStore, bus: EventBus, options: AppOptions = {}): Hono {
   const app = new Hono();
+  const wallpapers = options.wallpapers ?? new WallpaperStore();
 
   // Dev only: the Vite dev server (5173) calls the daemon cross-origin. In prod
   // the SPA is same-origin so this never fires; either way it's locked to one origin.
@@ -31,6 +37,7 @@ export function createApp(store: ConfigStore, bus: EventBus, options: AppOptions
   app.route("/api/health", healthRoutes());
   app.route("/api/config", configRoutes(store, bus));
   app.route("/api/events", eventRoutes(store, bus));
+  app.route("/api/wallpapers", wallpaperRoutes(wallpapers));
 
   // Prod: serve the built SPA, falling back to index.html for client-side routes.
   if (options.webDist) {

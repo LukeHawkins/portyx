@@ -12,3 +12,4 @@ export type {
 } from "./config";
 export type { DaemonEvent } from "./events";
 export type { HealthResponse } from "./health";
+export type { WallpaperListResponse } from "./wallpaper";

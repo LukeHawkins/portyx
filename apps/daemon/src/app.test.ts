@@ -2,8 +2,8 @@ import { afterEach, beforeEach, expect, test } from "bun:test";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { ConfigStore, EventBus } from "@daemon/services";
-import type { DaemonEvent, HealthResponse, PortyxConfig } from "@shared";
+import { ConfigStore, EventBus, WallpaperStore } from "@daemon/services";
+import type { DaemonEvent, HealthResponse, PortyxConfig, WallpaperListResponse } from "@shared";
 import { app, createApp } from "./app";
 
 const DEV_ORIGIN = "http://localhost:5173";
@@ -113,6 +113,32 @@ test("CORS is allowed for the dev origin and absent for others", async () => {
     headers: { Origin: "http://evil.example" },
   });
   expect(denied.headers.get("access-control-allow-origin")).toBeNull();
+});
+
+test("GET /api/wallpapers lists available wallpapers from the injected store", async () => {
+  const wpDir = await mkdtemp(join(tmpdir(), "portyx-wp-"));
+  try {
+    await writeFile(join(wpDir, "a.jpg"), "x");
+    await writeFile(join(wpDir, "b.png"), "x");
+    const wpApp = createApp(new ConfigStore(dir), new EventBus(), {
+      wallpapers: new WallpaperStore(wpDir, join(wpDir, ".cache")),
+    });
+
+    const res = await wpApp.request("/api/wallpapers");
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as WallpaperListResponse;
+    expect(body.wallpapers).toEqual(["a.jpg", "b.png"]);
+  } finally {
+    await rm(wpDir, { recursive: true, force: true });
+  }
+});
+
+test("GET /api/wallpapers/:name 404s for an unknown or unsafe name", async () => {
+  const wpApp = createApp(new ConfigStore(dir), new EventBus(), {
+    wallpapers: new WallpaperStore(dir, join(dir, ".cache")),
+  });
+  expect((await wpApp.request("/api/wallpapers/missing.jpg")).status).toBe(404);
+  expect((await wpApp.request("/api/wallpapers/..%2Fsecret.jpg")).status).toBe(404);
 });
 
 test("with webDist set, the daemon serves the SPA and falls back to index.html", async () => {
