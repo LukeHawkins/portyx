@@ -1,13 +1,15 @@
 import type { PortyxConfig } from "./config";
+import type { NowPlayingState } from "./nowplaying";
 import type { ServicesResponse } from "./services";
 import type { ShortcutsResponse } from "./shortcuts";
 
 /**
  * Events the daemon pushes over the `/api/events` SSE channel. The `type` is the
  * SSE event name; `data` is the JSON payload. A discriminated union so adding a
- * channel (now-playing, weather) later is one new member here.
+ * channel (weather, …) later is one new member here.
  */
 export type DaemonEvent =
   | { type: "config"; data: PortyxConfig }
   | { type: "services"; data: ServicesResponse }
-  | { type: "shortcuts"; data: ShortcutsResponse };
+  | { type: "shortcuts"; data: ShortcutsResponse }
+  | { type: "nowplaying"; data: NowPlayingState };
