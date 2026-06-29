@@ -55,8 +55,9 @@ CLAUDE_BIN="$(command -v claude || true)"
 # trailing inline comment and surrounding quotes).
 TOKEN="${LLM_GATEWAY_TOKEN:-}"
 if [[ -z "$TOKEN" && -f "$ENV_FILE" ]]; then
+  # `|| true`: a missing token line makes grep exit 1, which would abort `set -e`.
   TOKEN="$(grep -E '^[[:space:]]*LLM_GATEWAY_TOKEN=' "$ENV_FILE" | tail -1 \
-    | sed -E 's/^[[:space:]]*LLM_GATEWAY_TOKEN=//; s/[[:space:]]+#.*$//; s/^"(.*)"$/\1/; s/^'\''(.*)'\''$/\1/')"
+    | sed -E 's/^[[:space:]]*LLM_GATEWAY_TOKEN=//; s/[[:space:]]+#.*$//; s/^"(.*)"$/\1/; s/^'\''(.*)'\''$/\1/' || true)"
 fi
 MODEL="${CLAUDE_MODEL:-sonnet}"
 
