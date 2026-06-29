@@ -15,6 +15,7 @@ bun run dev:daemon       # daemon only (Bun --watch)
 bun run lint             # Biome check (lint + format check)
 bun run lint:fix         # Biome check --write (auto-fix)
 bun run format           # Biome format --write
+bun run typecheck        # tsc --noEmit across every workspace (compilation gate)
 
 # Testing — ALWAYS use `bun run test`, not `bun test` directly.
 # Raw `bun test` globs the whole repo (including any temp/ fixtures) and skips

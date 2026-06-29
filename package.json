@@ -15,6 +15,7 @@
     "test": "bun run --filter '*' test",
     "test:web": "bun run --filter '@portyx/web' test",
     "test:daemon": "bun run --filter '@portyx/daemon' test",
+    "typecheck": "bun run --filter '*' typecheck",
     "lint": "biome check .",
     "lint:fix": "biome check --write .",
     "format": "biome format --write ."
