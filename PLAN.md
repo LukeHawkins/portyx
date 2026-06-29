@@ -82,7 +82,7 @@ Goal: the core IP — live view of what's running on localhost, pinnable. *(Opus
 
 Goal: custom launches — open URLs *or* native apps, fully customisable. *(Sonnet, Opus for the launch/fetch bits.)*
 
-- [ ] Daemon: favicon + title fetch for URL shortcuts (cache to disk); `open <url>` / `open -a <app>` launcher with input validation
+- [x] Daemon: favicon + title fetch for URL shortcuts (cache to disk); `open <url>` / `open -a <app>` launcher with input validation
 - [ ] `/api/shortcuts` CRUD: kind (`url`/`app`), target, name/icon override, category, pinned flag
 - [ ] Frontend shortcuts rail: categorised grid (Development/Work/Social/Media/Tools…), tiles with brand-coloured icons, add/edit (name override wins), launch on click
 - [ ] Pinned quick-launch row in the centre column

@@ -1,5 +1,6 @@
 import type { PortyxConfig } from "./config";
 import type { ServicesResponse } from "./services";
+import type { ShortcutsResponse } from "./shortcuts";
 
 /**
  * Events the daemon pushes over the `/api/events` SSE channel. The `type` is the
@@ -8,4 +9,5 @@ import type { ServicesResponse } from "./services";
  */
 export type DaemonEvent =
   | { type: "config"; data: PortyxConfig }
-  | { type: "services"; data: ServicesResponse };
+  | { type: "services"; data: ServicesResponse }
+  | { type: "shortcuts"; data: ShortcutsResponse };

@@ -14,6 +14,12 @@ export {
 } from "./port-probe";
 export { ServiceMonitor, type ServiceMonitorOptions } from "./service-monitor";
 export {
+  defaultShortcutCacheDir,
+  type ResolvedMeta,
+  ShortcutIcons,
+} from "./shortcut-icons";
+export { LaunchError, launchArgs, launchShortcut } from "./shortcut-launch";
+export {
   defaultWallpaperCacheDir,
   defaultWallpapersDir,
   type OptimisedWallpaper,

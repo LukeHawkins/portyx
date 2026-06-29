@@ -13,4 +13,5 @@ export type {
 export type { DaemonEvent } from "./events";
 export type { HealthResponse } from "./health";
 export type { ServiceStatus, ServicesResponse } from "./services";
+export type { ShortcutsResponse, ShortcutView } from "./shortcuts";
 export type { WallpaperListResponse } from "./wallpaper";
