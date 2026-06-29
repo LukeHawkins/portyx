@@ -5,10 +5,9 @@ import { useUiStore } from "@web/store/ui";
 import { Moon, Settings, Sun } from "lucide-react";
 
 /**
- * The top-centre controls strip (Phase 8): a small glass pill with the theme
- * toggle and a settings icon. Replaces the Phase 3 temporary fixed top-right
- * ThemeToggle. Theme changes are persisted to the daemon config so they propagate
- * over SSE to every open tab (DESIGN.md §6).
+ * Top-centre glass pill with the theme toggle and a settings icon. Theme changes
+ * persist to the daemon config so they propagate over SSE to every open tab
+ * (DESIGN.md §6).
  */
 export function ControlsStrip({ onSettingsOpen }: { onSettingsOpen: () => void }) {
   const theme = useUiStore((s) => s.theme);

@@ -298,8 +298,8 @@ function GatewaySection({
 }
 
 /**
- * Settings dialog (Phase 8): a glass overlay panel with sections for wallpaper,
- * location, refresh intervals, and the LLM gateway URL. All changes persist via
+ * Glass overlay panel for all user-configurable settings: wallpaper, weather
+ * location, refresh intervals, and the LLM gateway URL. All sections persist via
  * PATCH /api/config and propagate to every open tab over SSE (DESIGN.md §8).
  * Services and shortcuts are managed directly in their tiles.
  */
@@ -328,10 +328,6 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
   useEffect(() => {
     panelRef.current?.focus();
   }, []);
-
-  function patch(p: Parameters<typeof patchConfig>[0]) {
-    mutation.mutate(p);
-  }
 
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: modal backdrop — Escape also closes the dialog
@@ -366,23 +362,41 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
 
         {/* Scrollable body */}
         <div className="flex flex-col gap-6 overflow-y-auto px-6 py-5">
-          <WallpaperSection configData={config.data} onPatch={patch} pending={mutation.isPending} />
+          <WallpaperSection
+            configData={config.data}
+            onPatch={mutation.mutate}
+            pending={mutation.isPending}
+          />
 
           <div className="border-t border-border" />
 
-          <LocationSection configData={config.data} onPatch={patch} pending={mutation.isPending} />
+          <LocationSection
+            configData={config.data}
+            onPatch={mutation.mutate}
+            pending={mutation.isPending}
+          />
 
           <div className="border-t border-border" />
 
-          <IntervalsSection configData={config.data} onPatch={patch} pending={mutation.isPending} />
+          <IntervalsSection
+            configData={config.data}
+            onPatch={mutation.mutate}
+            pending={mutation.isPending}
+          />
 
           <div className="border-t border-border" />
 
-          <GatewaySection configData={config.data} onPatch={patch} pending={mutation.isPending} />
+          <GatewaySection
+            configData={config.data}
+            onPatch={mutation.mutate}
+            pending={mutation.isPending}
+          />
 
           {mutation.isError && (
             <p className="text-destructive text-sm">
-              {(mutation.error as Error).message ?? "Save failed — check the daemon is running."}
+              {mutation.error instanceof Error
+                ? mutation.error.message
+                : "Save failed — check the daemon is running."}
             </p>
           )}
 

@@ -28,7 +28,6 @@ export function useDaemonEvents(): void {
     source.addEventListener("config", (event) => {
       const config = JSON.parse(event.data) as PortyxConfig;
       queryClient.setQueryData<PortyxConfig>(["config"], config);
-      // Unify theme with daemon config so changes from any tab converge (Phase 8).
       setTheme(config.settings.theme);
     });
     source.addEventListener("services", (event) => {
