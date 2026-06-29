@@ -135,3 +135,15 @@ Shortcuts mirror the services shape — raw config (`shortcuts[]`) resolved into
 **Known limitation:** `ShortcutView.name`/`iconUrl` are the *resolved* values (override → fetched → derived) and don't expose whether they came from a user override. The edit form therefore prefills the resolved name, so editing a URL with a long fetched `<title>` and saving freezes that title as an override. Fixing properly means surfacing the raw override on the view — deferred as not-MVP.
 
 **Rejected:** hotlinking remote favicons (privacy/reliability); a polling loop for shortcuts (nothing to poll); validating launch targets separately from the launcher (drift risk).
+
+## Now Playing: SSE debounce excludes position, client interpolates (Phase 6)
+
+`NowPlayingMonitor` (`apps/daemon/src/services/nowplaying-monitor.ts`) polls `nowplaying-cli` and pushes a `nowplaying` SSE event **only when the significant fields change** (title/artist/album/playing/duration/artwork) — the always-advancing `elapsed` is deliberately **excluded from the change signature**, so steady playback produces no SSE traffic. `state` is still refreshed every poll so a fresh GET / SSE-connect snapshot carries an up-to-date position. The SPA tile interpolates the progress bar locally between pushes. **Why:** keeps the always-on channel quiet (CLAUDE.md "no busy polling") while the bar still advances smoothly — the reusable pattern for any future moving-value widget.
+
+**Artwork served from a route, not embedded in SSE.** Artwork bytes are fetched once per track, held in memory on the monitor, and served from `GET /api/nowplaying/artwork` with the URL cache-busted by a content hash (`?v=<Bun.hash>`); the SSE payload carries only that URL. **Why:** base64 artwork in every push would bloat the channel; a same-origin route mirrors the shortcuts-favicon approach and lets the browser cache hard.
+
+**Empty-state / missing-binary handling.** The wrapper (`nowplaying.ts`) treats a missing `nowplaying-cli` binary, a spawn failure, or all-`null`/no-title output as "nothing playing" (null track) — never an error. The tile shows "Nothing playing". `nowplaying-cli` is **not installed on this Mac** (`brew install nowplaying-cli` to enable live data), so the live tile currently shows the empty state by design.
+
+**Optimistic-pause bar fix.** Because pushes are debounced, the cached `elapsed` goes stale during playback; an optimistic play/pause must **not** re-baseline the bar from it (that rewinds the bar). `useInterpolatedElapsed` snaps to the daemon's position only on a genuine new push, and freezes/resumes at the live interpolated position on a bare play-state toggle.
+
+**Rejected:** pushing every poll incl. elapsed (busy channel); base64 artwork over SSE (payload bloat); a non-optimistic play button (slow if the player lags reporting `playbackRate`).
