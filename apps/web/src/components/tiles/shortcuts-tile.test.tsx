@@ -77,4 +77,6 @@ test("the add form exposes kind toggle and target field", () => {
   expect(screen.getByLabelText("Target")).toBeTruthy();
   expect(screen.getByText("URL")).toBeTruthy();
   expect(screen.getByText("App")).toBeTruthy();
+  // The pin toggle makes a shortcut reachable from the quick-launch row.
+  expect(screen.getByText("Pin to quick launch")).toBeTruthy();
 });

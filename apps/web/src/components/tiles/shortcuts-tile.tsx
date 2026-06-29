@@ -9,7 +9,7 @@ import {
   type ShortcutEdit,
   updateShortcut,
 } from "@web/lib/api";
-import { LayoutGrid, Plus, X } from "lucide-react";
+import { Check, LayoutGrid, Plus, X } from "lucide-react";
 import { type CSSProperties, type FormEvent, useEffect, useRef, useState } from "react";
 
 /**
@@ -259,6 +259,7 @@ function ShortcutForm({ shortcut, busy, onSubmit, onCancel }: ShortcutFormProps)
   const [target, setTarget] = useState(shortcut?.target ?? "");
   const [name, setName] = useState(shortcut?.name ?? "");
   const [category, setCategory] = useState(shortcut?.category ?? "");
+  const [pinned, setPinned] = useState(shortcut?.pinned ?? false);
   const targetRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -276,6 +277,7 @@ function ShortcutForm({ shortcut, busy, onSubmit, onCancel }: ShortcutFormProps)
       // daemon derive it. Category falls back to the daemon default when blank.
       name: name.trim() ? name.trim() : shortcut ? null : undefined,
       category: category.trim() || undefined,
+      pinned,
     });
   }
 
@@ -326,6 +328,22 @@ function ShortcutForm({ shortcut, busy, onSubmit, onCancel }: ShortcutFormProps)
         aria-label="Category (optional)"
         className={field}
       />
+      <button
+        type="button"
+        onClick={() => setPinned((v) => !v)}
+        aria-pressed={pinned}
+        className="flex items-center gap-2 rounded-lg px-1 py-0.5 text-muted-foreground text-sm transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
+      >
+        <span
+          aria-hidden
+          className={`grid size-4 place-items-center rounded border ${
+            pinned ? "border-accent bg-accent/90 text-accent-foreground" : "border-border"
+          }`}
+        >
+          {pinned && <Check className="size-3" />}
+        </span>
+        Pin to quick launch
+      </button>
       <div className="flex gap-2">
         <button
           type="submit"
@@ -353,6 +371,7 @@ function asCreate(input: ShortcutEdit & { kind: ShortcutKind; target: string }) 
     target: input.target,
     name: input.name ?? undefined,
     category: input.category,
+    pinned: input.pinned,
   };
 }
 
