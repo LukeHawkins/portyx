@@ -66,7 +66,7 @@ Goal: the SLICK foundation — bento glass over a gradient wallpaper, clock, sea
 - [x] Clock + greeting tile (live time, "Good morning, Luke" by time of day, date) — the centrepiece, self-hosted fonts
 - [x] Search tile (Google query or open-as-URL detection)
 - [x] Theme store (dark default + light toggle), `prefers-reduced-motion` / reduce-transparency honoured; staggered entrance + wallpaper drift
-- [ ] Visual check against DESIGN.md anti-AI bar; tests for time/greeting + URL-vs-query logic
+- [x] Visual check against DESIGN.md anti-AI bar; tests for time/greeting + URL-vs-query logic
 
 ## Phase 4 — Localhost services monitor (left panel)
 
