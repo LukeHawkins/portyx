@@ -7,6 +7,7 @@ import type {
   ShortcutKind,
   ShortcutsResponse,
   WallpaperListResponse,
+  WeatherState,
 } from "@shared";
 
 /**
@@ -159,4 +160,11 @@ export async function controlNowPlaying(command: NowPlayingCommand): Promise<voi
     body: JSON.stringify({ command }),
   });
   if (!res.ok) await throwApiError(res, "Control failed");
+}
+
+/** Fetch the current weather snapshot (current conditions + 7-day forecast, or null). */
+export async function fetchWeather(): Promise<WeatherState> {
+  const res = await fetch("/api/weather");
+  if (!res.ok) throw new Error(`Weather fetch failed: ${res.status}`);
+  return (await res.json()) as WeatherState;
 }

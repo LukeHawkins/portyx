@@ -4,8 +4,8 @@ import { NowPlayingTile } from "@web/components/tiles/now-playing-tile";
 import { PinnedTile } from "@web/components/tiles/pinned-tile";
 import { ServicesTile } from "@web/components/tiles/services-tile";
 import { ShortcutsTile } from "@web/components/tiles/shortcuts-tile";
-import { GlassCard, TileHeader } from "@web/components/ui/glass-card";
-import { CloudSun } from "lucide-react";
+import { GlassCard } from "@web/components/ui/glass-card";
+import { WeatherTile } from "@web/components/tiles/weather-tile";
 import type { CSSProperties } from "react";
 
 /** Sequences a tile's entrance animation (see `--stagger` in index.css). */
@@ -14,8 +14,7 @@ const stagger = (index: number): CSSProperties => ({ "--stagger": index }) as CS
 /**
  * The bento dashboard shell: tall left rail (localhost), centre stack
  * (weather + now-playing → clock → pinned), tall right rail (shortcuts).
- * Localhost, clock/search, now-playing, and shortcuts are live; weather and the
- * pinned strip are styled placeholders until their phases land (PLAN.md 4–8).
+ * All tiles are now live except the pinned strip (Phase 5+).
  */
 export function Dashboard() {
   return (
@@ -24,10 +23,7 @@ export function Dashboard() {
 
       <div className="bento-centre">
         <div className="bento-centre-top">
-          <GlassCard className="flex flex-col gap-5 p-6" style={stagger(1)}>
-            <TileHeader label="Weather" icon={<CloudSun className="size-3.5" />} trailing="—" />
-            <PlaceholderBlock className="h-16" />
-          </GlassCard>
+          <WeatherTile style={stagger(1)} />
           <NowPlayingTile style={stagger(2)} />
         </div>
 
@@ -42,9 +38,4 @@ export function Dashboard() {
       <ShortcutsTile style={stagger(1)} />
     </main>
   );
-}
-
-/** A faint placeholder block — reads as "content lives here" without looking broken. */
-function PlaceholderBlock({ className }: { className?: string }) {
-  return <div className={`rounded-xl bg-foreground/[0.04] ${className ?? ""}`} />;
 }
