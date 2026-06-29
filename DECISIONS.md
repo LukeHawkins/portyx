@@ -136,6 +136,16 @@ Shortcuts mirror the services shape — raw config (`shortcuts[]`) resolved into
 
 **Rejected:** hotlinking remote favicons (privacy/reliability); a polling loop for shortcuts (nothing to poll); validating launch targets separately from the launcher (drift risk).
 
+## WeatherService: push-on-every-fetch, not signature-debounced (Phase 7)
+
+`WeatherService` (`apps/daemon/src/services/weather-service.ts`) publishes a `weather` SSE event on **every successful fetch** — unlike `NowPlayingMonitor`, which debounces by a content signature. **Why:** weather data changes on a 15-minute interval driven by Open-Meteo; pushing every fetch costs at most one event per interval, not one per poll, so there's no busy-channel risk. A signature check would add complexity for no real gain here. The in-memory snapshot is the cache; stale data for the old location is cleared when the location changes (even if the subsequent fetch fails), so users never see weather for the wrong city.
+
+**`geocodeLocation()` utility available for Phase 8.** Exported from `@daemon/services`, it calls the Open-Meteo Geocoding API (same provider, no key) to resolve a place name to a `GeoLocation`. The Phase 8 settings form can call it to let users pick a city by name rather than entering raw coordinates.
+
+**`eventRoutes` now requires a `WeatherService` argument.** The on-connect SSE snapshot includes the current `weather` state; the function signature is `eventRoutes(store, bus, monitor, shortcuts, nowPlaying, weather)`. Update callers when adding new SSE channels.
+
+**Rejected:** signature-based debounce (adds complexity for a 15-min interval); embedding weather in the config broadcast (wrong conceptual layer — weather is live data, not user config).
+
 ## Now Playing: SSE debounce excludes position, client interpolates (Phase 6)
 
 `NowPlayingMonitor` (`apps/daemon/src/services/nowplaying-monitor.ts`) polls `nowplaying-cli` and pushes a `nowplaying` SSE event **only when the significant fields change** (title/artist/album/playing/duration/artwork) — the always-advancing `elapsed` is deliberately **excluded from the change signature**, so steady playback produces no SSE traffic. `state` is still refreshed every poll so a fresh GET / SSE-connect snapshot carries an up-to-date position. The SPA tile interpolates the progress bar locally between pushes. **Why:** keeps the always-on channel quiet (CLAUDE.md "no busy polling") while the bar still advances smoothly — the reusable pattern for any future moving-value widget.
