@@ -1,0 +1,200 @@
+import type { NowPlayingState, NowPlayingTrack } from "@shared";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { GlassCard, TileHeader } from "@web/components/ui/glass-card";
+import { controlNowPlaying, fetchNowPlaying } from "@web/lib/api";
+import { Music, Pause, Play, SkipBack, SkipForward } from "lucide-react";
+import { type CSSProperties, useEffect, useState } from "react";
+
+/**
+ * The Now Playing tile (centre, top-right; DESIGN.md §8): cover artwork, the
+ * track title (display serif) + artist, a thin progress bar with elapsed/total
+ * timestamps, and prev · play/pause · next transport controls (accent on play).
+ * Track + play state are pushed live over SSE; the progress bar is interpolated
+ * locally between pushes so it advances smoothly without busy polling. Content
+ * cross-fades on track change (DESIGN.md §6).
+ */
+export function NowPlayingTile({ style }: { style?: CSSProperties }) {
+  const queryClient = useQueryClient();
+  const query = useQuery({ queryKey: ["nowplaying"], queryFn: fetchNowPlaying });
+  const track = query.data?.track ?? null;
+
+  // Toggling play/pause optimistically flips the cached state so the button
+  // responds instantly; the daemon's SSE push reconciles the truth right after.
+  const control = useMutation({
+    mutationFn: controlNowPlaying,
+    onMutate: (command) => {
+      if ((command === "play" || command === "pause" || command === "togglePlayPause") && track) {
+        queryClient.setQueryData<NowPlayingState>(["nowplaying"], {
+          track: { ...track, playing: command === "play" ? true : !track.playing },
+        });
+      }
+    },
+  });
+
+  return (
+    <GlassCard className="flex flex-col gap-5 p-6" style={style}>
+      <TileHeader label="Now Playing" icon={<Music className="size-3.5" />} />
+      {track ? (
+        <Track track={track} busy={control.isPending} onControl={(c) => control.mutate(c)} />
+      ) : (
+        <p className="py-2 text-muted-foreground/70 text-sm">Nothing playing</p>
+      )}
+    </GlassCard>
+  );
+}
+
+interface TrackProps {
+  track: NowPlayingTrack;
+  busy: boolean;
+  onControl: (command: "previous" | "togglePlayPause" | "next") => void;
+}
+
+function Track({ track, busy, onControl }: TrackProps) {
+  const elapsed = useInterpolatedElapsed(track);
+  const total = track.duration;
+  const progress = total && total > 0 ? Math.min(elapsed / total, 1) : 0;
+
+  return (
+    // Keyed by track identity so a new track remounts and cross-fades in.
+    <div key={`${track.title}-${track.artist ?? ""}`} className="np-fade flex flex-col gap-4">
+      <div className="flex items-center gap-4">
+        <Artwork track={track} />
+        <div className="flex min-w-0 flex-col gap-0.5">
+          <p
+            className="truncate font-display text-foreground text-xl leading-tight"
+            title={track.title}
+          >
+            {track.title}
+          </p>
+          {track.artist && (
+            <p className="truncate text-muted-foreground text-sm" title={track.artist}>
+              {track.artist}
+            </p>
+          )}
+        </div>
+      </div>
+
+      <div className="flex flex-col gap-1.5">
+        <div className="h-1 overflow-hidden rounded-full bg-foreground/[0.08]">
+          <div
+            className="h-full rounded-full bg-accent transition-[width] duration-500 ease-linear"
+            style={{ width: `${progress * 100}%` }}
+          />
+        </div>
+        {total && total > 0 && (
+          <div className="flex justify-between font-mono text-[0.65rem] text-muted-foreground/70 tabular-nums">
+            <span>{formatTime(elapsed)}</span>
+            <span>{formatTime(total)}</span>
+          </div>
+        )}
+      </div>
+
+      <div className="flex items-center justify-center gap-2">
+        <TransportButton label="Previous" onClick={() => onControl("previous")} disabled={busy}>
+          <SkipBack className="size-4" />
+        </TransportButton>
+        <button
+          type="button"
+          onClick={() => onControl("togglePlayPause")}
+          disabled={busy}
+          aria-label={track.playing ? "Pause" : "Play"}
+          className="grid size-11 place-items-center rounded-full bg-accent text-accent-foreground transition-all hover:brightness-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50 disabled:opacity-50"
+        >
+          {track.playing ? (
+            <Pause className="size-5" />
+          ) : (
+            <Play className="size-5 translate-x-0.5" />
+          )}
+        </button>
+        <TransportButton label="Next" onClick={() => onControl("next")} disabled={busy}>
+          <SkipForward className="size-4" />
+        </TransportButton>
+      </div>
+    </div>
+  );
+}
+
+/** Cover art, or a music-glyph placeholder tile when the track has no artwork. */
+function Artwork({ track }: { track: NowPlayingTrack }) {
+  const [failed, setFailed] = useState(false);
+  if (track.artworkUrl && !failed) {
+    return (
+      <img
+        src={track.artworkUrl}
+        alt=""
+        onError={() => setFailed(true)}
+        className="size-14 shrink-0 rounded-lg object-cover shadow-[0_4px_12px_-4px_oklch(0_0_0/0.5)]"
+      />
+    );
+  }
+  return (
+    <div className="grid size-14 shrink-0 place-items-center rounded-lg bg-foreground/[0.06] text-muted-foreground/60">
+      <Music className="size-5" />
+    </div>
+  );
+}
+
+/** A muted, round secondary transport control (prev / next). */
+function TransportButton({
+  label,
+  onClick,
+  disabled,
+  children,
+}: {
+  label: string;
+  onClick: () => void;
+  disabled: boolean;
+  children: React.ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      disabled={disabled}
+      aria-label={label}
+      className="grid size-9 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-foreground/[0.06] hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40 disabled:opacity-50"
+    >
+      {children}
+    </button>
+  );
+}
+
+/**
+ * The current playback position in seconds, interpolated forward from the last
+ * pushed `elapsed` while playing — so the bar advances smoothly between the
+ * daemon's (infrequent) SSE pushes. Re-baselines whenever a new snapshot arrives
+ * (a different position, play state, or track).
+ */
+function useInterpolatedElapsed(track: NowPlayingTrack): number {
+  const base = track.elapsed ?? 0;
+  // A new snapshot (different position, play state, or track) re-baselines.
+  const key = `${track.title}|${track.artist ?? ""}|${base}|${track.playing}`;
+  // Anchor: the pushed position plus the wall-clock instant we received it.
+  const [anchor, setAnchor] = useState(() => ({ base, at: Date.now(), key }));
+  const [, setTick] = useState(0);
+
+  // Re-baseline during render when the snapshot changes (the React-recommended
+  // "adjust state when a prop changes" pattern — no extra effect needed).
+  if (anchor.key !== key) setAnchor({ base, at: Date.now(), key });
+
+  // While playing, re-render twice a second so the bar visibly advances.
+  useEffect(() => {
+    if (!track.playing) return;
+    const id = setInterval(() => setTick((t) => t + 1), 500);
+    return () => clearInterval(id);
+  }, [track.playing]);
+
+  if (!track.playing) return anchor.base;
+  const advanced = anchor.base + (Date.now() - anchor.at) / 1000;
+  return track.duration ? Math.min(advanced, track.duration) : advanced;
+}
+
+/** Format seconds as `m:ss` (or `h:mm:ss` past an hour). */
+function formatTime(seconds: number): string {
+  const total = Math.max(0, Math.floor(seconds));
+  const s = total % 60;
+  const m = Math.floor(total / 60) % 60;
+  const h = Math.floor(total / 3600);
+  const pad = (n: number) => n.toString().padStart(2, "0");
+  return h > 0 ? `${h}:${pad(m)}:${pad(s)}` : `${m}:${pad(s)}`;
+}

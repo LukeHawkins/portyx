@@ -1,4 +1,4 @@
-import type { PortyxConfig, ServicesResponse, ShortcutsResponse } from "@shared";
+import type { NowPlayingState, PortyxConfig, ServicesResponse, ShortcutsResponse } from "@shared";
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
 
@@ -25,6 +25,9 @@ export function useDaemonEvents(): void {
     });
     source.addEventListener("shortcuts", (event) => {
       queryClient.setQueryData<ShortcutsResponse>(["shortcuts"], JSON.parse(event.data));
+    });
+    source.addEventListener("nowplaying", (event) => {
+      queryClient.setQueryData<NowPlayingState>(["nowplaying"], JSON.parse(event.data));
     });
 
     return () => source.close();

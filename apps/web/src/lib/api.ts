@@ -1,5 +1,7 @@
 import type {
   HealthResponse,
+  NowPlayingCommand,
+  NowPlayingState,
   PortyxConfig,
   ServicesResponse,
   ShortcutKind,
@@ -140,4 +142,21 @@ export async function removeShortcut(id: string): Promise<ShortcutsResponse> {
 export async function launchShortcut(id: string): Promise<void> {
   const res = await fetch(`/api/shortcuts/${id}/launch`, { method: "POST" });
   if (!res.ok) await throwApiError(res, "Launch failed");
+}
+
+/** Fetch the current Now Playing snapshot (track or `null`). */
+export async function fetchNowPlaying(): Promise<NowPlayingState> {
+  const res = await fetch("/api/nowplaying");
+  if (!res.ok) throw new Error(`Now Playing fetch failed: ${res.status}`);
+  return (await res.json()) as NowPlayingState;
+}
+
+/** Issue a transport command (the daemon runs `nowplaying-cli`); SSE pushes the new state. */
+export async function controlNowPlaying(command: NowPlayingCommand): Promise<void> {
+  const res = await fetch("/api/nowplaying/control", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ command }),
+  });
+  if (!res.ok) await throwApiError(res, "Control failed");
 }

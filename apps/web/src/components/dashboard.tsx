@@ -1,10 +1,11 @@
 import { SearchBar } from "@web/components/search-bar";
 import { ClockTile } from "@web/components/tiles/clock-tile";
+import { NowPlayingTile } from "@web/components/tiles/now-playing-tile";
 import { PinnedTile } from "@web/components/tiles/pinned-tile";
 import { ServicesTile } from "@web/components/tiles/services-tile";
 import { ShortcutsTile } from "@web/components/tiles/shortcuts-tile";
 import { GlassCard, TileHeader } from "@web/components/ui/glass-card";
-import { CloudSun, Music } from "lucide-react";
+import { CloudSun } from "lucide-react";
 import type { CSSProperties } from "react";
 
 /** Sequences a tile's entrance animation (see `--stagger` in index.css). */
@@ -13,7 +14,7 @@ const stagger = (index: number): CSSProperties => ({ "--stagger": index }) as CS
 /**
  * The bento dashboard shell: tall left rail (localhost), centre stack
  * (weather + now-playing → clock → pinned), tall right rail (shortcuts).
- * Localhost, clock/search, and shortcuts are live; weather, now-playing, and the
+ * Localhost, clock/search, now-playing, and shortcuts are live; weather and the
  * pinned strip are styled placeholders until their phases land (PLAN.md 4–8).
  */
 export function Dashboard() {
@@ -27,10 +28,7 @@ export function Dashboard() {
             <TileHeader label="Weather" icon={<CloudSun className="size-3.5" />} trailing="—" />
             <PlaceholderBlock className="h-16" />
           </GlassCard>
-          <GlassCard className="flex flex-col gap-5 p-6" style={stagger(2)}>
-            <TileHeader label="Now Playing" icon={<Music className="size-3.5" />} />
-            <PlaceholderBlock className="h-16" />
-          </GlassCard>
+          <NowPlayingTile style={stagger(2)} />
         </div>
 
         <GlassCard className="flex flex-col gap-6 p-8" style={stagger(2)}>
