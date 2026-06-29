@@ -53,7 +53,7 @@ tail -f ~/Library/Logs/portyx/daemon.log
 
 ## LLM gateway (claude-code-proxy + Caddy)
 
-Stood up in **Phase 2**. An always-on Rust `claude-code-proxy` exposes an OpenAI-compatible endpoint over the Claude Code CLI on `localhost:8787`; Caddy optionally fronts it for TLS/network exposure. The proxy shells out to `claude --print` — Claude Code must be installed and logged in.
+Stood up in **Phase 2**. An always-on Rust `claude-code-proxy` exposes an OpenAI-compatible endpoint over the Claude Code CLI on `localhost:8787`; Caddy optionally fronts it for TLS/network exposure. The proxy shells out to `claude --print` — Claude Code must be installed and logged in. `claude` is a **self-contained native binary** (not a node script), so the gateway plist's restricted `PATH` only needs `__CLAUDE_DIR__` (where the installer found `claude`) — no `node`/version-manager paths required.
 
 End-to-end the first time:
 
