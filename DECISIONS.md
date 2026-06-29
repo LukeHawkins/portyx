@@ -111,3 +111,13 @@ Display = `ui-serif` (New York), UI = `-apple-system`, mono = `ui-monospace` (SF
 **Why:** Portyx is a macOS-only Safari new-tab page where instant paint is the headline requirement. The system fonts give a premium, genuinely native look with zero download and no FOUT, and they aren't the AI-reflex faces (Inter/Playfair/Fraunces). This deliberately walks back DESIGN.md's earlier "self-hosted woff2" note (now updated, §3). If a custom display face is ever needed, self-host it as woff2 and swap `--font-display`.
 
 **Rejected:** self-hosted woff2 (download cost + FOUT risk for no gain on one known platform); Google Fonts CDN (banned — speed/privacy).
+
+## Localhost services monitor: probe semantics & presentation (Phase 4)
+
+The status engine (`apps/daemon/src/services/service-monitor.ts`) builds the live snapshot from `lsof` discovery **unioned with** persisted pins, then derives each row's health with a **TCP connect probe** — not by trusting `lsof`. The probe **races IPv4 and IPv6 loopback** (`apps/daemon/src/services/port-probe.ts`): an IPv6-only dev server (`[::1]:port`) would otherwise read as offline because a `127.0.0.1` connect fails. `lsof` runs with `+c 0` (un-truncate command names) and the daemon decodes `\xNN` escapes, so the fallback name is "Adobe Desktop Service", not "Adobe\x20". HTTP title/favicon are fetched once per online port and cached until it drops.
+
+**Why these choices:** a process can hold a listening socket while wedged, so an accepted connection is the real "up" signal. The snapshot shows **every** listening port (system services included), pinned-first then by port, scrolling within the tile — truthful over a curated allowlist (filtering is post-MVP). `ServiceStatus.icon` (favicon URL) is populated but **not rendered** in the rail: the mockup/DESIGN §8 use status dots for localhost; favicons are reserved for the shortcuts rail. The field stays in the contract for later use.
+
+**Persistence/CRUD semantics:** only **pins** persist (`services[]`); runtime up/down is derived, never stored. Pins are unique by port. `ConfigStore.upsertService` sets a name only when supplied — re-pinning without one **keeps** the existing override; clearing is `renameService(port, null)`. Each `/api/services` mutation re-broadcasts config and triggers an immediate `monitor.refresh()`, which pushes a fresh `services` SSE event so all tabs converge.
+
+**Rejected:** trusting `lsof` LISTEN state as health (misses wedged processes); IPv4-only probing (false-offline for IPv6 binds); a curated system-port denylist (fragile, maintenance trap).

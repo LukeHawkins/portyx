@@ -70,4 +70,7 @@ bash ops/install.sh      # build + install/reload the launchd agents (see DEVOPS
   pkill -f "apps/daemon/src/index.ts"
   ```
   `--virtual-time-budget` lets fetches + entrance animations settle; pre-warming the wallpaper avoids a blank background while `sips` runs. `--headless=new` renders `backdrop-filter` (the glass blur) correctly.
+- **React Testing Library auto-cleanup doesn't fire under `bun test`.** Component test files must `import { cleanup } from "@testing-library/react"` and call `afterEach(cleanup)` themselves, or renders accumulate in the shared happy-dom and queries like `getByLabelText` match leftovers from earlier tests. Putting `afterEach(cleanup)` in the `test-setup.ts` preload instead **breaks** it (`document` goes undefined mid-test) — keep cleanup local to each rendering test file.
+- **happy-dom has no `EventSource`.** Hooks that open SSE must guard `if (typeof EventSource === "undefined") return;` (see `apps/web/src/hooks/use-daemon-events.ts`) or component tests that mount them throw `EventSource is not defined`.
+- **`Bun.serve(...).port` is typed `number | undefined`.** Narrow it (`if (port === undefined) throw …`) before passing to a `number` param in tests, or `tsc` fails.
 - _Record non-obvious command behaviour here the moment you hit it._
