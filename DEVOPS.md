@@ -37,14 +37,19 @@ tail -f ~/Library/Logs/portyx/daemon.log
 
 ## Making it your Safari new tab
 
-1. `bun run build` → daemon serves the SPA at `http://localhost:5050`.
+1. `bash ops/install.sh` → the daemon agent comes up and serves the SPA at `http://localhost:5050` (it builds the SPA as part of install). Confirm it's up first:
+   ```bash
+   curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:5050/        # expect 200
+   ```
 2. Safari → Settings → **General**:
    - **Homepage**: `http://localhost:5050`
    - **New windows open with**: Homepage
    - **New tabs open with**: Homepage
 3. Reduce-transparency/reduced-motion are read from system settings by the SPA — nothing to configure.
 
-> Safari restricts true new-tab overrides, so the Homepage route is intentional. If the daemon is down, Safari shows its error page — `launchd` `KeepAlive` keeps that rare.
+**Verify the takeover:** open a new Safari window (⌘N) and a new tab (⌘T) — both should load the Portyx dashboard, not Safari's Start Page or Favourites.
+
+> Safari restricts true new-tab overrides, so the Homepage route is intentional — "New tabs open with → Homepage" is the closest supported behaviour. (Safari has no real new-tab API without an extension; this is the zero-extension path.) If the daemon is down, Safari shows its error page — `launchd` `KeepAlive` keeps that rare.
 
 ## LLM gateway (claude-code-proxy + Caddy)
 
