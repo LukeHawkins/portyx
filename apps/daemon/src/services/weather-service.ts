@@ -2,9 +2,6 @@ import type { GeoLocation, WeatherResponse, WeatherState } from "@shared";
 import type { ConfigStore } from "./config-store";
 import type { EventBus } from "./event-bus";
 
-/** Fallback refresh interval when the config doesn't specify one. */
-const DEFAULT_INTERVAL_MS = 900_000; // 15 minutes
-
 const OPEN_METEO_BASE = "https://api.open-meteo.com/v1/forecast";
 
 /** WMO weather interpretation code → human-readable condition string. */

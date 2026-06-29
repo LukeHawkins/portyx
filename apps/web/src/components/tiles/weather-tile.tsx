@@ -85,12 +85,13 @@ function ForecastRow({ forecast }: { forecast: WeatherDay[] }) {
   );
 }
 
-/** WMO code → Lucide icon. `isDay` controls clear-sky icons. */
+/** WMO code → Lucide icon. `isDay` controls clear-sky icons (night = Cloud). */
 function conditionIcon(code: number, isDay = true): ComponentType<{ className?: string }> {
   if (code <= 1) return isDay ? Sun : Cloud;
   if (code <= 3) return isDay ? CloudSun : Cloud;
-  if (code <= 48) return Cloud; // partly cloudy / overcast / fog
-  if (code <= 67) return CloudRain; // drizzle + rain (all intensities)
+  if (code <= 48) return Cloud; // overcast / fog
+  if (code <= 57) return CloudDrizzle; // drizzle (51-57)
+  if (code <= 67) return CloudRain; // rain (61-67)
   if (code <= 77) return CloudSnow; // snow / snow grains
   if (code <= 82) return CloudRain; // rain showers
   if (code <= 86) return CloudSnow; // snow showers

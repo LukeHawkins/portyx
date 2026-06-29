@@ -154,17 +154,19 @@ test("refresh passes the configured lat/lon to the fetch function", async () => 
 });
 
 test("on fetch failure the stale snapshot is returned without a new SSE event", async () => {
-  // First succeed to populate the cache.
-  const service = new WeatherService(store, bus, { fetchFn: makeFetch() });
-  await service.refresh();
+  let fail = false;
+  const service = new WeatherService(store, bus, {
+    fetchFn: async () => {
+      if (fail) throw new Error("network error");
+      return mapOpenMeteoResponse(sampleRaw);
+    },
+  });
+  await service.refresh(); // populate the cache
   const stale = service.state.weather;
   events.length = 0;
 
-  // Now fail.
-  const failingService = new WeatherService(store, bus, { fetchFn: makeFetch({ succeed: false }) });
-  // Inject the cached snapshot manually via a successful first refresh, then fail.
-  Object.assign(failingService, { snapshot: stale, lastLocationKey: "51.5074,-0.1278" });
-  const result = await failingService.refresh();
+  fail = true;
+  const result = await service.refresh();
 
   expect(result.weather).toBe(stale); // stale data preserved
   expect(events).toHaveLength(0); // no push on failure

@@ -13,8 +13,8 @@ const stagger = (index: number): CSSProperties => ({ "--stagger": index }) as CS
 
 /**
  * The bento dashboard shell: tall left rail (localhost), centre stack
- * (weather + now-playing → clock → pinned), tall right rail (shortcuts).
- * All tiles are now live except the pinned strip (Phase 5+).
+ * (weather + now-playing → clock → pinned quick-launch), tall right rail (shortcuts).
+ * All tiles are live as of Phase 7.
  */
 export function Dashboard() {
   return (
