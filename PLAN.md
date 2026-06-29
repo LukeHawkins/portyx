@@ -86,7 +86,7 @@ Goal: custom launches — open URLs *or* native apps, fully customisable. *(Sonn
 - [x] `/api/shortcuts` CRUD: kind (`url`/`app`), target, name/icon override, category, pinned flag
 - [x] Frontend shortcuts rail: categorised grid (Development/Work/Social/Media/Tools…), tiles with brand-coloured icons, add/edit (name override wins), launch on click
 - [x] Pinned quick-launch row in the centre column
-- [ ] Tests: url-vs-app dispatch, override precedence, favicon fallback
+- [x] Tests: url-vs-app dispatch, override precedence, favicon fallback
 
 ## Phase 6 — Now Playing
 
