@@ -107,7 +107,9 @@ export class ConfigStore {
   /** Persist a full config document atomically and refresh the cache. */
   async write(config: PortyxConfig): Promise<void> {
     await mkdir(this.dir, { recursive: true });
-    const tmp = `${this.file}.${process.pid}.tmp`;
+    // Unique temp name so two concurrent writes never share (and clobber) one
+    // temp file before their renames; rename is atomic, last writer wins.
+    const tmp = `${this.file}.${process.pid}.${Math.random().toString(36).slice(2)}.tmp`;
     await writeFile(tmp, `${JSON.stringify(config, null, 2)}\n`, "utf8");
     await rename(tmp, this.file);
     this.cache = config;
