@@ -1,49 +1,82 @@
 @import "tailwindcss";
 
-@custom-variant dark (&:is(.dark *));
+/* Light is the toggle; dark is the identity, so dark lives on :root (no class
+   needed for the default — the page paints dark instantly). `.light` overrides. */
+@custom-variant light (&:is(.light *));
 
-:root {
-  --radius: 0.625rem;
-
-  --background: oklch(1 0 0);
-  --foreground: oklch(0.145 0 0);
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.145 0 0);
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.145 0 0);
-  --primary: oklch(0.205 0 0);
-  --primary-foreground: oklch(0.985 0 0);
-  --secondary: oklch(0.97 0 0);
-  --secondary-foreground: oklch(0.205 0 0);
-  --muted: oklch(0.97 0 0);
-  --muted-foreground: oklch(0.556 0 0);
-  --accent: oklch(0.97 0 0);
-  --accent-foreground: oklch(0.205 0 0);
-  --destructive: oklch(0.577 0.245 27.325);
-  --border: oklch(0.922 0 0);
-  --input: oklch(0.922 0 0);
-  --ring: oklch(0.708 0 0);
+@theme {
+  /* Native macOS font stack — instant paint, no web-font download, and it reads
+     as a real native app (DESIGN.md §3). `ui-serif` resolves to New York on
+     Apple platforms: a refined high-contrast serif for the clock. */
+  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif;
+  --font-display: ui-serif, "New York", Georgia, "Times New Roman", serif;
+  --font-mono: ui-monospace, "SF Mono", "SFMono-Regular", Menlo, monospace;
 }
 
-.dark {
-  --background: oklch(0.145 0 0);
-  --foreground: oklch(0.985 0 0);
-  --card: oklch(0.205 0 0);
-  --card-foreground: oklch(0.985 0 0);
-  --popover: oklch(0.205 0 0);
-  --popover-foreground: oklch(0.985 0 0);
-  --primary: oklch(0.922 0 0);
-  --primary-foreground: oklch(0.205 0 0);
-  --secondary: oklch(0.269 0 0);
-  --secondary-foreground: oklch(0.985 0 0);
-  --muted: oklch(0.269 0 0);
-  --muted-foreground: oklch(0.708 0 0);
-  --accent: oklch(0.269 0 0);
-  --accent-foreground: oklch(0.985 0 0);
-  --destructive: oklch(0.704 0.191 22.216);
-  --border: oklch(1 0 0 / 10%);
-  --input: oklch(1 0 0 / 15%);
-  --ring: oklch(0.556 0 0);
+:root {
+  /* Cards are generously rounded glass. */
+  --radius: 1.375rem;
+
+  /* Bento rhythm (4pt-based). */
+  --space-bento: 0.875rem; /* gutter between tiles */
+  --space-page: 1.25rem; /* outer page padding */
+
+  /* --- Dark theme: the identity (DESIGN.md §4) ---
+     Neutrals are tinted cool slate (hue 265), never pure grey. The single accent
+     is a confident cyan-green (hue 192) for online/interactive emphasis. */
+  --background: oklch(0.15 0.012 265);
+  --foreground: oklch(0.96 0.004 265);
+
+  --muted: oklch(0.3 0.014 265);
+  --muted-foreground: oklch(0.72 0.012 265);
+
+  --accent: oklch(0.8 0.12 192);
+  --accent-foreground: oklch(0.18 0.03 210);
+
+  --destructive: oklch(0.68 0.17 25);
+
+  /* Glass surfaces — translucent dark fill, hairline border, top-edge highlight.
+     Transparency here is deliberate (the wallpaper must read faintly through every
+     card, DESIGN.md §2), not the "alpha smell" the anti-patterns warn against. */
+  --glass-fill: oklch(0.21 0.014 265 / 0.42);
+  --glass-fill-strong: oklch(0.23 0.014 265 / 0.62);
+  --glass-border: oklch(0.99 0 0 / 0.09);
+  --glass-highlight: oklch(1 0 0 / 0.07);
+  --glass-blur: 22px;
+
+  /* shadcn-compatible aliases so primitives stay sane; tiles use `.glass`. */
+  --card: var(--glass-fill);
+  --card-foreground: var(--foreground);
+  --popover: oklch(0.2 0.014 265);
+  --popover-foreground: var(--foreground);
+  --primary: var(--foreground);
+  --primary-foreground: var(--background);
+  --secondary: oklch(0.28 0.015 265);
+  --secondary-foreground: var(--foreground);
+  --border: var(--glass-border);
+  --input: oklch(1 0 0 / 0.12);
+  --ring: var(--accent);
+}
+
+.light {
+  --background: oklch(0.95 0.006 265);
+  --foreground: oklch(0.22 0.02 265);
+
+  --muted: oklch(0.9 0.01 265);
+  --muted-foreground: oklch(0.46 0.02 265);
+
+  --accent: oklch(0.6 0.13 192);
+  --accent-foreground: oklch(0.98 0.01 200);
+
+  --glass-fill: oklch(1 0 0 / 0.55);
+  --glass-fill-strong: oklch(1 0 0 / 0.72);
+  --glass-border: oklch(0.2 0.02 265 / 0.1);
+  --glass-highlight: oklch(1 0 0 / 0.65);
+
+  --card: var(--glass-fill);
+  --popover: oklch(0.99 0.005 265);
+  --secondary: oklch(0.88 0.01 265);
+  --input: oklch(0.2 0.02 265 / 0.12);
 }
 
 @theme inline {
@@ -66,8 +99,8 @@
   --color-input: var(--input);
   --color-ring: var(--ring);
 
-  --radius-sm: calc(var(--radius) - 4px);
-  --radius-md: calc(var(--radius) - 2px);
+  --radius-sm: calc(var(--radius) - 8px);
+  --radius-md: calc(var(--radius) - 4px);
   --radius-lg: var(--radius);
   --radius-xl: calc(var(--radius) + 4px);
 }
@@ -76,8 +109,17 @@
   * {
     @apply border-border outline-ring/50;
   }
+  html {
+    color-scheme: dark;
+  }
+  .light {
+    color-scheme: light;
+  }
   body {
     @apply bg-background text-foreground;
+    /* The page never scrolls; it's a new-tab dashboard sized to the viewport. */
+    overflow: hidden;
+    -webkit-font-smoothing: antialiased;
   }
 }
 
@@ -102,4 +144,55 @@
       oklch(0.1 0.012 265 / 0.62)
     ),
     radial-gradient(150% 120% at 50% 45%, transparent 38%, oklch(0.08 0.01 265 / 0.72));
+}
+
+/* --- Bento layout (DESIGN.md §2) ---------------------------------------- */
+/* Three columns — tall left rail, wider centre stack, tall right rail — sized
+   to the viewport so the dashboard never scrolls. Column ratios trace the
+   mockup (≈1 : 1.6 : 1). */
+.bento {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.62fr) minmax(0, 1fr);
+  gap: var(--space-bento);
+  height: 100dvh;
+  padding: var(--space-page);
+}
+
+/* Centre column: weather+now-playing row → the big clock (fills) → pinned strip. */
+.bento-centre {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  gap: var(--space-bento);
+  min-height: 0;
+}
+
+.bento-centre-top {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-bento);
+}
+
+@media (max-width: 60rem) {
+  /* Narrow viewports: stack the rails under the centre rather than overflow. */
+  .bento {
+    grid-template-columns: 1fr;
+    height: auto;
+    min-height: 100dvh;
+  }
+  body {
+    overflow: auto;
+  }
+}
+
+/* --- Glass surface (DESIGN.md §2) --------------------------------------- */
+.glass {
+  background-color: var(--glass-fill);
+  backdrop-filter: blur(var(--glass-blur)) saturate(140%);
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(140%);
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius);
+  box-shadow:
+    inset 0 1px 0 0 var(--glass-highlight),
+    0 24px 60px -28px oklch(0 0 0 / 0.55),
+    0 6px 18px -10px oklch(0 0 0 / 0.45);
 }

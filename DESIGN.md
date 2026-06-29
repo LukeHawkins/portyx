@@ -22,15 +22,17 @@ The whole aesthetic is **frosted glass over a gradient photo**, so it gets its o
 - **Reduced transparency** — honour macOS "Reduce transparency": swap blur for solid tinted fills.
 - **Built on shadcn/ui, heavily restyled.** Use shadcn primitives (Card, Button, Input, Dialog, …) for structure, accessibility, and behaviour — then theme them hard into this glass language. Nothing should read as stock shadcn; the defaults are a starting point, not the look.
 
+> **Implementation (Phase 3).** Tokens live in `apps/web/src/index.css`: dark is the identity and lives on `:root` (no class needed, so the page paints dark instantly); `.light` overrides for the toggle. The glass surface is the `.glass` utility (translucent fill + `backdrop-filter` blur + hairline border + inset top highlight + soft float shadow), wrapped by the `GlassCard`/`TileHeader` primitives in `components/ui/glass-card.tsx`. The bento grid is the `.bento` / `.bento-centre` classes. Interactive shadcn primitives are adopted as the phases that need them land (settings Dialog, etc.); Phase 3 hand-rolls only the glass surface, which is bespoke by design.
+
 ## 3. Typography
 
 | Role | Family | Source | Fallback |
 |---|---|---|---|
-| Display (the clock, greeting) | A refined high-contrast serif or elegant grotesk — the one expressive element (the mockup uses a light serif clock) | self-hosted woff2 | Georgia / system serif |
-| Body / UI | Inter (or the system `-apple-system` stack for native feel) | self-hosted woff2 / system | system-ui |
-| Mono (ports, numbers) | A clean mono (e.g. Geist Mono / SF Mono) | self-hosted / system | ui-monospace |
+| Display (the clock, greeting) | `ui-serif` → **New York** on Apple platforms: a refined high-contrast serif, the one expressive element (the mockup uses a light serif clock) | system | Georgia / Times / serif |
+| Body / UI | The `-apple-system` / `BlinkMacSystemFont` / SF Pro stack | system | system-ui |
+| Mono (ports, numbers) | `ui-monospace` → **SF Mono** | system | Menlo / monospace |
 
-Load rules: `font-display: swap`, `local()` first, preload the display + body weights. **No Google Fonts CDN, no JS font loader** (self-host for speed and privacy — this page must paint instantly).
+**Decision — native stack over self-hosted woff2 (Phase 3).** Portyx is a macOS-only Safari new-tab page where instant paint is the headline requirement. The macOS system fonts (New York / SF Pro / SF Mono, exposed via the `ui-serif` / `-apple-system` / `ui-monospace` keywords) give a premium, genuinely native look with *zero* font download and no FOUT — which beats shipping woff2 here. They're also not the AI-reflex fonts (Inter/Playfair/Fraunces) the anti-patterns warn against. Tokens: `--font-sans`, `--font-display`, `--font-mono` in `apps/web/src/index.css`. **No Google Fonts CDN, no JS font loader.** If the project ever needs a non-system display face, self-host it as woff2 (`font-display: swap`, `local()` first, preload) and swap the `--font-display` token.
 
 ## 4. Colour
 
