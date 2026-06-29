@@ -66,9 +66,9 @@ test("renders forecast day entries with highs and lows", () => {
   expect(screen.getByText("Today")).toBeTruthy();
   // High/low temperatures (rounded).
   expect(screen.getAllByText("11°")).toBeTruthy(); // Math.round(10.5)
-  expect(screen.getAllByText("3°")).toBeTruthy();  // Math.round(3.2)
-  expect(screen.getAllByText("8°")).toBeTruthy();  // Math.round(8.0)
-  expect(screen.getAllByText("2°")).toBeTruthy();  // Math.round(2.1)
+  expect(screen.getAllByText("3°")).toBeTruthy(); // Math.round(3.2)
+  expect(screen.getAllByText("8°")).toBeTruthy(); // Math.round(8.0)
+  expect(screen.getAllByText("2°")).toBeTruthy(); // Math.round(2.1)
 });
 
 test("shows the empty state when weather is null", () => {

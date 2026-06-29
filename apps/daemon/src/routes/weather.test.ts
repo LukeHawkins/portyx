@@ -32,7 +32,10 @@ const failFetch: WeatherFetchFn = async () => {
   throw new Error("network error");
 };
 
-async function buildApp(fetchFn: WeatherFetchFn, location?: { lat: number; lon: number; label: string }) {
+async function buildApp(
+  fetchFn: WeatherFetchFn,
+  location?: { lat: number; lon: number; label: string },
+) {
   const store = new ConfigStore(dir);
   if (location) await store.patchSettings({ location });
   const bus = new EventBus();

@@ -4,8 +4,8 @@ import { NowPlayingTile } from "@web/components/tiles/now-playing-tile";
 import { PinnedTile } from "@web/components/tiles/pinned-tile";
 import { ServicesTile } from "@web/components/tiles/services-tile";
 import { ShortcutsTile } from "@web/components/tiles/shortcuts-tile";
-import { GlassCard } from "@web/components/ui/glass-card";
 import { WeatherTile } from "@web/components/tiles/weather-tile";
+import { GlassCard } from "@web/components/ui/glass-card";
 import type { CSSProperties } from "react";
 
 /** Sequences a tile's entrance animation (see `--stagger` in index.css). */
