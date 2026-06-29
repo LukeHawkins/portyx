@@ -125,6 +125,9 @@ function ServiceRow({ service, busy, onPin, onUnpin, onRename }: ServiceRowProps
           <button
             type="submit"
             aria-label="Save name"
+            // Prevent the input's blur (which cancels editing) from firing first
+            // and unmounting the form before this submit can land.
+            onMouseDown={(e) => e.preventDefault()}
             className="grid size-6 place-items-center rounded-md text-muted-foreground hover:text-accent"
           >
             <Check className="size-3.5" />
