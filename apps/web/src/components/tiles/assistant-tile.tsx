@@ -70,6 +70,8 @@ export function AssistantTile({
         { baseUrl, token: GATEWAY_TOKEN, model, messages: history, signal: controller.signal },
         (delta) => setMessages((prev) => appendDelta(prev, delta)),
       );
+      // A completion that streamed nothing shouldn't leave a blank reply bubble.
+      setMessages((prev) => dropTrailingEmptyAssistant(prev));
     } catch (err) {
       if (controller.signal.aborted) return; // stopped or unmounted — not an error
       setError(err instanceof Error ? err.message : "Gateway unavailable.");

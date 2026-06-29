@@ -60,6 +60,18 @@ test("submitting a prompt renders the question and streams the reply", async () 
   expect(await screen.findByText("Hello world")).toBeTruthy();
 });
 
+test("drops the reply bubble when the stream completes with no content", async () => {
+  // Resolves without ever calling onDelta (empty completion).
+  const streamFn: typeof streamChat = async () => {};
+  renderTile(streamFn);
+  ask("say nothing");
+
+  expect(await screen.findByText("say nothing")).toBeTruthy();
+  await waitFor(() => expect(screen.queryByText("Thinking…")).toBeNull());
+  // Only the question remains — no blank assistant turn.
+  expect(screen.getByLabelText("Clear conversation")).toBeTruthy();
+});
+
 test("shows a Thinking placeholder while the first token is pending", async () => {
   // A stream that never resolves keeps the tile in the streaming state.
   const streamFn: typeof streamChat = () => new Promise<void>(() => {});
