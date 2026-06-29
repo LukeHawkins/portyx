@@ -6,6 +6,7 @@ import type {
   WeatherState,
 } from "@shared";
 import { useQueryClient } from "@tanstack/react-query";
+import { useUiStore } from "@web/store/ui";
 import { useEffect } from "react";
 
 /**
@@ -17,6 +18,7 @@ import { useEffect } from "react";
  */
 export function useDaemonEvents(): void {
   const queryClient = useQueryClient();
+  const setTheme = useUiStore((s) => s.setTheme);
 
   useEffect(() => {
     // No EventSource in non-browser environments (e.g. the test renderer) — skip.
@@ -24,7 +26,10 @@ export function useDaemonEvents(): void {
     const source = new EventSource("/api/events");
 
     source.addEventListener("config", (event) => {
-      queryClient.setQueryData<PortyxConfig>(["config"], JSON.parse(event.data));
+      const config = JSON.parse(event.data) as PortyxConfig;
+      queryClient.setQueryData<PortyxConfig>(["config"], config);
+      // Unify theme with daemon config so changes from any tab converge (Phase 8).
+      setTheme(config.settings.theme);
     });
     source.addEventListener("services", (event) => {
       queryClient.setQueryData<ServicesResponse>(["services"], JSON.parse(event.data));
@@ -40,5 +45,5 @@ export function useDaemonEvents(): void {
     });
 
     return () => source.close();
-  }, [queryClient]);
+  }, [queryClient, setTheme]);
 }

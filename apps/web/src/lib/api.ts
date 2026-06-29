@@ -4,6 +4,7 @@ import type {
   NowPlayingState,
   PortyxConfig,
   ServicesResponse,
+  SettingsPatch,
   ShortcutKind,
   ShortcutsResponse,
   WallpaperListResponse,
@@ -167,4 +168,15 @@ export async function fetchWeather(): Promise<WeatherState> {
   const res = await fetch("/api/weather");
   if (!res.ok) throw new Error(`Weather fetch failed: ${res.status}`);
   return (await res.json()) as WeatherState;
+}
+
+/** Patch the daemon config settings. On success the new config is broadcast over SSE. */
+export async function patchConfig(patch: SettingsPatch): Promise<PortyxConfig> {
+  const res = await fetch("/api/config", {
+    method: "PATCH",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(patch),
+  });
+  if (!res.ok) return throwApiError(res, "Config patch failed");
+  return (await res.json()) as PortyxConfig;
 }

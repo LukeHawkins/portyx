@@ -110,9 +110,9 @@ Goal: real local weather + daily forecast row. *(Sonnet.)*
 
 Goal: the settings surface tying it together. *(Sonnet.)*
 
-- [ ] Controls strip (top-centre): theme toggle, quick toggles, link into settings
-- [ ] Settings: wallpaper picker, weather location, refresh intervals, gateway base URL, manage services & shortcuts
-- [ ] Everything persists via `/api/config` and live-updates over SSE
+- [x] Controls strip (top-centre): theme toggle, quick toggles, link into settings
+- [x] Settings: wallpaper picker, weather location, refresh intervals, gateway base URL, manage services & shortcuts
+- [x] Everything persists via `/api/config` and live-updates over SSE
 - [ ] Tests: settings round-trip + live propagation
 
 ## Phase 9 — AI assistant widget

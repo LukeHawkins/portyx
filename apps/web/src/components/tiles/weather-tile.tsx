@@ -1,16 +1,8 @@
-import type { WeatherDay, WeatherResponse, WeatherState } from "@shared";
+import type { WeatherDay, WeatherResponse } from "@shared";
 import { useQuery } from "@tanstack/react-query";
 import { GlassCard, TileHeader } from "@web/components/ui/glass-card";
 import { fetchWeather } from "@web/lib/api";
-import {
-  Cloud,
-  CloudDrizzle,
-  CloudRain,
-  CloudSnow,
-  CloudSun,
-  Sun,
-  Zap,
-} from "lucide-react";
+import { Cloud, CloudDrizzle, CloudRain, CloudSnow, CloudSun, Sun, Zap } from "lucide-react";
 import type { ComponentType, CSSProperties } from "react";
 
 /**
@@ -66,10 +58,7 @@ function ForecastRow({ forecast }: { forecast: WeatherDay[] }) {
       {forecast.slice(0, 7).map((day, i) => {
         const Icon = conditionIcon(day.conditionCode);
         return (
-          <div
-            key={day.date}
-            className="flex flex-1 flex-col items-center gap-1 rounded-lg py-2"
-          >
+          <div key={day.date} className="flex flex-1 flex-col items-center gap-1 rounded-lg py-2">
             <span className="text-[0.6rem] font-medium uppercase tracking-wide text-muted-foreground/70">
               {dayLabel(day.date, i)}
             </span>

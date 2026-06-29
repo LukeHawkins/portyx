@@ -21,9 +21,11 @@ interface UiState {
 }
 
 /**
- * Client-only UI state. Dark is the identity/default; the light toggle persists
- * to localStorage so a reload keeps the choice (Phase 8 will unify this with the
- * daemon config + SSE). The active class is applied to <html> by `useApplyTheme`.
+ * Client-only UI state. Dark is the identity/default; the light toggle persists to
+ * localStorage for instant no-flash on load and falls back gracefully when the daemon
+ * is offline. The controls strip also PATCHes the daemon config so theme propagates
+ * over SSE to every open tab; `useDaemonEvents` syncs incoming config events back here.
+ * The active class is applied to <html> by `useApplyTheme`.
  */
 export const useUiStore = create<UiState>((set) => ({
   theme: readStoredTheme(),

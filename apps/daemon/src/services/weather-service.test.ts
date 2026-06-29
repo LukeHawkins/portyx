@@ -7,9 +7,9 @@ import { ConfigStore } from "./config-store";
 import { EventBus } from "./event-bus";
 import {
   mapOpenMeteoResponse,
+  type WeatherFetchFn,
   WeatherService,
   wmoCondition,
-  type WeatherFetchFn,
 } from "./weather-service";
 
 let dir: string;
@@ -112,7 +112,7 @@ function makeFetch(
 
 function lastWeather(): WeatherState["weather"] {
   const last = events.at(-1);
-  if (!last || last.type !== "weather") return undefined as never;
+  if (last?.type !== "weather") return undefined as never;
   return (last.data as WeatherState).weather;
 }
 
