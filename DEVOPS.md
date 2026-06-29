@@ -53,25 +53,35 @@ tail -f ~/Library/Logs/portyx/daemon.log
 
 ## LLM gateway (claude-code-proxy + Caddy)
 
-Stood up in **Phase 2**. Summary of the moving parts:
+Stood up in **Phase 2**. An always-on Rust `claude-code-proxy` exposes an OpenAI-compatible endpoint over the Claude Code CLI on `localhost:8787`; Caddy optionally fronts it for TLS/network exposure. The proxy shells out to `claude --print` — Claude Code must be installed and logged in.
+
+End-to-end the first time:
+
+```bash
+bash ops/build-gateway.sh          # 1. build the binary → ops/bin/ (needs Rust)
+#                                     2. set LLM_GATEWAY_TOKEN in .env.local
+bash ops/verify-gateway.sh         # 3. smoke-test it (ephemeral port + token)
+bash ops/install.sh                # 4. install/reload the launchd agent on :8787
+```
 
 - **Build**: `bash ops/build-gateway.sh` — clones the pinned tag (`claude-code-proxy-v0.4.0`) of `i-am-logger/claude-code-proxy`, `cargo build --release`, drops the single binary into `ops/bin/` (gitignored; needs the Rust toolchain). Licence: **CC BY-NC-SA 4.0 — non-commercial** (see `DECISIONS.md`); the dashboard only talks HTTP to it and does not inherit the licence.
-- **Config / secrets**: bearer token + model mapping via env (`.env.local`, never committed). The proxy binds to `localhost:8787` only.
-- **Caddy** (`ops/Caddyfile`) terminates TLS and reverse-proxies a hostname → `localhost:8787`, so other devices/services reach it as a normal OpenAI endpoint. Reload: `caddy reload --config ops/Caddyfile`.
-- **Verify**:
+- **Config / secrets**: the bearer token is `LLM_GATEWAY_TOKEN` in `.env.local` (never committed; a strong random value). `ops/install.sh` reads it and injects it into the rendered gateway plist as the proxy's `PROXY_API_KEY` (the installed plist is `chmod 600`). Default model is `CLAUDE_MODEL` (defaults to `sonnet`); per-request `opus`/`sonnet`/`haiku` in the `model` field still wins. The proxy binds `127.0.0.1:8787` only.
+- **Verify**: `bash ops/verify-gateway.sh` exercises health, auth rejection, a non-streaming completion, and an SSE stream against a throwaway instance. Against the running agent, hit it directly:
   ```bash
   curl -s http://localhost:8787/v1/chat/completions \
     -H "Authorization: Bearer $LLM_GATEWAY_TOKEN" \
     -H "Content-Type: application/json" \
     -d '{"model":"sonnet","messages":[{"role":"user","content":"ping"}]}'
+  # add  "stream":true  for SSE
   ```
-- **Network exposure (optional, later):** the existing personal Cloudflare Tunnel could front Caddy to reach the gateway off-LAN. Not required for the MVP; keep it localhost/LAN until needed.
+- **Caddy (optional)** (`ops/Caddyfile`) terminates TLS and reverse-proxies a hostname → `localhost:8787` so other devices reach it as a normal OpenAI endpoint. Only needed for LAN/remote access — the local SPA calls `http://localhost:8787` directly, so the MVP doesn't depend on it. Edit the site address, then `caddy validate --config ops/Caddyfile` and `caddy reload --config ops/Caddyfile`.
+- **Network exposure (optional, later):** the existing personal Cloudflare Tunnel could front Caddy to reach the gateway off-LAN. Not required for the MVP; keep it localhost/LAN until needed. At that point also move the AI bearer token server-side (proxy through the daemon) so it never ships in the browser bundle — see PLAN.md "Later".
 
 ## Environment variables
 
 - **File**: `.env.local` (dev) — never committed. Template: `.env.example` (keep in sync when adding a var).
 - `VITE_*` vars are **build-time** — Vite inlines them at `vite build`; changing one means a rebuild, not a restart.
-- After changing the daemon's env, reload its agent: `launchctl kickstart -k gui/$(id -u)/eu.lukehawkins.portyx.daemon`.
+- After changing an agent's env, reload it: `launchctl kickstart -k gui/$(id -u)/eu.lukehawkins.portyx.daemon` (or `.gateway`). Changing `LLM_GATEWAY_TOKEN`/`CLAUDE_MODEL` means re-running `bash ops/install.sh` so the rendered gateway plist picks up the new value.
 
 ## Observability
 
