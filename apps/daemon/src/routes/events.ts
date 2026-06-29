@@ -4,6 +4,7 @@ import type {
   NowPlayingMonitor,
   ServiceMonitor,
   ShortcutMonitor,
+  WeatherService,
 } from "@daemon/services";
 import { Hono } from "hono";
 import { streamSSE } from "hono/streaming";
@@ -13,9 +14,9 @@ const HEARTBEAT_MS = 30_000;
 
 /**
  * `GET /api/events` — the SSE channel. On connect it pushes the current config,
- * services, shortcuts, and now-playing snapshots so a freshly-opened tab converges
- * immediately, then relays every bus event until the client disconnects. A periodic
- * `ping` keeps the connection alive.
+ * services, shortcuts, now-playing, and weather snapshots so a freshly-opened tab
+ * converges immediately, then relays every bus event until the client disconnects.
+ * A periodic `ping` keeps the connection alive.
  */
 export function eventRoutes(
   store: ConfigStore,
@@ -23,6 +24,7 @@ export function eventRoutes(
   monitor: ServiceMonitor,
   shortcuts: ShortcutMonitor,
   nowPlaying: NowPlayingMonitor,
+  weather: WeatherService,
 ): Hono {
   return new Hono().get("/", (c) =>
     streamSSE(c, async (stream) => {
@@ -39,6 +41,10 @@ export function eventRoutes(
       await stream.writeSSE({
         event: "nowplaying",
         data: JSON.stringify(nowPlaying.state),
+      });
+      await stream.writeSSE({
+        event: "weather",
+        data: JSON.stringify(weather.state),
       });
 
       const unsubscribe = bus.subscribe((event) => {

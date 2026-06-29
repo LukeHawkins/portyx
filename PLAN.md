@@ -102,7 +102,7 @@ Goal: native macOS media on the dashboard with transport controls. *(Opus — de
 Goal: real local weather + daily forecast row. *(Sonnet.)*
 
 - [x] Daemon: Open-Meteo proxy (current + daily), light cache; location from config (label + lat/lon), optional geocoding lookup
-- [ ] `/api/weather` GET keyed by configured location
+- [x] `/api/weather` GET keyed by configured location
 - [ ] Frontend weather tile: current temp + the multi-day forecast row (icons/highs/lows) from the mockup
 - [ ] Tests: response mapping, cache behaviour, location change
 

@@ -7,6 +7,7 @@ import {
   serviceRoutes,
   shortcutRoutes,
   wallpaperRoutes,
+  weatherRoutes,
 } from "@daemon/routes";
 import {
   ConfigStore,
@@ -16,6 +17,7 @@ import {
   ShortcutIcons,
   ShortcutMonitor,
   WallpaperStore,
+  WeatherService,
 } from "@daemon/services";
 import { Hono } from "hono";
 import { serveStatic } from "hono/bun";
@@ -52,6 +54,11 @@ export interface AppOptions {
    * probes; tests inject one with fakes (and never call `start()`).
    */
   nowPlaying?: NowPlayingMonitor;
+  /**
+   * Weather service. Defaults to one fetching from Open-Meteo; tests inject one
+   * with a fake fetchFn (and never call `start()`, so no network calls spin).
+   */
+  weather?: WeatherService;
 }
 
 /**
@@ -66,6 +73,7 @@ export function createApp(store: ConfigStore, bus: EventBus, options: AppOptions
   const shortcutIcons = options.shortcutIcons ?? new ShortcutIcons();
   const shortcutMonitor = options.shortcutMonitor ?? new ShortcutMonitor(store, bus, shortcutIcons);
   const nowPlaying = options.nowPlaying ?? new NowPlayingMonitor(store, bus);
+  const weather = options.weather ?? new WeatherService(store, bus);
 
   // Dev only: the Vite dev server (5173) calls the daemon cross-origin. In prod
   // the SPA is same-origin so this never fires; either way it's locked to one origin.
@@ -73,11 +81,12 @@ export function createApp(store: ConfigStore, bus: EventBus, options: AppOptions
 
   app.route("/api/health", healthRoutes());
   app.route("/api/config", configRoutes(store, bus));
-  app.route("/api/events", eventRoutes(store, bus, monitor, shortcutMonitor, nowPlaying));
+  app.route("/api/events", eventRoutes(store, bus, monitor, shortcutMonitor, nowPlaying, weather));
   app.route("/api/services", serviceRoutes(store, bus, monitor));
   app.route("/api/shortcuts", shortcutRoutes(store, bus, shortcutMonitor, shortcutIcons));
   app.route("/api/nowplaying", nowPlayingRoutes(nowPlaying));
   app.route("/api/wallpapers", wallpaperRoutes(wallpapers));
+  app.route("/api/weather", weatherRoutes(weather));
 
   // Prod: serve the built SPA, falling back to index.html for client-side routes.
   if (options.webDist) {
@@ -123,6 +132,13 @@ export const shortcutMonitor = new ShortcutMonitor(store, bus, shortcutIcons);
  */
 export const nowPlaying = new NowPlayingMonitor(store, bus);
 
+/**
+ * The running daemon's weather service. Exported so the server entry starts its
+ * refresh loop after binding — inert until then (no network calls at construction),
+ * so importing this module in tests never fires a real Open-Meteo request.
+ */
+export const weather = new WeatherService(store, bus);
+
 // Resolve the SPA bundle relative to this file so it's correct regardless of the
 // process working directory (launchd runs the daemon from `apps/daemon`).
 const webDist = process.env.PORTYX_WEB_DIST ?? join(import.meta.dir, "../../web/dist");
@@ -137,5 +153,6 @@ export const app = createApp(store, bus, {
   shortcutIcons,
   shortcutMonitor,
   nowPlaying,
+  weather,
   webDist: process.env.NODE_ENV === "production" ? webDist : undefined,
 });

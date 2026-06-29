@@ -1,4 +1,4 @@
-import { app, monitor, nowPlaying, shortcutMonitor } from "@daemon/app";
+import { app, monitor, nowPlaying, shortcutMonitor, weather } from "@daemon/app";
 
 // Bind loopback only: the daemon is the machine's native trust boundary and must
 // never be reachable from the LAN (see ARCHITECTURE.md invariants).
@@ -15,6 +15,10 @@ monitor.start();
 // Begin the Now Playing poll loop; it pushes track/play-state changes over SSE.
 // Likewise inert until started, so tests spin no real `nowplaying-cli` loop.
 nowPlaying.start();
+
+// Begin the weather refresh loop; it fetches from Open-Meteo and pushes over SSE.
+// Inert until started, so tests never fire real network requests.
+weather.start();
 
 // Resolve the saved shortcuts once and warm their favicon/title cache in the
 // background; resolved views (and any cached icons) push out over SSE as they land.

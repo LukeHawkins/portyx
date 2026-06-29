@@ -13,3 +13,4 @@ export { serviceRoutes } from "./services";
 export { validateShortcutCreate, validateShortcutPatch } from "./shortcut-validation";
 export { shortcutRoutes } from "./shortcuts";
 export { wallpaperRoutes } from "./wallpapers";
+export { weatherRoutes } from "./weather";
