@@ -1,3 +1,4 @@
+import { SearchBar } from "@web/components/search-bar";
 import { ClockTile } from "@web/components/tiles/clock-tile";
 import { GlassCard, TileHeader } from "@web/components/ui/glass-card";
 import { CloudSun, LayoutGrid, Music, Pin, Server } from "lucide-react";
@@ -34,6 +35,7 @@ export function Dashboard() {
 
         <GlassCard className="flex flex-col gap-6 p-8">
           <ClockTile />
+          <SearchBar />
         </GlassCard>
 
         <GlassCard className="flex flex-col gap-4 p-6">

@@ -64,7 +64,7 @@ Goal: the SLICK foundation — bento glass over a gradient wallpaper, clock, sea
 - [x] Wallpaper layer: daemon serves images from `WALLPAPERS_DIR` — **downscaled + cached web-optimised** (source files run several MB; raw serving breaks the instant-paint goal); SPA renders full-bleed with scrim; settings-selectable, optional slow rotation
 - [x] Glass card primitive + bento grid layout matching the reference (left rail / centre stack / right rail); design tokens per DESIGN.md
 - [x] Clock + greeting tile (live time, "Good morning, Luke" by time of day, date) — the centrepiece, self-hosted fonts
-- [ ] Search tile (Google query or open-as-URL detection)
+- [x] Search tile (Google query or open-as-URL detection)
 - [ ] Theme store (dark default + light toggle), `prefers-reduced-motion` / reduce-transparency honoured; staggered entrance + wallpaper drift
 - [ ] Visual check against DESIGN.md anti-AI bar; tests for time/greeting + URL-vs-query logic
 
