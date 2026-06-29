@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { mkdir, readdir, stat } from "node:fs/promises";
+import { mkdir, readdir, rename, rm, stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import { basename, extname, join } from "node:path";
 
@@ -118,8 +118,14 @@ export class WallpaperStore {
   }
 }
 
-/** Downscale `src` to `out` as a JPEG via macOS `sips`. Throws on failure. */
+/**
+ * Downscale `src` to `out` as a JPEG via macOS `sips`. Throws on failure.
+ * Writes to a unique temp file and renames into place (atomic, like ConfigStore):
+ * a crash mid-`sips` never leaves a truncated JPEG in the cache, and concurrent
+ * requests for the same wallpaper can't clobber each other's output.
+ */
 async function downscale(src: string, out: string): Promise<void> {
+  const tmp = `${out}.${process.pid}.${Math.random().toString(36).slice(2)}.tmp`;
   const proc = Bun.spawn(
     [
       "sips",
@@ -133,13 +139,15 @@ async function downscale(src: string, out: string): Promise<void> {
       String(JPEG_QUALITY),
       src,
       "--out",
-      out,
+      tmp,
     ],
     { stdout: "ignore", stderr: "pipe" },
   );
   const code = await proc.exited;
   if (code !== 0) {
     const stderr = await new Response(proc.stderr).text();
+    await rm(tmp, { force: true });
     throw new Error(`sips failed (exit ${code}): ${stderr.trim()}`);
   }
+  await rename(tmp, out);
 }
