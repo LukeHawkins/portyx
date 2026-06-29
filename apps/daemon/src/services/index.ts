@@ -43,3 +43,11 @@ export {
   type OptimisedWallpaper,
   WallpaperStore,
 } from "./wallpaper-store";
+export {
+  geocodeLocation,
+  mapOpenMeteoResponse,
+  type WeatherFetchFn,
+  WeatherService,
+  type WeatherServiceOptions,
+  wmoCondition,
+} from "./weather-service";

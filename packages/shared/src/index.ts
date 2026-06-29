@@ -21,3 +21,9 @@ export {
 export type { ServiceStatus, ServicesResponse } from "./services";
 export type { ShortcutsResponse, ShortcutView } from "./shortcuts";
 export type { WallpaperListResponse } from "./wallpaper";
+export type {
+  WeatherCurrent,
+  WeatherDay,
+  WeatherResponse,
+  WeatherState,
+} from "./weather";
