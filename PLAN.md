@@ -53,7 +53,7 @@ Goal: a working OpenAI-compatible endpoint, built alongside so later AI widgets 
 
 - [x] Build `claude-code-proxy` from source; binary into `ops/bin/`; note the CC BY-NC-SA non-commercial constraint in DECISIONS (done) + DEVOPS
 - [x] `ops/launchd/*.gateway.plist`: run the proxy on `localhost:8787` with bearer token + model mapping (opus/sonnet/haiku) from env
-- [ ] `ops/Caddyfile`: TLS + reverse-proxy a hostname → `:8787`; reload + document. *(Only needed for LAN/remote access — the local SPA can call `:8787` directly, so don't block this phase on cert/hostname setup; Caddy earns its keep with the post-MVP off-LAN exposure.)*
+- [x] `ops/Caddyfile`: TLS + reverse-proxy a hostname → `:8787`; reload + document. *(Only needed for LAN/remote access — the local SPA can call `:8787` directly, so don't block this phase on cert/hostname setup; Caddy earns its keep with the post-MVP off-LAN exposure.)*
 - [ ] Verify end-to-end with `curl` (non-stream + SSE stream) using the bearer token
 - [ ] DEVOPS section finalised (build, secrets, verify, optional tunnel exposure)
 

@@ -1,0 +1,38 @@
+# ops/Caddyfile — TLS terminator + reverse proxy in front of the LLM gateway.
+#
+# OPTIONAL. The local SPA (and anything on this Mac) can call the gateway
+# directly at http://localhost:8787 — Caddy only earns its keep when you expose
+# the gateway to the LAN or off-LAN (e.g. via the Cloudflare Tunnel; see PLAN.md
+# "Later"). Until then you don't need this running.
+#
+# Usage:
+#   1. Replace the site address below with a hostname you control.
+#   2. caddy validate --config ops/Caddyfile
+#   3. caddy reload   --config ops/Caddyfile      # or: brew services restart caddy
+#
+# The gateway itself enforces bearer-token auth (PROXY_API_KEY); Caddy adds TLS
+# and a public name, it is not the auth layer.
+
+# Public DNS name → automatic Let's Encrypt certs. For a LAN-only / .local name,
+# swap in `tls internal` (Caddy's private CA) — see the commented block below.
+gateway.example.com {
+	# claude-code-proxy listens on localhost only; Caddy is the only thing in front.
+	# Caddy auto-detects text/event-stream and flushes immediately, so SSE streams
+	# pass through unbuffered — do NOT add `encode`, which would buffer the stream.
+	reverse_proxy 127.0.0.1:8787
+
+	header {
+		-Server
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+	}
+
+	log {
+		output file /var/log/caddy/portyx-gateway.log
+	}
+}
+
+# --- LAN-only alternative (private CA, no public DNS) -------------------------
+# gateway.local {
+# 	tls internal
+# 	reverse_proxy 127.0.0.1:8787
+# }
