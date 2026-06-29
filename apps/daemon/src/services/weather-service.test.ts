@@ -142,15 +142,21 @@ test("refresh uses location label from config", async () => {
 
 test("refresh passes the configured lat/lon to the fetch function", async () => {
   await store.patchSettings({ location: { lat: 48.85, lon: 2.35, label: "Paris" } });
-  let calledWith: [number, number] | null = null;
+  let fetchCalled = false;
+  let receivedLat = 0;
+  let receivedLon = 0;
   const service = new WeatherService(store, bus, {
     fetchFn: async (lat, lon) => {
-      calledWith = [lat, lon];
+      fetchCalled = true;
+      receivedLat = lat;
+      receivedLon = lon;
       return mapOpenMeteoResponse(sampleRaw);
     },
   });
   await service.refresh();
-  expect(calledWith).toEqual([48.85, 2.35]);
+  expect(fetchCalled).toBe(true);
+  expect(receivedLat).toBe(48.85);
+  expect(receivedLon).toBe(2.35);
 });
 
 test("on fetch failure the stale snapshot is returned without a new SSE event", async () => {
