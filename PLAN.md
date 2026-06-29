@@ -27,7 +27,7 @@
 
 Goal: a running, committable monorepo skeleton. Do this once.
 
-- [ ] Init Bun workspaces: `apps/web`, `apps/daemon`, `packages/shared`; root scripts (`dev`, `dev:web`, `dev:daemon`, `build`, `test*`, `lint`) wired with `concurrently`-style parallelism (Opus picks the leanest runner)
+- [x] Init Bun workspaces: `apps/web`, `apps/daemon`, `packages/shared`; root scripts (`dev`, `dev:web`, `dev:daemon`, `build`, `test*`, `lint`) wired with `concurrently`-style parallelism (Opus picks the leanest runner)
 - [ ] Scaffold `apps/web` with `bun create vite` (React + TS), add Tailwind + shadcn/ui (init, base tokens), Zustand, TanStack Query, Lucide; path alias `@web/*`
 - [ ] Scaffold `apps/daemon`: minimal Hono server with `GET /api/health`, `@daemon/*` alias; runs under `bun --watch`
 - [ ] `packages/shared`: first shared type + barrel `index.ts`; wire `@shared/*` alias in both apps
