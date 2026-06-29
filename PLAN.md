@@ -119,7 +119,7 @@ Goal: the settings surface tying it together. *(Sonnet.)*
 
 Goal: wire the dashboard to the Phase 2 gateway. *(Opus.)*
 
-- [ ] Minimal OpenAI client in the SPA pointing at `VITE_GATEWAY_URL` with the bearer token; SSE streaming. *(MVP is localhost-only, so a token in the bundle is contained to this Mac. If/when the gateway is exposed off-LAN — see post-MVP — move the token server-side by proxying AI through the daemon, so it never ships in the browser.)*
+- [x] Minimal OpenAI client in the SPA pointing at `VITE_GATEWAY_URL` with the bearer token; SSE streaming. *(MVP is localhost-only, so a token in the bundle is contained to this Mac. If/when the gateway is exposed off-LAN — see post-MVP — move the token server-side by proxying AI through the daemon, so it never ships in the browser.)*
 - [ ] Ask-bar / assistant tile: prompt → streamed response, model selector (opus/sonnet/haiku), graceful gateway-down state
 - [ ] Tests: client request shaping, stream parsing, error/empty states
 
