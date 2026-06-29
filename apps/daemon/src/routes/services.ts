@@ -38,8 +38,8 @@ function errorResponse(c: Context, err: unknown): Response {
  * all tabs converge. Input is validated at this edge.
  */
 export function serviceRoutes(store: ConfigStore, bus: EventBus, monitor: ServiceMonitor): Hono {
-  /** Persist-driven mutation epilogue: broadcast config, rescan, return snapshot. */
-  async function broadcastAndSnapshot(c: Context, status: 200 | 201): Promise<Response> {
+  /** Rescan after a pin mutation (which pushes a fresh `services` event) and respond. */
+  async function rescanAndRespond(c: Context, status: 200 | 201): Promise<Response> {
     const services = await monitor.refresh();
     return c.json({ services } satisfies ServicesResponse, status);
   }
@@ -51,7 +51,7 @@ export function serviceRoutes(store: ConfigStore, bus: EventBus, monitor: Servic
         const input = validateServiceCreate(await jsonBody(c));
         const config = await store.upsertService(input);
         bus.publish({ type: "config", data: config });
-        return await broadcastAndSnapshot(c, 201);
+        return await rescanAndRespond(c, 201);
       } catch (err) {
         return errorResponse(c, err);
       }
@@ -65,7 +65,7 @@ export function serviceRoutes(store: ConfigStore, bus: EventBus, monitor: Servic
           return c.json({ error: "no pinned service on that port", code: "not_found" }, 404);
         }
         bus.publish({ type: "config", data: config });
-        return await broadcastAndSnapshot(c, 200);
+        return await rescanAndRespond(c, 200);
       } catch (err) {
         return errorResponse(c, err);
       }
@@ -75,7 +75,7 @@ export function serviceRoutes(store: ConfigStore, bus: EventBus, monitor: Servic
         const port = validatePort(c.req.param("port"));
         const config = await store.removeService(port);
         bus.publish({ type: "config", data: config });
-        return await broadcastAndSnapshot(c, 200);
+        return await rescanAndRespond(c, 200);
       } catch (err) {
         return errorResponse(c, err);
       }
