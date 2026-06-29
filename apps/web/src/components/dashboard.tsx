@@ -1,4 +1,5 @@
 import { SearchBar } from "@web/components/search-bar";
+import { AssistantTile } from "@web/components/tiles/assistant-tile";
 import { ClockTile } from "@web/components/tiles/clock-tile";
 import { NowPlayingTile } from "@web/components/tiles/now-playing-tile";
 import { PinnedTile } from "@web/components/tiles/pinned-tile";
@@ -13,8 +14,8 @@ const stagger = (index: number): CSSProperties => ({ "--stagger": index }) as CS
 
 /**
  * The bento dashboard shell: tall left rail (localhost), centre stack
- * (weather + now-playing → clock → pinned quick-launch), tall right rail (shortcuts).
- * All tiles are live as of Phase 7.
+ * (weather + now-playing → clock → assistant → pinned quick-launch), tall right
+ * rail (shortcuts). All tiles are live as of Phase 9.
  */
 export function Dashboard() {
   return (
@@ -32,7 +33,9 @@ export function Dashboard() {
           <SearchBar />
         </GlassCard>
 
-        <PinnedTile style={stagger(3)} />
+        <AssistantTile style={stagger(3)} />
+
+        <PinnedTile style={stagger(4)} />
       </div>
 
       <ShortcutsTile style={stagger(1)} />
