@@ -55,7 +55,7 @@ tail -f ~/Library/Logs/portyx/daemon.log
 
 Stood up in **Phase 2**. Summary of the moving parts:
 
-- **Build**: clone `i-am-logger/claude-code-proxy`, `cargo build --release`, copy the single binary to `ops/bin/` (or `/usr/local/bin`). Licence: **CC BY-NC-SA 4.0 — non-commercial** (see `DECISIONS.md`).
+- **Build**: `bash ops/build-gateway.sh` — clones the pinned tag (`claude-code-proxy-v0.4.0`) of `i-am-logger/claude-code-proxy`, `cargo build --release`, drops the single binary into `ops/bin/` (gitignored; needs the Rust toolchain). Licence: **CC BY-NC-SA 4.0 — non-commercial** (see `DECISIONS.md`); the dashboard only talks HTTP to it and does not inherit the licence.
 - **Config / secrets**: bearer token + model mapping via env (`.env.local`, never committed). The proxy binds to `localhost:8787` only.
 - **Caddy** (`ops/Caddyfile`) terminates TLS and reverse-proxies a hostname → `localhost:8787`, so other devices/services reach it as a normal OpenAI endpoint. Reload: `caddy reload --config ops/Caddyfile`.
 - **Verify**:

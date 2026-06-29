@@ -23,3 +23,7 @@ tests/e2e/screenshots/
 
 # Secrets
 .secrets/
+
+# LLM gateway — built from source by ops/build-gateway.sh, not committed
+ops/bin/
+ops/.gateway-src/
