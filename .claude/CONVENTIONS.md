@@ -6,7 +6,7 @@ Starting conventions. Keep this file matched to what the project actually does �
 
 - **Strict mode everywhere.** No `any` unless genuinely unavoidable — and comment *why* when you reach for it.
 - **Path aliases** over deep relative imports (e.g. `@web/`, `@api/`, `@shared/`). Configure in `tsconfig.json` + Vite/Bun.
-- **Explicit module boundaries.** Every multi-file directory exports its public API through an `index.ts`. Import from the barrel, not from deep internals.
+- **Explicit module boundaries.** Node packages (`apps/daemon`, `packages/shared`) export their public API through an `index.ts` barrel — import from the barrel, not deep internals. The web SPA (`apps/web`) follows the React/Vite/shadcn idiom instead: direct `@web/...` imports (`@web/components/ui/glass-card`, `@web/lib/api`), no per-directory barrels.
 
 ## API (if the project has one)
 
