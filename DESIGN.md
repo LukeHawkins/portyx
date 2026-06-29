@@ -4,20 +4,23 @@ Source of truth for the visual identity. Update it in the same commit as any cha
 
 > Before any real UI work, read [`.claude/design-reference/`](.claude/design-reference/). The critical test: *"If you showed this interface to someone and said 'AI made this,' would they believe you immediately? If yes, it fails."* For this project the bar is higher — the north-star is **"looks like something you'd pay for."**
 
+> **Canonical mockup:** [`.claude/design-reference/mockup.png`](.claude/design-reference/mockup.png) — the agreed visual target. Every "the mockup" reference in the docs points here. For layout and component composition the mockup wins; this file wins for rules and rationale.
+
 ---
 
 ## 1. Identity in one paragraph
 
-A calm, glassy command centre that floats over a living gradient. Frosted bento cards on a vivid liquid-gradient wallpaper — dark, deep, and quiet, with content that feels lit from within rather than boxed in. The wallpaper carries the colour and life; the UI is near-monochrome glass so it never competes. Confident typographic hierarchy (a big, serene clock as the centrepiece), generous breathing room, hairline borders, and a single restrained accent. Slick, not flashy; it should feel like a well-made native app, not a web page.
+A calm, glassy command centre that floats over a living gradient. Frosted bento cards on a deep, muted liquid-gradient wallpaper — near-black and quiet, with content that feels lit from within rather than boxed in. The wallpaper is atmosphere, not spectacle: it sits dark and desaturated so the glass chrome reads cleanly, and the only real colour in the layout comes from the brand app-icons and the single accent. The UI is near-monochrome glass so it never competes. Confident typographic hierarchy (a big, serene clock as the centrepiece), generous breathing room, hairline borders, and a single restrained accent. Slick, not flashy; it should feel like a well-made native app, not a web page.
 
 ## 2. Surface system (the core visual idea)
 
 The whole aesthetic is **frosted glass over a gradient photo**, so it gets its own section.
 
-- **Wallpaper** — sourced from `~/Cloud/Wallpapers` (cool liquid-gradient images, e.g. the `magicpattern-*`, `milad-fakurian-*`, `vackground-*` sets). Picked in settings, optional slow rotation. Rendered full-bleed, slightly scaled, with a subtle dark scrim so glass cards keep contrast in any wallpaper.
+- **Wallpaper** — sourced from `~/Cloud/Wallpapers` (cool liquid-gradient images, e.g. the `magicpattern-*`, `milad-fakurian-*`, `vackground-*` sets). Picked in settings, optional slow rotation. Rendered full-bleed, slightly scaled, with a generous dark scrim — in the refined direction it sits **near-black and very low-saturation** (a faint coloured nebula, not a vivid gradient), so the glass cards and the brand-coloured tiles carry the eye. Any wallpaper must survive this scrim; keep contrast in all cases.
 - **Glass cards** — `backdrop-blur` + low-opacity dark fill + a 1px top-inner highlight and hairline border (`rgba(255,255,255,.08)`). Soft, large, diffuse shadows for float. Never pure black, never opaque — the gradient must read faintly through every card.
-- **Bento grid** — distinct tiles of varying size on one spatial canvas (see the reference mockup): tall **left** rail (localhost services), wide **centre** (controls strip → now-playing → clock → search → weather → pinned quick-launch), tall **right** rail (shortcuts). Consistent gutter; tiles align to a shared grid.
+- **Bento grid** — distinct tiles of varying size on one spatial canvas (see the mockup): tall **left** rail (localhost services), wide **centre** (top row splits **weather** + **now-playing** side by side → big **clock + search** card → **pinned** quick-launch strip), tall **right** rail (categorised shortcuts). Consistent gutter; tiles align to a shared grid.
 - **Reduced transparency** — honour macOS "Reduce transparency": swap blur for solid tinted fills.
+- **Built on shadcn/ui, heavily restyled.** Use shadcn primitives (Card, Button, Input, Dialog, …) for structure, accessibility, and behaviour — then theme them hard into this glass language. Nothing should read as stock shadcn; the defaults are a starting point, not the look.
 
 ## 3. Typography
 
@@ -33,7 +36,7 @@ Load rules: `font-display: swap`, `local()` first, preload the display + body we
 
 - **Dark by default** (a light mode toggle exists but dark is the identity). Neutrals are **tinted**, never pure grey — cool slate/blue-black to sit with the gradients (prefer OKLCH ramps; see `design-reference/color-and-contrast.md`).
 - **The wallpaper is the colour.** UI chrome stays desaturated glass so any wallpaper works.
-- **One accent** for interactive emphasis and the "online" state (a confident cyan/blue-green reads well on the liquid gradients). Status: online = accent/green dot, offline = muted red/grey. Shortcut tiles carry their own brand colours (favicon-derived), which provides the only broad colour in the chrome — keep everything else neutral so they pop.
+- **One accent** for interactive emphasis and the "online" state (a confident cyan/blue-green reads well on the dark glass — used for online dots, the now-playing play button, the search caret). Status: online = accent dot, offline = muted/dim row. Shortcut and pinned tiles carry full-colour brand app-icons (favicon/app-icon-derived), which provide the only broad colour in the chrome — keep everything else neutral so they pop.
 - Text: high-contrast primary, a muted secondary for labels/metadata (the small-caps section labels: `DEVELOPMENT`, `WORK`, …).
 
 ## 5. Space & layout
@@ -52,3 +55,14 @@ Load rules: `font-display: swap`, `local()` first, preload the display + body we
 ## 7. Voice & copy
 
 Direct, warm, personal — it's *your* dashboard. The greeting is human ("Good morning, Luke"). Labels are plain nouns ("Localhost", "Shortcuts", "Now Playing"). Empty states invite action ("No services pinned — add one"). Errors are quiet and specific, never alarming ("Daemon offline — retrying"). No filler, no marketing tone.
+
+## 8. Tile inventory (per the mockup)
+
+Concrete composition of each tile in [`mockup.png`](.claude/design-reference/mockup.png). The mockup is the visual target; deviate only with reason.
+
+- **Localhost** (left rail) — header `LOCALHOST` + an `n / m ONLINE` count. Rows are name · `:port` (mono) · status (`ONLINE`/`OFFLINE` with a dot). Offline rows are dimmed, not hidden. Hairline dividers between rows.
+- **Weather** (centre, top-left) — header `WEATHER` + location label (`ZÜRICH`) top-right. Big current icon + temp + short condition ("Partly cloudy"), then a multi-day forecast row (day label · icon · high/low).
+- **Now Playing** (centre, top-right) — header `NOW PLAYING`. Track title (display serif) + artist, a thin progress bar with elapsed/total timestamps, and transport controls (prev · play/pause · next) with the accent on the play button.
+- **Clock + search** (centre, main) — a small `LOCAL · HH:MM` label top-left, the oversized serif clock as the calm anchor, the full date (`FRIDAY · 29 JUNE 2026`), and a search field ("Search Google or type a URL") with a `⌘K` hint.
+- **Pinned** (centre, bottom) — header `PINNED` + `QUICK LAUNCH` affordance; a single row of brand app-icons for fast launch.
+- **Shortcuts** (right rail) — header `SHORTCUTS` + `EDIT` affordance. Grouped under small-caps section labels (`DEVELOPMENT`, `WORK`, `SOCIAL`, `MEDIA`), each group a grid of labelled full-colour app-icon tiles.
