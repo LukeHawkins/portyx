@@ -1,6 +1,18 @@
 export { ConfigStore, defaultConfig, defaultConfigDir } from "./config-store";
 export { EventBus } from "./event-bus";
 export {
+  defaultProbes,
+  discoverListeningPorts,
+  extractIcon,
+  extractTitle,
+  fetchServiceMeta,
+  type ListeningPort,
+  parseLsofListening,
+  probePort,
+  type ServiceMeta,
+  type ServiceProbes,
+} from "./port-probe";
+export {
   defaultWallpaperCacheDir,
   defaultWallpapersDir,
   type OptimisedWallpaper,

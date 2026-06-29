@@ -72,7 +72,7 @@ Goal: the SLICK foundation — bento glass over a gradient wallpaper, clock, sea
 
 Goal: the core IP — live view of what's running on localhost, pinnable. *(Opus: probing + SSE.)*
 
-- [ ] Daemon: `lsof -iTCP -sTCP:LISTEN` discovery of listening ports + TCP-connect health probe; HTTP HEAD/GET for title/favicon where available
+- [x] Daemon: `lsof -iTCP -sTCP:LISTEN` discovery of listening ports + TCP-connect health probe; HTTP HEAD/GET for title/favicon where available
 - [ ] Status engine: per-service online/offline, pushed over SSE on change (no client polling); cheap interval, debounced
 - [ ] `/api/services` CRUD: pin/add (port + optional name), rename (override), remove; persisted to the JSON store
 - [ ] Frontend services rail: list with status dots, name/port/icon, add + edit + remove, online/offline states matching the mockup

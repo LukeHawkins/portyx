@@ -1,0 +1,156 @@
+import { connect } from "node:net";
+
+/**
+ * The daemon's native localhost-probing primitives: what's listening (`lsof`),
+ * whether a port actually accepts a connection (TCP connect), and any HTTP
+ * title/favicon a web service exposes. The status engine (`service-monitor.ts`)
+ * composes these on an interval; keeping them here — pure parser plus thin
+ * shell-out/socket wrappers — makes the parsing logic testable without the OS.
+ */
+
+/** A port discovered listening by `lsof`, with the owning process command. */
+export interface ListeningPort {
+  port: number;
+  /** The `lsof` COMMAND column (e.g. `node`, `Postgres`) — a default name. */
+  command: string;
+}
+
+/** Best-effort metadata scraped from a web service's root document. */
+export interface ServiceMeta {
+  /** The page `<title>`, when the service serves HTML. */
+  title?: string;
+  /** Absolute favicon URL on the service's own origin, when one is found. */
+  icon?: string;
+}
+
+/**
+ * The probing surface the status engine depends on. Defaulted to the real
+ * macOS-backed implementation below; tests inject fakes so the engine can be
+ * exercised without `lsof`, sockets, or HTTP.
+ */
+export interface ServiceProbes {
+  discover(): Promise<ListeningPort[]>;
+  probe(port: number): Promise<boolean>;
+  meta(port: number): Promise<ServiceMeta>;
+}
+
+/**
+ * Parse `lsof -iTCP -sTCP:LISTEN -P -n` output into the set of listening ports.
+ * Deduped by port (one process listens on both IPv4 and IPv6, and `lsof` emits a
+ * row for each), keeping the first command seen and sorted ascending. Pure: the
+ * shell-out lives in `discoverListeningPorts`, this just reads its text.
+ */
+export function parseLsofListening(stdout: string): ListeningPort[] {
+  const byPort = new Map<number, string>();
+  for (const line of stdout.split("\n")) {
+    const trimmed = line.trim();
+    // Skip blanks and the header row (`COMMAND PID USER …`).
+    if (trimmed === "" || trimmed.startsWith("COMMAND")) continue;
+    // The NAME column ends with `…:<port> (LISTEN)` for both `127.0.0.1:3000`
+    // and `*:5432` / `[::1]:3000` forms; grab the final port number.
+    const match = trimmed.match(/:(\d+)\s*\(LISTEN\)$/);
+    if (!match) continue;
+    const port = Number(match[1]);
+    if (!Number.isInteger(port) || port < 1 || port > 65535) continue;
+    const command = trimmed.split(/\s+/)[0];
+    if (!byPort.has(port)) byPort.set(port, command);
+  }
+  return [...byPort].map(([port, command]) => ({ port, command })).sort((a, b) => a.port - b.port);
+}
+
+/**
+ * Discover currently-listening TCP ports via `lsof`. `-P -n` keep it fast and
+ * numeric (no port-name or DNS resolution). `lsof` exits non-zero when it can't
+ * stat some descriptors but still prints the rest, so the exit code is ignored
+ * and only stdout is parsed.
+ */
+export async function discoverListeningPorts(): Promise<ListeningPort[]> {
+  try {
+    const proc = Bun.spawn(["lsof", "-iTCP", "-sTCP:LISTEN", "-P", "-n"], {
+      stdout: "pipe",
+      stderr: "ignore",
+    });
+    const stdout = await new Response(proc.stdout).text();
+    await proc.exited;
+    return parseLsofListening(stdout);
+  } catch {
+    // lsof missing or unspawnable → no discoveries, never a daemon crash.
+    return [];
+  }
+}
+
+/**
+ * Health-probe a port with a bare TCP connect to loopback: a process can hold a
+ * listening socket while wedged, so an accepted connection is the real "up"
+ * signal. Resolves false on refusal, error, or timeout — never rejects.
+ */
+export function probePort(port: number, timeoutMs = 800): Promise<boolean> {
+  return new Promise((resolve) => {
+    let settled = false;
+    const socket = connect({ host: "127.0.0.1", port });
+    const finish = (ok: boolean) => {
+      if (settled) return;
+      settled = true;
+      socket.destroy();
+      resolve(ok);
+    };
+    socket.setTimeout(timeoutMs);
+    socket.once("connect", () => finish(true));
+    socket.once("timeout", () => finish(false));
+    socket.once("error", () => finish(false));
+  });
+}
+
+/** Extract and trim the `<title>` text from an HTML document, if present. */
+export function extractTitle(html: string): string | undefined {
+  const match = html.match(/<title[^>]*>([^<]*)<\/title>/i);
+  const title = match?.[1].trim();
+  return title ? title : undefined;
+}
+
+/**
+ * Resolve a favicon URL from an HTML document: the first `<link rel="…icon…">`
+ * href resolved against `base`, falling back to the conventional `/favicon.ico`.
+ */
+export function extractIcon(html: string, base: string): string {
+  const match = html.match(/<link[^>]+rel=["'][^"']*icon[^"']*["'][^>]*>/i);
+  const href = match?.[0].match(/href=["']([^"']+)["']/i)?.[1];
+  try {
+    return href ? new URL(href, base).href : new URL("/favicon.ico", base).href;
+  } catch {
+    return new URL("/favicon.ico", base).href;
+  }
+}
+
+/**
+ * Fetch best-effort metadata (title + favicon) from a service's root, for naming
+ * and iconography. Only HTML responses yield a title; non-HTTP or non-HTML
+ * services (databases, etc.) resolve to an empty object. Bounded by `timeoutMs`
+ * so a slow or silent port never stalls a scan, and never rejects.
+ */
+export async function fetchServiceMeta(port: number, timeoutMs = 1200): Promise<ServiceMeta> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const base = `http://127.0.0.1:${port}/`;
+    const res = await fetch(base, { signal: controller.signal, redirect: "follow" });
+    if (!(res.headers.get("content-type") ?? "").includes("text/html")) {
+      // Drain the body so the socket is released, then bail — no HTML, no meta.
+      await res.body?.cancel();
+      return {};
+    }
+    const html = await res.text();
+    return { title: extractTitle(html), icon: extractIcon(html, base) };
+  } catch {
+    return {};
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** The real macOS-backed probing surface used by the running daemon. */
+export const defaultProbes: ServiceProbes = {
+  discover: discoverListeningPorts,
+  probe: probePort,
+  meta: fetchServiceMeta,
+};
