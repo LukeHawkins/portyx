@@ -93,3 +93,21 @@ Root scripts fan out with `bun run --filter '*' <script>` (e.g. `dev`, `test`, `
 **Why:** the refined mockup (`.claude/design-reference/mockup.png`, 2026-06-29) deliberately walks back the original "vivid liquid-gradient / the wallpaper is the colour" idea. The wallpaper now sits near-black and very low-saturation; the only real colour comes from the brand app-icons and the single cyan accent. This keeps the glass chrome legible and stops the background competing. Wallpaper stays user-selectable, but the default/target look is quiet. Full spec in `DESIGN.md` (§1, §2, §4) and the tile inventory in `DESIGN.md` §8.
 
 **Rejected:** vivid/saturated gradient wallpapers as the default (too busy behind the glass; brand-icon colour reads better against dark).
+
+The render also runs the source through a desaturating + darkening scrim (`backdrop-filter: saturate(0.6)` + dark gradient/vignette in `.wallpaper-scrim`), so *any* user wallpaper is crushed to the muted near-black nebula no matter how bright the source is.
+
+## Wallpaper downscaling: macOS `sips`, no image library
+
+The daemon downscales source wallpapers (several MB each) to a ≤2560px JPEG via `sips` (built-in macOS CLI), caching the result on disk content-addressed by source identity (`apps/daemon/src/services/wallpaper-store.ts`).
+
+**Why:** raw multi-MB serving breaks the instant-paint goal. `sips` adds zero dependencies and is consistent with the daemon's shell-out philosophy (lsof/open/nowplaying-cli). Cache writes are atomic (temp + rename), like ConfigStore. Cache dir is `~/Library/Caches/portyx/wallpapers`, overridable via `PORTYX_CACHE_DIR` (tests).
+
+**Rejected:** `sharp`/`jimp` (native-binary or pure-JS image deps for a macOS-only tool); serving raw files (too large).
+
+## Fonts: native macOS stack, not self-hosted woff2
+
+Display = `ui-serif` (New York), UI = `-apple-system`, mono = `ui-monospace` (SF Mono) — tokens `--font-display`/`--font-sans`/`--font-mono` in `apps/web/src/index.css`.
+
+**Why:** Portyx is a macOS-only Safari new-tab page where instant paint is the headline requirement. The system fonts give a premium, genuinely native look with zero download and no FOUT, and they aren't the AI-reflex faces (Inter/Playfair/Fraunces). This deliberately walks back DESIGN.md's earlier "self-hosted woff2" note (now updated, §3). If a custom display face is ever needed, self-host it as woff2 and swap `--font-display`.
+
+**Rejected:** self-hosted woff2 (download cost + FOUT risk for no gain on one known platform); Google Fonts CDN (banned — speed/privacy).

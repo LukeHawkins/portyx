@@ -44,6 +44,7 @@ bash ops/install.sh      # build + install/reload the launchd agents (see DEVOPS
 |---|---|---|
 | `lsof` | discovering listening localhost ports | built-in |
 | `open` / `open -a` | launching URLs and native apps (shortcuts) | built-in |
+| `sips` | downscaling wallpapers to web-optimised JPEGs (cached) | built-in |
 | `nowplaying-cli` | reading + controlling Now Playing | `brew install nowplaying-cli` |
 | `caddy` | TLS + reverse proxy for the LLM gateway | `brew install caddy` |
 
@@ -56,4 +57,17 @@ bash ops/install.sh      # build + install/reload the launchd agents (see DEVOPS
 - **React component tests need the happy-dom preload** declared in `apps/web/bunfig.toml` (`[test] preload = ["./src/test-setup.ts"]`) — it's web-local, not in the root `bunfig.toml`. Without it, `document is not defined`.
 - **IPv6 `localhost` gotcha.** The daemon binds `127.0.0.1` only, so anything connecting to it (the Vite proxy, curl checks) must use the IPv4 literal `127.0.0.1`, not `localhost` — macOS can resolve `localhost` to `::1` first and miss the daemon.
 - **`hono/bun` `serveStatic({ path })` doesn't resolve absolute paths.** `serveStatic({ root: absoluteDir })` works for serving files, but the SPA `index.html` fallback via `serveStatic({ path: absolute })` silently 404s. The daemon's prod fallback uses a manual `new Response(Bun.file(indexHtml))` handler instead (see `apps/daemon/src/app.ts`), and guards `/api/*` so unknown API paths stay real 404s rather than returning the SPA shell.
+- **Visual check (screenshot the assembled dashboard).** Build the SPA, run the daemon in prod mode against throwaway dirs, and shoot it with headless Chrome:
+  ```bash
+  bun run build
+  NODE_ENV=production DAEMON_PORT=5055 PORTYX_WEB_DIST="$PWD/apps/web/dist" \
+    PORTYX_CONFIG_DIR=/tmp/pcfg PORTYX_CACHE_DIR=/tmp/pcache \
+    WALLPAPERS_DIR="$HOME/Cloud/Wallpapers" bun run apps/daemon/src/index.ts &
+  curl -s -o /dev/null "http://127.0.0.1:5055/api/wallpapers/<first-file>.jpg"  # pre-warm sips cache
+  "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --headless=new \
+    --hide-scrollbars --window-size=1440,900 --virtual-time-budget=4000 \
+    --screenshot=shot.png "http://127.0.0.1:5055/"
+  pkill -f "apps/daemon/src/index.ts"
+  ```
+  `--virtual-time-budget` lets fetches + entrance animations settle; pre-warming the wallpaper avoids a blank background while `sips` runs. `--headless=new` renders `backdrop-filter` (the glass blur) correctly.
 - _Record non-obvious command behaviour here the moment you hit it._
