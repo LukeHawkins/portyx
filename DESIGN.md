@@ -64,7 +64,7 @@ Direct, warm, personal — it's *your* dashboard. The greeting is human ("Good m
 
 Concrete composition of each tile in [`mockup.png`](.claude/design-reference/mockup.png). The mockup is the visual target; deviate only with reason.
 
-- **Localhost** (left rail) — header `LOCALHOST` + an `n / m ONLINE` count. Rows are name · `:port` (mono) · status (`ONLINE`/`OFFLINE` with a dot). Offline rows are dimmed, not hidden. Hairline dividers between rows.
+- **Localhost** (left rail) — header `LOCALHOST` + an `n / m ONLINE` count. Rows are an accent status dot · name · `:port` (mono) · `ONLINE`/`OFFLINE` label. Offline rows are dimmed, not hidden; pinned services lead, then by port. Hairline dividers between rows; the list scrolls within the tile. Hover reveals per-row pin / rename (inline) / unpin; the header `+` opens an inline "pin by port" form. *(Implemented Phase 4 — `components/tiles/services-tile.tsx`, fed live over SSE via `useDaemonEvents`.)*
 - **Weather** (centre, top-left) — header `WEATHER` + location label (`ZÜRICH`) top-right. Big current icon + temp + short condition ("Partly cloudy"), then a multi-day forecast row (day label · icon · high/low).
 - **Now Playing** (centre, top-right) — header `NOW PLAYING`. Track title (display serif) + artist, a thin progress bar with elapsed/total timestamps, and transport controls (prev · play/pause · next) with the accent on the play button.
 - **Clock + search** (centre, main) — a small `LOCAL · HH:MM` label top-left, the oversized serif clock as the calm anchor, the full date (`FRIDAY · 29 JUNE 2026`), and a search field ("Search Google or type a URL") with a `⌘K` hint.

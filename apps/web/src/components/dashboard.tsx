@@ -1,7 +1,8 @@
 import { SearchBar } from "@web/components/search-bar";
 import { ClockTile } from "@web/components/tiles/clock-tile";
+import { ServicesTile } from "@web/components/tiles/services-tile";
 import { GlassCard, TileHeader } from "@web/components/ui/glass-card";
-import { CloudSun, LayoutGrid, Music, Pin, Server } from "lucide-react";
+import { CloudSun, LayoutGrid, Music, Pin } from "lucide-react";
 import type { CSSProperties } from "react";
 
 /** Sequences a tile's entrance animation (see `--stagger` in index.css). */
@@ -16,14 +17,7 @@ const stagger = (index: number): CSSProperties => ({ "--stagger": index }) as CS
 export function Dashboard() {
   return (
     <main className="bento relative">
-      <GlassCard className="flex flex-col gap-5 p-6" style={stagger(0)}>
-        <TileHeader
-          label="Localhost"
-          icon={<Server className="size-3.5" />}
-          trailing="0 / 0 online"
-        />
-        <PlaceholderRows rows={6} />
-      </GlassCard>
+      <ServicesTile style={stagger(0)} />
 
       <div className="bento-centre">
         <div className="bento-centre-top">
@@ -65,23 +59,6 @@ function PlaceholderBlock({ className }: { className?: string }) {
 /** A range `[0, 1, … n-1]` to map over — values are stable keys (no array-index key). */
 function range(n: number): number[] {
   return Array.from({ length: n }, (_, i) => i);
-}
-
-/** Hairline-divided list rows, mirroring the localhost rail's shape. */
-function PlaceholderRows({ rows }: { rows: number }) {
-  return (
-    <div className="flex flex-col">
-      {range(rows).map((n) => (
-        <div
-          key={n}
-          className="flex items-center gap-3 border-border border-b py-3.5 last:border-b-0"
-        >
-          <div className="h-3 w-24 rounded bg-foreground/[0.07]" />
-          <div className="ml-auto h-3 w-12 rounded bg-foreground/[0.05]" />
-        </div>
-      ))}
-    </div>
-  );
 }
 
 /** A row of icon-sized placeholders (pinned strip). */

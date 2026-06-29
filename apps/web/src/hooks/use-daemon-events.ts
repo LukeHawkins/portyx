@@ -1,0 +1,29 @@
+import type { PortyxConfig, ServicesResponse } from "@shared";
+import { useQueryClient } from "@tanstack/react-query";
+import { useEffect } from "react";
+
+/**
+ * Subscribe to the daemon's `/api/events` SSE channel and fold pushed state into
+ * the TanStack Query cache, so the dashboard updates live without polling. The
+ * daemon emits the current config + services on connect (and on every change),
+ * which lands under the same query keys the widgets read. EventSource reconnects
+ * on its own if the daemon restarts. Mount once, at the app root.
+ */
+export function useDaemonEvents(): void {
+  const queryClient = useQueryClient();
+
+  useEffect(() => {
+    // No EventSource in non-browser environments (e.g. the test renderer) — skip.
+    if (typeof EventSource === "undefined") return;
+    const source = new EventSource("/api/events");
+
+    source.addEventListener("config", (event) => {
+      queryClient.setQueryData<PortyxConfig>(["config"], JSON.parse(event.data));
+    });
+    source.addEventListener("services", (event) => {
+      queryClient.setQueryData<ServicesResponse>(["services"], JSON.parse(event.data));
+    });
+
+    return () => source.close();
+  }, [queryClient]);
+}
