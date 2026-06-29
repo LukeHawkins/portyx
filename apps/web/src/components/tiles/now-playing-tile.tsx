@@ -162,20 +162,36 @@ function TransportButton({
 /**
  * The current playback position in seconds, interpolated forward from the last
  * pushed `elapsed` while playing — so the bar advances smoothly between the
- * daemon's (infrequent) SSE pushes. Re-baselines whenever a new snapshot arrives
- * (a different position, play state, or track).
+ * daemon's (infrequent) SSE pushes. Snaps to the authoritative position on a new
+ * push; on a bare play-state toggle it freezes/resumes at the live position
+ * rather than the (possibly stale) pushed `elapsed`, so the bar never rewinds.
  */
 function useInterpolatedElapsed(track: NowPlayingTrack): number {
   const base = track.elapsed ?? 0;
-  // A new snapshot (different position, play state, or track) re-baselines.
-  const key = `${track.title}|${track.artist ?? ""}|${base}|${track.playing}`;
-  // Anchor: the pushed position plus the wall-clock instant we received it.
-  const [anchor, setAnchor] = useState(() => ({ base, at: Date.now(), key }));
+  // A genuine new push (the daemon's authoritative position/track) re-baselines.
+  // Play state is deliberately *not* in this key: pushes are debounced, so the
+  // cached `elapsed` goes stale during steady playback — re-baselining from it on
+  // a (possibly optimistic) pause would rewind the bar. Instead we freeze/resume
+  // at the current interpolated position on a play-state change.
+  const pushKey = `${track.title}|${track.artist ?? ""}|${base}`;
+  const [anchor, setAnchor] = useState(() => ({
+    pushKey,
+    base,
+    at: Date.now(),
+    playing: track.playing,
+  }));
   const [, setTick] = useState(0);
 
-  // Re-baseline during render when the snapshot changes (the React-recommended
-  // "adjust state when a prop changes" pattern — no extra effect needed).
-  if (anchor.key !== key) setAnchor({ base, at: Date.now(), key });
+  // "Adjust state when a prop changes" (React-recommended; no extra effect).
+  const current = anchor.playing ? anchor.base + (Date.now() - anchor.at) / 1000 : anchor.base;
+  if (anchor.pushKey !== pushKey) {
+    // Snap to the daemon's authoritative position.
+    setAnchor({ pushKey, base, at: Date.now(), playing: track.playing });
+  } else if (anchor.playing !== track.playing) {
+    // Play toggled without a new push (optimistic / pure resume): carry the live
+    // position forward so the bar neither jumps nor rewinds.
+    setAnchor({ pushKey, base: current, at: Date.now(), playing: track.playing });
+  }
 
   // While playing, re-render twice a second so the bar visibly advances.
   useEffect(() => {
@@ -184,9 +200,8 @@ function useInterpolatedElapsed(track: NowPlayingTrack): number {
     return () => clearInterval(id);
   }, [track.playing]);
 
-  if (!track.playing) return anchor.base;
-  const advanced = anchor.base + (Date.now() - anchor.at) / 1000;
-  return track.duration ? Math.min(advanced, track.duration) : advanced;
+  const elapsed = anchor.playing ? anchor.base + (Date.now() - anchor.at) / 1000 : anchor.base;
+  return track.duration ? Math.min(elapsed, track.duration) : elapsed;
 }
 
 /** Format seconds as `m:ss` (or `h:mm:ss` past an hour). */
