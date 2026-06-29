@@ -85,3 +85,9 @@ Root scripts fan out with `bun run --filter '*' <script>` (e.g. `dev`, `test`, `
 **Why:** genuinely free, **no API key**, current + daily forecast. Proxied through the daemon so there's no key or CORS handling in the browser.
 
 **Rejected:** OpenWeatherMap / WeatherAPI (require keys, free-tier limits).
+
+## Wallpaper art direction: muted near-black, not vivid gradient
+
+**Why:** the refined mockup (`.claude/design-reference/mockup.png`, 2026-06-29) deliberately walks back the original "vivid liquid-gradient / the wallpaper is the colour" idea. The wallpaper now sits near-black and very low-saturation; the only real colour comes from the brand app-icons and the single cyan accent. This keeps the glass chrome legible and stops the background competing. Wallpaper stays user-selectable, but the default/target look is quiet. Full spec in `DESIGN.md` (§1, §2, §4) and the tile inventory in `DESIGN.md` §8.
+
+**Rejected:** vivid/saturated gradient wallpapers as the default (too busy behind the glass; brand-icon colour reads better against dark).
