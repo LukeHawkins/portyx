@@ -76,7 +76,7 @@ Goal: the core IP — live view of what's running on localhost, pinnable. *(Opus
 - [x] Status engine: per-service online/offline, pushed over SSE on change (no client polling); cheap interval, debounced
 - [x] `/api/services` CRUD: pin/add (port + optional name), rename (override), remove; persisted to the JSON store
 - [x] Frontend services rail: list with status dots, name/port/icon, add + edit + remove, online/offline states matching the mockup
-- [ ] Tests: lsof parser, probe logic, name-override precedence
+- [x] Tests: lsof parser, probe logic, name-override precedence
 
 ## Phase 5 — Shortcuts (right panel + pinned row)
 

@@ -1,0 +1,74 @@
+import { afterAll, expect, test } from "bun:test";
+import { extractIcon, extractTitle, parseLsofListening, probePort } from "./port-probe";
+
+// A representative `lsof -iTCP -sTCP:LISTEN -P -n` dump: a header row, a process
+// listening on both IPv4 and IPv6 (one port, two rows), `*`- and `[::1]`-bound
+// forms, a non-LISTEN line that the `-sTCP:LISTEN` filter wouldn't emit but we
+// guard against anyway, and a blank line.
+const SAMPLE = `COMMAND     PID      USER   FD   TYPE             DEVICE SIZE/OFF NODE NAME
+node      12345  luke    23u  IPv4 0xabc      0t0  TCP 127.0.0.1:3000 (LISTEN)
+node      12345  luke    24u  IPv6 0xdef      0t0  TCP [::1]:3000 (LISTEN)
+postgres    678  luke     5u  IPv4 0x111      0t0  TCP *:5432 (LISTEN)
+Spotify     999  luke     8u  IPv4 0x222      0t0  TCP 127.0.0.1:7768 (LISTEN)
+ssh          50  luke     3u  IPv4 0x333      0t0  TCP 127.0.0.1:22 (ESTABLISHED)
+`;
+
+test("parseLsofListening dedupes by port, keeps the command, and sorts ascending", () => {
+  const ports = parseLsofListening(SAMPLE);
+  expect(ports).toEqual([
+    { port: 3000, command: "node" },
+    { port: 5432, command: "postgres" },
+    { port: 7768, command: "Spotify" },
+  ]);
+});
+
+test("parseLsofListening ignores the header, blanks, and non-LISTEN rows", () => {
+  expect(parseLsofListening("")).toEqual([]);
+  expect(parseLsofListening("COMMAND PID USER FD TYPE DEVICE SIZE/OFF NODE NAME\n")).toEqual([]);
+  // An ESTABLISHED connection on its own must not be reported as listening.
+  const established = "ssh 50 luke 3u IPv4 0x333 0t0 TCP 127.0.0.1:22 (ESTABLISHED)\n";
+  expect(parseLsofListening(established)).toEqual([]);
+});
+
+test("parseLsofListening rejects out-of-range ports", () => {
+  const bad =
+    "x 1 luke 3u IPv4 0x0 0t0 TCP *:0 (LISTEN)\ny 2 luke 4u IPv4 0x0 0t0 TCP *:70000 (LISTEN)\n";
+  expect(parseLsofListening(bad)).toEqual([]);
+});
+
+test("extractTitle pulls and trims the document title, else undefined", () => {
+  expect(extractTitle("<html><head><title>My App</title></head></html>")).toBe("My App");
+  expect(extractTitle("<title>  spaced  </title>")).toBe("spaced");
+  expect(extractTitle('<title lang="en">Attr</title>')).toBe("Attr");
+  expect(extractTitle("<title></title>")).toBeUndefined();
+  expect(extractTitle("<p>no title here</p>")).toBeUndefined();
+});
+
+test("extractIcon resolves the rel-icon href, falling back to /favicon.ico", () => {
+  const base = "http://127.0.0.1:3000/";
+  expect(extractIcon('<link rel="icon" href="/static/fav.png">', base)).toBe(
+    "http://127.0.0.1:3000/static/fav.png",
+  );
+  expect(extractIcon('<link rel="shortcut icon" href="https://cdn.example/x.ico">', base)).toBe(
+    "https://cdn.example/x.ico",
+  );
+  expect(extractIcon("<head></head>", base)).toBe("http://127.0.0.1:3000/favicon.ico");
+});
+
+// probePort against a real socket: a live server connects, a closed port refuses.
+const server = Bun.serve({ port: 0, fetch: () => new Response("ok") });
+afterAll(() => server.stop(true));
+
+test("probePort resolves true for a listening port", async () => {
+  const { port } = server;
+  if (port === undefined) throw new Error("server has no port");
+  expect(await probePort(port, 500)).toBe(true);
+});
+
+test("probePort resolves false for a closed port", async () => {
+  const closed = Bun.serve({ port: 0, fetch: () => new Response("ok") });
+  const { port } = closed;
+  closed.stop(true);
+  if (port === undefined) throw new Error("server has no port");
+  expect(await probePort(port, 500)).toBe(false);
+});

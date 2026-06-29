@@ -1,0 +1,156 @@
+import { afterEach, beforeEach, expect, test } from "bun:test";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import type { DaemonEvent } from "@shared";
+import { ConfigStore } from "./config-store";
+import { EventBus } from "./event-bus";
+import type { ListeningPort, ServiceMeta, ServiceProbes } from "./port-probe";
+import { ServiceMonitor } from "./service-monitor";
+
+let dir: string;
+let store: ConfigStore;
+let bus: EventBus;
+let events: DaemonEvent[];
+
+beforeEach(async () => {
+  dir = await mkdtemp(join(tmpdir(), "portyx-mon-"));
+  store = new ConfigStore(dir);
+  bus = new EventBus();
+  events = [];
+  bus.subscribe((e) => events.push(e));
+});
+
+afterEach(async () => {
+  await rm(dir, { recursive: true, force: true });
+});
+
+/** A fake probing surface — no `lsof`, sockets, or HTTP. */
+function fakeProbes(opts: {
+  discovered?: ListeningPort[];
+  online?: number[];
+  meta?: Record<number, ServiceMeta>;
+  onMeta?: (port: number) => void;
+}): ServiceProbes {
+  const online = new Set(opts.online ?? []);
+  return {
+    discover: async () => opts.discovered ?? [],
+    probe: async (port) => online.has(port),
+    meta: async (port) => {
+      opts.onMeta?.(port);
+      return opts.meta?.[port] ?? {};
+    },
+  };
+}
+
+test("name precedence: user override beats title beats command beats fallback", async () => {
+  const discovered = [{ port: 3000, command: "node" }];
+
+  // 1) No pin, has title → title wins over the lsof command.
+  const withTitle = new ServiceMonitor(store, bus, {
+    probes: fakeProbes({ discovered, online: [3000], meta: { 3000: { title: "Vite App" } } }),
+  });
+  expect((await withTitle.refresh())[0].name).toBe("Vite App");
+
+  // 2) No pin, no title → falls back to the process command.
+  const noTitle = new ServiceMonitor(store, bus, {
+    probes: fakeProbes({ discovered, online: [3000] }),
+  });
+  expect((await noTitle.refresh())[0].name).toBe("node");
+
+  // 3) Not discovered, no title → the `Port N` fallback.
+  await store.upsertService({ port: 4321 });
+  const bare = new ServiceMonitor(store, bus, { probes: fakeProbes({ online: [] }) });
+  expect((await bare.refresh()).find((s) => s.port === 4321)?.name).toBe("Port 4321");
+
+  // 4) User override beats everything, even a fetched title.
+  await store.upsertService({ port: 3000, name: "My Override" });
+  const overridden = new ServiceMonitor(store, bus, {
+    probes: fakeProbes({ discovered, online: [3000], meta: { 3000: { title: "Vite App" } } }),
+  });
+  expect((await overridden.refresh()).find((s) => s.port === 3000)?.name).toBe("My Override");
+});
+
+test("a pin on a port that isn't listening is shown offline, not dropped", async () => {
+  await store.upsertService({ port: 9999, name: "Future Server" });
+  const monitor = new ServiceMonitor(store, bus, {
+    probes: fakeProbes({ discovered: [{ port: 3000, command: "node" }], online: [3000] }),
+  });
+
+  const snapshot = await monitor.refresh();
+  const pinned = snapshot.find((s) => s.port === 9999);
+  expect(pinned).toMatchObject({ online: false, pinned: true, autoDiscovered: false });
+  const discovered = snapshot.find((s) => s.port === 3000);
+  expect(discovered).toMatchObject({ online: true, pinned: false, autoDiscovered: true });
+});
+
+test("pinned services sort ahead of discovered ones, then by port", async () => {
+  await store.upsertService({ port: 8080, name: "Pinned" });
+  const monitor = new ServiceMonitor(store, bus, {
+    probes: fakeProbes({
+      discovered: [
+        { port: 3000, command: "a" },
+        { port: 9000, command: "b" },
+      ],
+      online: [3000, 8080, 9000],
+    }),
+  });
+  const ports = (await monitor.refresh()).map((s) => s.port);
+  expect(ports).toEqual([8080, 3000, 9000]);
+});
+
+test("publishes only when the snapshot changes (debounced)", async () => {
+  const monitor = new ServiceMonitor(store, bus, {
+    probes: fakeProbes({ discovered: [{ port: 3000, command: "node" }], online: [3000] }),
+  });
+
+  await monitor.refresh();
+  expect(events).toHaveLength(1);
+  expect(events[0].type).toBe("services");
+
+  // Identical inputs → no new event.
+  await monitor.refresh();
+  expect(events).toHaveLength(1);
+});
+
+test("a service flipping offline pushes exactly one update", async () => {
+  const online = new Set([3000]);
+  const probes: ServiceProbes = {
+    discover: async () => [{ port: 3000, command: "node" }],
+    probe: async (port) => online.has(port),
+    meta: async () => ({}),
+  };
+  const monitor = new ServiceMonitor(store, bus, { probes });
+
+  await monitor.refresh();
+  expect(events).toHaveLength(1);
+
+  online.delete(3000);
+  await monitor.refresh();
+  expect(events).toHaveLength(2);
+  expect((events[1].data as { services: { online: boolean }[] }).services[0].online).toBe(false);
+});
+
+test("HTTP meta is fetched once per online port and re-fetched after it drops", async () => {
+  const fetched: number[] = [];
+  const online = new Set([3000]);
+  const probes: ServiceProbes = {
+    discover: async () => [{ port: 3000, command: "node" }],
+    probe: async (port) => online.has(port),
+    meta: async (port) => {
+      fetched.push(port);
+      return { title: "App" };
+    },
+  };
+  const monitor = new ServiceMonitor(store, bus, { probes });
+
+  await monitor.refresh();
+  await monitor.refresh();
+  expect(fetched).toEqual([3000]); // cached across scans
+
+  online.delete(3000); // drops → cache cleared
+  await monitor.refresh();
+  online.add(3000); // back → re-fetched
+  await monitor.refresh();
+  expect(fetched).toEqual([3000, 3000]);
+});
