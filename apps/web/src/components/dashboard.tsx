@@ -1,3 +1,4 @@
+import { ClockTile } from "@web/components/tiles/clock-tile";
 import { GlassCard, TileHeader } from "@web/components/ui/glass-card";
 import { CloudSun, LayoutGrid, Music, Pin, Server } from "lucide-react";
 
@@ -31,8 +32,8 @@ export function Dashboard() {
           </GlassCard>
         </div>
 
-        <GlassCard className="flex flex-col items-center justify-center gap-4 p-8">
-          <ClockPlaceholder />
+        <GlassCard className="flex flex-col gap-6 p-8">
+          <ClockTile />
         </GlassCard>
 
         <GlassCard className="flex flex-col gap-4 p-6">
@@ -96,15 +97,6 @@ function PlaceholderGroup({ label }: { label: string }) {
         {label}
       </span>
       <PlaceholderIconRow count={4} />
-    </div>
-  );
-}
-
-/** A static stand-in for the live clock + search (real versions land in items 3–4). */
-function ClockPlaceholder() {
-  return (
-    <div className="flex flex-col items-center gap-2 text-foreground/30">
-      <span className="font-display text-7xl tracking-tight tabular-nums">00:00</span>
     </div>
   );
 }
