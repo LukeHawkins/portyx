@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { parseArtwork, parseNowPlaying } from "./nowplaying";
+import { defaultProbes, NowPlayingError, parseArtwork, parseNowPlaying } from "./nowplaying";
 
 test("parses a full playing track", () => {
   const stdout = ["Mr. Brightside", "The Killers", "Hot Fuss", "222.546", "63.2", "1"].join("\n");
@@ -64,4 +64,21 @@ test("artwork defaults the MIME type when absent", () => {
 test("no artwork: null/empty output is null", () => {
   expect(parseArtwork("null")).toBeNull();
   expect(parseArtwork("")).toBeNull();
+});
+
+test("parses realistic nowplaying-cli formatting (float seconds, CRLF, padding)", () => {
+  // `nowplaying-cli` prints zero-padded floats and may emit CRLF line endings.
+  const stdout = "Clair de Lune\r\nDebussy\r\nnull\r\n300.000000\r\n42.500000\r\n1.000000\r\n";
+  expect(parseNowPlaying(stdout)).toEqual({
+    title: "Clair de Lune",
+    artist: "Debussy",
+    duration: 300,
+    elapsed: 42.5,
+    playing: true,
+  });
+});
+
+test("the control allowlist rejects an unknown verb before spawning anything", () => {
+  // Defence in depth alongside the route validation — never shell out a stray verb.
+  expect(defaultProbes.control("rm -rf" as never)).rejects.toBeInstanceOf(NowPlayingError);
 });
