@@ -10,4 +10,5 @@ export type {
   ShortcutKind,
   Theme,
 } from "./config";
+export type { DaemonEvent, DaemonEventType } from "./events";
 export type { HealthResponse } from "./health";

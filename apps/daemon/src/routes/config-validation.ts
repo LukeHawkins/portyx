@@ -1,0 +1,118 @@
+import type { SettingsPatch } from "@shared";
+
+/**
+ * Thrown when a `PATCH /api/config` body is malformed. The route layer turns it
+ * into the standard `{ error, code, details? }` shape with a 400.
+ */
+export class ValidationError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "ValidationError";
+  }
+}
+
+function isObject(v: unknown): v is Record<string, unknown> {
+  return typeof v === "object" && v !== null && !Array.isArray(v);
+}
+
+function assertFiniteNumber(value: unknown, field: string): number {
+  if (typeof value !== "number" || !Number.isFinite(value)) {
+    throw new ValidationError(`${field} must be a finite number`);
+  }
+  return value;
+}
+
+function validateLocation(value: unknown): SettingsPatch["location"] {
+  if (!isObject(value)) throw new ValidationError("location must be an object");
+  const out: NonNullable<SettingsPatch["location"]> = {};
+  for (const key of Object.keys(value)) {
+    if (key === "lat") {
+      const lat = assertFiniteNumber(value.lat, "location.lat");
+      if (lat < -90 || lat > 90) throw new ValidationError("location.lat must be in [-90, 90]");
+      out.lat = lat;
+    } else if (key === "lon") {
+      const lon = assertFiniteNumber(value.lon, "location.lon");
+      if (lon < -180 || lon > 180) throw new ValidationError("location.lon must be in [-180, 180]");
+      out.lon = lon;
+    } else if (key === "label") {
+      if (typeof value.label !== "string" || value.label.trim() === "") {
+        throw new ValidationError("location.label must be a non-empty string");
+      }
+      out.label = value.label;
+    } else {
+      throw new ValidationError(`unknown location field: ${key}`);
+    }
+  }
+  return out;
+}
+
+function validateIntervals(value: unknown): SettingsPatch["intervals"] {
+  if (!isObject(value)) throw new ValidationError("intervals must be an object");
+  const out: NonNullable<SettingsPatch["intervals"]> = {};
+  for (const key of Object.keys(value)) {
+    if (key !== "services" && key !== "nowPlaying" && key !== "weather") {
+      throw new ValidationError(`unknown intervals field: ${key}`);
+    }
+    const ms = assertFiniteNumber(value[key], `intervals.${key}`);
+    if (ms < 250) throw new ValidationError(`intervals.${key} must be >= 250ms`);
+    out[key] = ms;
+  }
+  return out;
+}
+
+function validateGateway(value: unknown): SettingsPatch["gateway"] {
+  if (!isObject(value)) throw new ValidationError("gateway must be an object");
+  const out: NonNullable<SettingsPatch["gateway"]> = {};
+  for (const key of Object.keys(value)) {
+    if (key !== "baseUrl") throw new ValidationError(`unknown gateway field: ${key}`);
+    if (typeof value.baseUrl !== "string") {
+      throw new ValidationError("gateway.baseUrl must be a string");
+    }
+    try {
+      new URL(value.baseUrl);
+    } catch {
+      throw new ValidationError("gateway.baseUrl must be a valid URL");
+    }
+    out.baseUrl = value.baseUrl;
+  }
+  return out;
+}
+
+/**
+ * Validate an untrusted `PATCH /api/config` body into a typed `SettingsPatch`.
+ * Strict: unknown keys and wrong types are rejected rather than silently
+ * dropped, so a typo'd field surfaces as a 400 instead of a no-op.
+ */
+export function validateSettingsPatch(body: unknown): SettingsPatch {
+  if (!isObject(body)) throw new ValidationError("body must be a JSON object");
+
+  const patch: SettingsPatch = {};
+  for (const key of Object.keys(body)) {
+    switch (key) {
+      case "theme":
+        if (body.theme !== "dark" && body.theme !== "light") {
+          throw new ValidationError("theme must be 'dark' or 'light'");
+        }
+        patch.theme = body.theme;
+        break;
+      case "wallpaper":
+        if (body.wallpaper !== null && typeof body.wallpaper !== "string") {
+          throw new ValidationError("wallpaper must be a string or null");
+        }
+        patch.wallpaper = body.wallpaper;
+        break;
+      case "location":
+        patch.location = validateLocation(body.location);
+        break;
+      case "intervals":
+        patch.intervals = validateIntervals(body.intervals);
+        break;
+      case "gateway":
+        patch.gateway = validateGateway(body.gateway);
+        break;
+      default:
+        throw new ValidationError(`unknown settings field: ${key}`);
+    }
+  }
+  return patch;
+}
