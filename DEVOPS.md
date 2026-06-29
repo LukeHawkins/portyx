@@ -22,20 +22,18 @@ brew install caddy nowplaying-cli         # Caddy (TLS/proxy), media state/contr
 
 ## launchd agents
 
-Agents live in `~/Library/LaunchAgents/` as `eu.lukehawkins.portyx.*.plist`. The repo keeps templates + an installer under `ops/` (created in Phase 1). Pattern:
+Agents live in `~/Library/LaunchAgents/` as `eu.lukehawkins.portyx.*.plist`. The repo keeps **templates** under `ops/launchd/` and an installer at `ops/install.sh`. The template carries `__BUN__`, `__BUN_DIR__`, `__WORKDIR__`, `__HOME__` placeholders; the installer substitutes this machine's paths, so the templates stay machine-agnostic and committable.
 
 ```bash
-# Install / reload an agent
-cp ops/launchd/eu.lukehawkins.portyx.daemon.plist ~/Library/LaunchAgents/
-launchctl unload ~/Library/LaunchAgents/eu.lukehawkins.portyx.daemon.plist 2>/dev/null
-launchctl load   ~/Library/LaunchAgents/eu.lukehawkins.portyx.daemon.plist
+# Install / reload the daemon agent (build SPA → render plist → (re)load)
+bash ops/install.sh
 
 # Status / logs
 launchctl list | grep portyx
 tail -f ~/Library/Logs/portyx/daemon.log
 ```
 
-Each plist sets `RunAtLoad` + `KeepAlive` (restart on crash), an absolute `bun` path, the repo working dir, and stdout/stderr to `~/Library/Logs/portyx/`. `ops/install.sh` builds the SPA, installs both plists, and (re)loads them.
+`ops/install.sh` builds the SPA, renders `ops/launchd/eu.lukehawkins.portyx.daemon.plist` into `~/Library/LaunchAgents/`, and (re)loads the agent — idempotent, safe to re-run after `git pull`. The plist sets `RunAtLoad` + `KeepAlive` (restart on crash), `NODE_ENV=production`, `DAEMON_PORT=5050`, `PORTYX_WEB_DIST` (the built SPA), `WorkingDirectory` = `apps/daemon` (so Bun resolves its tsconfig aliases), and stdout/stderr to `~/Library/Logs/portyx/`. The gateway agent lands in Phase 2.
 
 ## Making it your Safari new tab
 

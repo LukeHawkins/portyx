@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  Template — placeholders (__BUN__, __BUN_DIR__, __WORKDIR__, __HOME__) are
+  substituted by ops/install.sh into ~/Library/LaunchAgents/. Do not edit the
+  installed copy directly; re-run the installer instead.
+-->
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>eu.lukehawkins.portyx.daemon</string>
+
+  <key>ProgramArguments</key>
+  <array>
+    <string>__BUN__</string>
+    <string>run</string>
+    <string>src/index.ts</string>
+  </array>
+
+  <!-- Run from the daemon package so Bun resolves its tsconfig path aliases. -->
+  <key>WorkingDirectory</key>
+  <string>__WORKDIR__/apps/daemon</string>
+
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>NODE_ENV</key>
+    <string>production</string>
+    <key>DAEMON_PORT</key>
+    <string>5050</string>
+    <key>PORTYX_WEB_DIST</key>
+    <string>__WORKDIR__/apps/web/dist</string>
+    <key>PATH</key>
+    <string>__BUN_DIR__:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
+  </dict>
+
+  <!-- Start at login and restart on crash — this is the always-on contract. -->
+  <key>RunAtLoad</key>
+  <true/>
+  <key>KeepAlive</key>
+  <true/>
+
+  <key>StandardOutPath</key>
+  <string>__HOME__/Library/Logs/portyx/daemon.log</string>
+  <key>StandardErrorPath</key>
+  <string>__HOME__/Library/Logs/portyx/daemon.log</string>
+</dict>
+</plist>
