@@ -1,0 +1,84 @@
+/**
+ * The Portyx config contract: the single JSON document the daemon persists and
+ * both sides import. A shape change here is a single edit that propagates to the
+ * web app and the daemon. See ARCHITECTURE.md "Core Data Model".
+ */
+
+export type Theme = "dark" | "light";
+
+/** A pinned localhost service. `name` overrides the auto-detected title. */
+export interface ServicePin {
+  id: string;
+  name?: string;
+  port: number;
+  autoDiscovered: boolean;
+  icon?: string;
+}
+
+export type ShortcutKind = "url" | "app";
+
+/** A custom launcher: a URL to open, or a native app to `open -a`. */
+export interface Shortcut {
+  id: string;
+  kind: ShortcutKind;
+  /** URL for `url` shortcuts, or app name/path for `app` shortcuts. */
+  target: string;
+  /** Overrides the auto-fetched title. */
+  name?: string;
+  /** Overrides the auto-fetched favicon. */
+  iconUrl?: string;
+  category: string;
+  pinned: boolean;
+}
+
+export interface GeoLocation {
+  lat: number;
+  lon: number;
+  label: string;
+}
+
+/** Refresh cadences (milliseconds) for the daemon's live state. */
+export interface RefreshIntervals {
+  /** Service health probe interval. */
+  services: number;
+  /** Now Playing poll interval. */
+  nowPlaying: number;
+  /** Weather refresh interval. */
+  weather: number;
+}
+
+export interface GatewaySettings {
+  /** Base URL of the OpenAI-compatible LLM gateway. */
+  baseUrl: string;
+}
+
+/** User preferences — the live-updating surface that converges across tabs. */
+export interface Settings {
+  theme: Theme;
+  /** Selected wallpaper filename (relative to WALLPAPERS_DIR), or null for the default. */
+  wallpaper: string | null;
+  location: GeoLocation;
+  intervals: RefreshIntervals;
+  gateway: GatewaySettings;
+}
+
+/** The whole persisted document. */
+export interface PortyxConfig {
+  services: ServicePin[];
+  shortcuts: Shortcut[];
+  settings: Settings;
+}
+
+/**
+ * The accepted body of `PATCH /api/config`: a shallow-partial settings patch.
+ * Nested objects (location, intervals, gateway) merge field-by-field, so a
+ * caller can change one field without resending the rest. Services and
+ * shortcuts have their own CRUD endpoints and are not patched here.
+ */
+export type SettingsPatch = Partial<{
+  theme: Theme;
+  wallpaper: string | null;
+  location: Partial<GeoLocation>;
+  intervals: Partial<RefreshIntervals>;
+  gateway: Partial<GatewaySettings>;
+}>;

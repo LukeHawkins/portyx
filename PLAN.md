@@ -40,7 +40,7 @@ Goal: a running, committable monorepo skeleton. Do this once.
 
 Goal: a durable, always-on daemon that persists config and serves the SPA. *(Opus: store + SSE + launchd; Sonnet: routes.)*
 
-- [ ] JSON config store: read/write `~/Library/Application Support/portyx/config.json`, typed via `@shared`, atomic writes, sensible defaults
+- [x] JSON config store: read/write `~/Library/Application Support/portyx/config.json`, typed via `@shared`, atomic writes, sensible defaults
 - [ ] `/api/config` GET + PATCH (validated at the edge); broadcast changes over an SSE channel (`/api/events`) so all tabs converge
 - [ ] Serve the built SPA from the daemon in prod (single origin on :5050); CORS only for the dev origin
 - [ ] `ops/launchd/*.daemon.plist` template + `ops/install.sh` (build SPA → install/reload agent → logs to `~/Library/Logs/portyx/`)
