@@ -46,6 +46,8 @@ User config (pinned services, shortcuts, settings) is a single JSON document und
 
 **Rejected:** PostgreSQL + Docker (absurd for this scale, and we're not on the Pi). `bun:sqlite` is the noted upgrade path if data ever turns relational/concurrent.
 
+**Write semantics (Phase 1):** writes are atomic (temp file + `rename`, unique temp name per write) so a crash can't truncate `config.json`. `patchSettings` is read-modify-write with **no mutex — last-write-wins is intentional**: settings are low-frequency and the SSE re-broadcast reconverges every tab to the winning state, so a dropped concurrent field-change is benign. Don't add locking unless a real conflict shows up. Persisted `services[]`/`shortcuts[]` are trusted by shape on read (validated only when their own CRUD endpoints land).
+
 ## LLM gateway: standalone Rust `claude-code-proxy` behind Caddy
 
 A separate always-on **`claude-code-proxy`** (Rust) exposes an OpenAI-compatible endpoint over the Claude Code CLI; **Caddy** fronts it for TLS/network exposure. The proxy binds to localhost.
