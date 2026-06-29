@@ -12,9 +12,9 @@
     "dev:web": "bun run --filter '@portyx/web' dev",
     "dev:daemon": "bun run --filter '@portyx/daemon' dev",
     "build": "bun run --filter '@portyx/web' build",
-    "test": "bun test apps packages tests",
-    "test:web": "bun test apps/web",
-    "test:daemon": "bun test apps/daemon",
+    "test": "bun run --filter '*' test",
+    "test:web": "bun run --filter '@portyx/web' test",
+    "test:daemon": "bun run --filter '@portyx/daemon' test",
     "lint": "biome check .",
     "lint:fix": "biome check --write .",
     "format": "biome format --write ."

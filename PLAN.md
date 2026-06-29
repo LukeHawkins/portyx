@@ -32,7 +32,7 @@ Goal: a running, committable monorepo skeleton. Do this once.
 - [x] Scaffold `apps/daemon`: minimal Hono server with `GET /api/health`, `@daemon/*` alias; runs under `bun --watch`
 - [x] `packages/shared`: first shared type + barrel `index.ts`; wire `@shared/*` alias in both apps
 - [x] Vite dev proxy `/api` → daemon:3000; confirm web↔daemon talk in dev
-- [ ] Replace `tests/smoke.test.ts` with a real `/api/health` test and a web render test
+- [x] Replace `tests/smoke.test.ts` with a real `/api/health` test and a web render test
 - [ ] `bun run lint` and `bun run test` pass clean
 - [ ] First commit: working skeleton
 

@@ -1,0 +1,4 @@
+[test]
+# Register a DOM (happy-dom) before any test file so React Testing Library can
+# render components under `bun test`.
+preload = ["./src/test-setup.ts"]
