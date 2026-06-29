@@ -214,7 +214,7 @@ function ShortcutItem({ shortcut, editing, busy, onLaunch, onEdit, onRemove }: S
 }
 
 /** The favicon image, falling back to a tinted letter glyph (apps, or a failed fetch). */
-function ShortcutIcon({ shortcut }: { shortcut: ShortcutView }) {
+export function ShortcutIcon({ shortcut }: { shortcut: ShortcutView }) {
   const [failed, setFailed] = useState(false);
   if (shortcut.iconUrl && !failed) {
     return (

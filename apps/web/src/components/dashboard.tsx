@@ -1,9 +1,10 @@
 import { SearchBar } from "@web/components/search-bar";
 import { ClockTile } from "@web/components/tiles/clock-tile";
+import { PinnedTile } from "@web/components/tiles/pinned-tile";
 import { ServicesTile } from "@web/components/tiles/services-tile";
 import { ShortcutsTile } from "@web/components/tiles/shortcuts-tile";
 import { GlassCard, TileHeader } from "@web/components/ui/glass-card";
-import { CloudSun, Music, Pin } from "lucide-react";
+import { CloudSun, Music } from "lucide-react";
 import type { CSSProperties } from "react";
 
 /** Sequences a tile's entrance animation (see `--stagger` in index.css). */
@@ -37,10 +38,7 @@ export function Dashboard() {
           <SearchBar />
         </GlassCard>
 
-        <GlassCard className="flex flex-col gap-4 p-6" style={stagger(3)}>
-          <TileHeader label="Pinned" icon={<Pin className="size-3.5" />} trailing="Quick launch" />
-          <PlaceholderIconRow count={8} />
-        </GlassCard>
+        <PinnedTile style={stagger(3)} />
       </div>
 
       <ShortcutsTile style={stagger(1)} />
@@ -51,20 +49,4 @@ export function Dashboard() {
 /** A faint placeholder block — reads as "content lives here" without looking broken. */
 function PlaceholderBlock({ className }: { className?: string }) {
   return <div className={`rounded-xl bg-foreground/[0.04] ${className ?? ""}`} />;
-}
-
-/** A range `[0, 1, … n-1]` to map over — values are stable keys (no array-index key). */
-function range(n: number): number[] {
-  return Array.from({ length: n }, (_, i) => i);
-}
-
-/** A row of icon-sized placeholders (pinned strip). */
-function PlaceholderIconRow({ count }: { count: number }) {
-  return (
-    <div className="flex flex-wrap gap-3">
-      {range(count).map((n) => (
-        <div key={n} className="size-11 rounded-xl bg-foreground/[0.05]" />
-      ))}
-    </div>
-  );
 }
