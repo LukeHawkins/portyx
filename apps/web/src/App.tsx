@@ -1,16 +1,27 @@
+import { useQuery } from "@tanstack/react-query";
+import { fetchHealth } from "@web/lib/api";
 import { useUiStore } from "@web/store/ui";
 import { LayoutDashboard } from "lucide-react";
 
 export function App() {
   const theme = useUiStore((s) => s.theme);
+  const health = useQuery({ queryKey: ["health"], queryFn: fetchHealth });
+
+  const daemonStatus = health.isPending
+    ? "checking…"
+    : health.isError
+      ? "offline"
+      : `online · ${health.data.service}`;
 
   return (
-    <main className="flex min-h-dvh items-center justify-center bg-background text-foreground">
+    <main className="flex min-h-dvh flex-col items-center justify-center gap-2 bg-background text-foreground">
       <div className="flex items-center gap-3">
         <LayoutDashboard className="size-8" aria-hidden />
         <h1 className="text-3xl font-semibold tracking-tight">Portyx</h1>
-        <span className="text-sm text-muted-foreground">({theme})</span>
       </div>
+      <p className="text-sm text-muted-foreground">
+        daemon: {daemonStatus} · theme: {theme}
+      </p>
     </main>
   );
 }

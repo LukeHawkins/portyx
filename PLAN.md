@@ -31,7 +31,7 @@ Goal: a running, committable monorepo skeleton. Do this once.
 - [x] Scaffold `apps/web` with `bun create vite` (React + TS), add Tailwind + shadcn/ui (init, base tokens), Zustand, TanStack Query, Lucide; path alias `@web/*`
 - [x] Scaffold `apps/daemon`: minimal Hono server with `GET /api/health`, `@daemon/*` alias; runs under `bun --watch`
 - [x] `packages/shared`: first shared type + barrel `index.ts`; wire `@shared/*` alias in both apps
-- [ ] Vite dev proxy `/api` → daemon:3000; confirm web↔daemon talk in dev
+- [x] Vite dev proxy `/api` → daemon:3000; confirm web↔daemon talk in dev
 - [ ] Replace `tests/smoke.test.ts` with a real `/api/health` test and a web render test
 - [ ] `bun run lint` and `bun run test` pass clean
 - [ ] First commit: working skeleton

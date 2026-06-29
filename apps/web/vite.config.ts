@@ -13,5 +13,14 @@ export default defineConfig({
   },
   server: {
     port: 5173,
+    // The SPA only ever talks to the daemon over relative `/api`. In dev this
+    // proxy forwards to the daemon; in prod the daemon serves the SPA so it's
+    // same-origin. Either way the client code stays origin-agnostic.
+    proxy: {
+      "/api": {
+        target: "http://localhost:3000",
+        changeOrigin: true,
+      },
+    },
   },
 });
