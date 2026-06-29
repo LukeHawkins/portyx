@@ -22,7 +22,7 @@ brew install caddy nowplaying-cli         # Caddy (TLS/proxy), media state/contr
 
 ## launchd agents
 
-Agents live in `~/Library/LaunchAgents/` as `eu.lukehawkins.portyx.*.plist`. The repo keeps **templates** under `ops/launchd/` and an installer at `ops/install.sh`. The template carries `__BUN__`, `__BUN_DIR__`, `__WORKDIR__`, `__HOME__` placeholders; the installer substitutes this machine's paths, so the templates stay machine-agnostic and committable.
+Agents live in `~/Library/LaunchAgents/` as `eu.lukehawkins.portyx.*.plist` (`daemon` + `gateway`). The repo keeps **templates** under `ops/launchd/` and one installer at `ops/install.sh`. Templates carry placeholders the installer substitutes with this machine's values, so they stay machine-agnostic and committable: the daemon uses `__BUN__`, `__BUN_DIR__`, `__WORKDIR__`, `__HOME__`; the gateway uses `__WORKDIR__`, `__HOME__`, `__CLAUDE_DIR__`, `__CLAUDE_MODEL__`, and `__LLM_GATEWAY_TOKEN__` (the bearer token, read from `.env.local` and written only into the installed copy — `chmod 600`, never committed).
 
 ```bash
 # Install / reload the daemon agent (build SPA → render plist → (re)load)
@@ -33,7 +33,7 @@ launchctl list | grep portyx
 tail -f ~/Library/Logs/portyx/daemon.log
 ```
 
-`ops/install.sh` builds the SPA, renders `ops/launchd/eu.lukehawkins.portyx.daemon.plist` into `~/Library/LaunchAgents/`, and (re)loads the agent — idempotent, safe to re-run after `git pull`. The plist sets `RunAtLoad` + `KeepAlive` (restart on crash), `NODE_ENV=production`, `DAEMON_PORT=5050`, `PORTYX_WEB_DIST` (the built SPA), `WorkingDirectory` = `apps/daemon` (so Bun resolves its tsconfig aliases), and stdout/stderr to `~/Library/Logs/portyx/`. The gateway agent lands in Phase 2.
+`ops/install.sh` builds the SPA, renders both plists into `~/Library/LaunchAgents/`, and (re)loads the agents — idempotent, safe to re-run after `git pull`. Both set `RunAtLoad` + `KeepAlive` (restart on crash) and log to `~/Library/Logs/portyx/`. The **daemon** plist sets `NODE_ENV=production`, `DAEMON_PORT=5050`, `PORTYX_WEB_DIST` (the built SPA), and `WorkingDirectory` = `apps/daemon` (so Bun resolves its tsconfig aliases). The **gateway** plist runs `ops/bin/claude-code-proxy` with `HOST=127.0.0.1`, `PORT=8787`, `CLAUDE_MODEL`, and `PROXY_API_KEY`; it is **skipped with a hint** (the daemon still installs) if the binary is unbuilt, `claude` isn't on `PATH`, or `LLM_GATEWAY_TOKEN` is unset.
 
 ## Making it your Safari new tab
 

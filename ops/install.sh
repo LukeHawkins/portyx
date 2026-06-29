@@ -1,18 +1,18 @@
 #!/usr/bin/env bash
 #
-# Install (or reload) the Portyx daemon as an always-on launchd user agent:
-#   1. build the SPA the daemon serves in prod,
-#   2. render the plist template with this machine's paths,
-#   3. (re)load the agent so it starts now and at every login.
+# Install (or reload) the Portyx always-on launchd user agents:
+#   1. daemon  — build the SPA it serves in prod, render its plist, (re)load it.
+#   2. gateway — render the claude-code-proxy plist (if the binary + token exist)
+#                and (re)load it; skipped with a hint otherwise.
 #
-# Idempotent — safe to re-run after pulling changes.
+# Both agents start now and at every login. Idempotent — safe to re-run after
+# pulling changes.
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-LABEL="eu.lukehawkins.portyx.daemon"
-PLIST_SRC="$REPO_ROOT/ops/launchd/$LABEL.plist"
-PLIST_DST="$HOME/Library/LaunchAgents/$LABEL.plist"
+LAUNCH_AGENTS="$HOME/Library/LaunchAgents"
 LOG_DIR="$HOME/Library/Logs/portyx"
+ENV_FILE="$REPO_ROOT/.env.local"
 
 BUN="$(command -v bun || true)"
 if [[ -z "$BUN" ]]; then
@@ -21,23 +21,70 @@ if [[ -z "$BUN" ]]; then
 fi
 BUN_DIR="$(dirname "$BUN")"
 
+mkdir -p "$LOG_DIR" "$LAUNCH_AGENTS"
+
+# (re)load an installed plist so it runs now and at login.
+reload_agent() {
+  local dst="$1"
+  launchctl unload "$dst" 2>/dev/null || true
+  launchctl load "$dst"
+}
+
+# --- daemon -----------------------------------------------------------------
 echo "› Building the SPA…"
 ( cd "$REPO_ROOT" && "$BUN" run build )
 
-echo "› Preparing directories…"
-mkdir -p "$LOG_DIR" "$HOME/Library/LaunchAgents"
-
-echo "› Rendering launchd plist → $PLIST_DST"
+DAEMON_LABEL="eu.lukehawkins.portyx.daemon"
+DAEMON_DST="$LAUNCH_AGENTS/$DAEMON_LABEL.plist"
+echo "› Rendering daemon plist → $DAEMON_DST"
 sed -e "s|__BUN__|$BUN|g" \
     -e "s|__BUN_DIR__|$BUN_DIR|g" \
     -e "s|__WORKDIR__|$REPO_ROOT|g" \
     -e "s|__HOME__|$HOME|g" \
-    "$PLIST_SRC" > "$PLIST_DST"
+    "$REPO_ROOT/ops/launchd/$DAEMON_LABEL.plist" > "$DAEMON_DST"
+reload_agent "$DAEMON_DST"
+echo "✓ $DAEMON_LABEL — serving http://localhost:5050"
 
-echo "› (Re)loading the agent…"
-launchctl unload "$PLIST_DST" 2>/dev/null || true
-launchctl load "$PLIST_DST"
+# --- gateway (claude-code-proxy) --------------------------------------------
+# Needs the built binary (ops/build-gateway.sh) and a bearer token in .env.local.
+GATEWAY_LABEL="eu.lukehawkins.portyx.gateway"
+GATEWAY_BIN="$REPO_ROOT/ops/bin/claude-code-proxy"
+CLAUDE_BIN="$(command -v claude || true)"
 
-echo "✓ $LABEL installed — serving http://localhost:5050"
-echo "  logs:   tail -f $LOG_DIR/daemon.log"
+# Read LLM_GATEWAY_TOKEN from the environment, else from .env.local (strip a
+# trailing inline comment and surrounding quotes).
+TOKEN="${LLM_GATEWAY_TOKEN:-}"
+if [[ -z "$TOKEN" && -f "$ENV_FILE" ]]; then
+  TOKEN="$(grep -E '^[[:space:]]*LLM_GATEWAY_TOKEN=' "$ENV_FILE" | tail -1 \
+    | sed -E 's/^[[:space:]]*LLM_GATEWAY_TOKEN=//; s/[[:space:]]+#.*$//; s/^"(.*)"$/\1/; s/^'\''(.*)'\''$/\1/')"
+fi
+MODEL="${CLAUDE_MODEL:-sonnet}"
+
+if [[ ! -x "$GATEWAY_BIN" ]]; then
+  echo "› gateway: skipped — binary missing. Run: bash ops/build-gateway.sh"
+elif [[ -z "$CLAUDE_BIN" ]]; then
+  echo "› gateway: skipped — \`claude\` not on PATH (the proxy shells out to it)."
+elif [[ -z "$TOKEN" ]]; then
+  echo "› gateway: skipped — set LLM_GATEWAY_TOKEN in .env.local (a strong random value)."
+else
+  GATEWAY_DST="$LAUNCH_AGENTS/$GATEWAY_LABEL.plist"
+  # The token lands inside plist XML and is injected via sed: XML-escape it
+  # (& < > — ampersand first), then escape sed replacement metacharacters.
+  TOKEN_ESC="$(printf '%s' "$TOKEN" \
+    | sed -e 's/&/\&amp;/g; s/</\&lt;/g; s/>/\&gt;/g' \
+    | sed -e 's/[&|\\]/\\&/g')"
+  echo "› Rendering gateway plist → $GATEWAY_DST"
+  sed -e "s|__WORKDIR__|$REPO_ROOT|g" \
+      -e "s|__HOME__|$HOME|g" \
+      -e "s|__CLAUDE_DIR__|$(dirname "$CLAUDE_BIN")|g" \
+      -e "s|__CLAUDE_MODEL__|$MODEL|g" \
+      -e "s|__LLM_GATEWAY_TOKEN__|$TOKEN_ESC|g" \
+      "$REPO_ROOT/ops/launchd/$GATEWAY_LABEL.plist" > "$GATEWAY_DST"
+  chmod 600 "$GATEWAY_DST"   # the rendered copy holds the bearer token
+  reload_agent "$GATEWAY_DST"
+  echo "✓ $GATEWAY_LABEL — proxying http://localhost:8787 (model: $MODEL)"
+fi
+
+echo
+echo "  logs:   tail -f $LOG_DIR/{daemon,gateway}.log"
 echo "  status: launchctl list | grep portyx"

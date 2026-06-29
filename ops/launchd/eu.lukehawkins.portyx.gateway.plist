@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  Template for the LLM gateway (claude-code-proxy). Placeholders are substituted
+  by ops/install.sh into ~/Library/LaunchAgents/. PROXY_API_KEY is injected from
+  .env.local at render time and exists only in the installed copy (never
+  committed). Do not edit the installed copy directly; re-run the installer.
+-->
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>eu.lukehawkins.portyx.gateway</string>
+
+  <!-- Single static Rust binary built by ops/build-gateway.sh. -->
+  <key>ProgramArguments</key>
+  <array>
+    <string>__WORKDIR__/ops/bin/claude-code-proxy</string>
+  </array>
+
+  <key>EnvironmentVariables</key>
+  <dict>
+    <!-- Localhost only — the trust boundary. Caddy fronts it for any LAN/remote use. -->
+    <key>HOST</key>
+    <string>127.0.0.1</string>
+    <key>PORT</key>
+    <string>8787</string>
+    <!-- Default model when a request omits one; per-request opus/sonnet/haiku still wins. -->
+    <key>CLAUDE_MODEL</key>
+    <string>__CLAUDE_MODEL__</string>
+    <!-- Bearer token the proxy requires; injected from .env.local at render time. -->
+    <key>PROXY_API_KEY</key>
+    <string>__LLM_GATEWAY_TOKEN__</string>
+    <key>RUST_LOG</key>
+    <string>claude_proxy=info</string>
+    <!-- The proxy shells out to `claude`; __CLAUDE_DIR__ is where the installer found it. -->
+    <key>PATH</key>
+    <string>__CLAUDE_DIR__:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
+  </dict>
+
+  <!-- Start at login and restart on crash — the always-on contract. -->
+  <key>RunAtLoad</key>
+  <true/>
+  <key>KeepAlive</key>
+  <true/>
+
+  <key>StandardOutPath</key>
+  <string>__HOME__/Library/Logs/portyx/gateway.log</string>
+  <key>StandardErrorPath</key>
+  <string>__HOME__/Library/Logs/portyx/gateway.log</string>
+</dict>
+</plist>
