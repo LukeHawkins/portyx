@@ -121,3 +121,17 @@ The status engine (`apps/daemon/src/services/service-monitor.ts`) builds the liv
 **Persistence/CRUD semantics:** only **pins** persist (`services[]`); runtime up/down is derived, never stored. Pins are unique by port. `ConfigStore.upsertService` sets a name only when supplied — re-pinning without one **keeps** the existing override; clearing is `renameService(port, null)`. Each `/api/services` mutation re-broadcasts config and triggers an immediate `monitor.refresh()`, which pushes a fresh `services` SSE event so all tabs converge.
 
 **Rejected:** trusting `lsof` LISTEN state as health (misses wedged processes); IPv4-only probing (false-offline for IPv6 binds); a curated system-port denylist (fragile, maintenance trap).
+
+## Shortcuts: favicon caching, resolution model & launch safety (Phase 5)
+
+Shortcuts mirror the services shape — raw config (`shortcuts[]`) resolved into a runtime `ShortcutView[]` and pushed over SSE — but with three deliberate differences:
+
+**Favicon bytes cached + served same-origin, not hotlinked.** `ShortcutIcons` (`apps/daemon/src/services/shortcut-icons.ts`) fetches each URL's page once, extracts title + favicon, downloads the favicon bytes to `~/Library/Caches/portyx/shortcuts` (index in `index.json`, keyed by sha1 of the URL), and serves them via `GET /api/shortcuts/icons/:hash`. **Why:** the browser *could* load a remote favicon directly, but caching bytes makes icons fast, reliable (no hotlink/CORS surprises), and avoids pinging every shortcut's host on each new-tab paint. Mirrors `WallpaperStore` (content-addressed, atomic temp+rename). A failed/empty/non-HTML fetch still records an index entry so a dead URL is fetched at most once; orphaned entries (after a target edit) are left in the cache (acceptable, not pruned).
+
+**No polling loop (unlike `ServiceMonitor`).** Shortcuts only change on user edit, so `ShortcutMonitor` has `refresh()` (instant: config + already-cached metadata, safe on the mutation request path) and `warm()` (background: fetch missing metadata, then re-`refresh()`). Routes `await refresh()` then fire `void warm().catch(() => {})`; startup does the same. **Background warm failures are swallowed** so a network/disk hiccup never crashes the daemon (consistent with the service-monitor loop philosophy).
+
+**Launch safety:** `shortcut-launch.ts` spawns `open`/`open -a` with an explicit argv (never a shell), so injection isn't possible; validation rejects non-http(s) URL schemes and app names starting with `-`. `validateShortcutCreate` **reuses `launchArgs`** as the single source of truth for "launchable".
+
+**Known limitation:** `ShortcutView.name`/`iconUrl` are the *resolved* values (override → fetched → derived) and don't expose whether they came from a user override. The edit form therefore prefills the resolved name, so editing a URL with a long fetched `<title>` and saving freezes that title as an override. Fixing properly means surfacing the raw override on the view — deferred as not-MVP.
+
+**Rejected:** hotlinking remote favicons (privacy/reliability); a polling loop for shortcuts (nothing to poll); validating launch targets separately from the launcher (drift risk).
