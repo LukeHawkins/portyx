@@ -33,8 +33,8 @@ Goal: a running, committable monorepo skeleton. Do this once.
 - [x] `packages/shared`: first shared type + barrel `index.ts`; wire `@shared/*` alias in both apps
 - [x] Vite dev proxy `/api` → daemon:3000; confirm web↔daemon talk in dev
 - [x] Replace `tests/smoke.test.ts` with a real `/api/health` test and a web render test
-- [ ] `bun run lint` and `bun run test` pass clean
-- [ ] First commit: working skeleton
+- [x] `bun run lint` and `bun run test` pass clean
+- [x] First commit: working skeleton
 
 ## Phase 1 — Daemon foundation & always-on
 
