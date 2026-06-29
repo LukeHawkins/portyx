@@ -140,11 +140,19 @@ Shortcuts mirror the services shape — raw config (`shortcuts[]`) resolved into
 
 `WeatherService` (`apps/daemon/src/services/weather-service.ts`) publishes a `weather` SSE event on **every successful fetch** — unlike `NowPlayingMonitor`, which debounces by a content signature. **Why:** weather data changes on a 15-minute interval driven by Open-Meteo; pushing every fetch costs at most one event per interval, not one per poll, so there's no busy-channel risk. A signature check would add complexity for no real gain here. The in-memory snapshot is the cache; stale data for the old location is cleared when the location changes (even if the subsequent fetch fails), so users never see weather for the wrong city.
 
-**`geocodeLocation()` utility available for Phase 8.** Exported from `@daemon/services`, it calls the Open-Meteo Geocoding API (same provider, no key) to resolve a place name to a `GeoLocation`. The Phase 8 settings form can call it to let users pick a city by name rather than entering raw coordinates.
+**`geocodeLocation()` utility is exported from `@daemon/services`** (calls the Open-Meteo Geocoding API — same provider, no key — to resolve a place name to a `GeoLocation`). The Phase 8 settings form uses raw lat/lon coordinate inputs instead (simpler; no extra round-trip). The utility remains available if a future phase adds place-name search to the location form.
 
 **`eventRoutes` now requires a `WeatherService` argument.** The on-connect SSE snapshot includes the current `weather` state; the function signature is `eventRoutes(store, bus, monitor, shortcuts, nowPlaying, weather)`. Update callers when adding new SSE channels.
 
 **Rejected:** signature-based debounce (adds complexity for a 15-min interval); embedding weather in the config broadcast (wrong conceptual layer — weather is live data, not user config).
+
+## Settings & controls strip: Phase 8
+
+The dashboard has a top-centre glass pill (`ControlsStrip`) with a theme toggle and a settings gear icon. The **settings dialog** (`SettingsDialog`) opens as a glass overlay; it is conditionally rendered (`{open && <SettingsDialog .../>}`) so it remounts on every open — `useState` initialises directly from the current config on each open without needing `useEffect`.
+
+**Theme sync architecture — dual write, SSE convergence.** Theme lives in two places: `localStorage` (read instantly on load for a no-flash first paint, and as offline fallback) *and* the daemon config (`settings.theme`). `ControlsStrip` calls both `useUiStore.toggleTheme()` (updates localStorage + React state immediately) and `patchConfig({ theme })` (persists to the daemon + broadcasts over SSE). `useDaemonEvents` now calls `useUiStore.setTheme(config.settings.theme)` whenever a `config` SSE event arrives, so every open tab converges to the daemon's stored theme. **Why:** the dual-write gives instant UX (no waiting for the daemon) while still propagating the choice across tabs/sessions.
+
+**Settings dialog pattern:** each section (Wallpaper, Location, Intervals, Gateway) calls `mutation.mutate` directly (no wrapper) with a `SettingsPatch`; on success the mutation's `onSuccess` updates the TanStack Query cache immediately, then the SSE echo updates it again (idempotent). Wallpaper selection is immediate (no Save button); the three form sections each have an explicit Save button. Validation rejects non-finite numbers and intervals < 250 ms before calling the mutation.
 
 ## Now Playing: SSE debounce excludes position, client interpolates (Phase 6)
 
