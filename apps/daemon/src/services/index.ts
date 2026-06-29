@@ -8,6 +8,16 @@ export {
 } from "./config-store";
 export { EventBus } from "./event-bus";
 export {
+  defaultProbes as defaultNowPlayingProbes,
+  type NowPlayingArtwork,
+  NowPlayingError,
+  type NowPlayingProbes,
+  type NowPlayingRaw,
+  parseArtwork,
+  parseNowPlaying,
+} from "./nowplaying";
+export { NowPlayingMonitor, type NowPlayingMonitorOptions } from "./nowplaying-monitor";
+export {
   defaultProbes,
   discoverListeningPorts,
   extractIcon,

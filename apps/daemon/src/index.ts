@@ -1,4 +1,4 @@
-import { app, monitor, shortcutMonitor } from "@daemon/app";
+import { app, monitor, nowPlaying, shortcutMonitor } from "@daemon/app";
 
 // Bind loopback only: the daemon is the machine's native trust boundary and must
 // never be reachable from the LAN (see ARCHITECTURE.md invariants).
@@ -11,6 +11,10 @@ const port = Number(process.env.DAEMON_PORT) || defaultPort;
 // Begin the localhost scan loop now the process is up; it pushes status changes
 // over SSE. Inert until started, so importing the app in tests spins no timers.
 monitor.start();
+
+// Begin the Now Playing poll loop; it pushes track/play-state changes over SSE.
+// Likewise inert until started, so tests spin no real `nowplaying-cli` loop.
+nowPlaying.start();
 
 // Resolve the saved shortcuts once and warm their favicon/title cache in the
 // background; resolved views (and any cached icons) push out over SSE as they land.

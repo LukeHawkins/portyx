@@ -3,6 +3,7 @@ import {
   configRoutes,
   eventRoutes,
   healthRoutes,
+  nowPlayingRoutes,
   serviceRoutes,
   shortcutRoutes,
   wallpaperRoutes,
@@ -10,6 +11,7 @@ import {
 import {
   ConfigStore,
   EventBus,
+  NowPlayingMonitor,
   ServiceMonitor,
   ShortcutIcons,
   ShortcutMonitor,
@@ -45,6 +47,11 @@ export interface AppOptions {
   shortcutIcons?: ShortcutIcons;
   /** Shortcut resolver. Defaults to one over `shortcutIcons`; tests may inject. */
   shortcutMonitor?: ShortcutMonitor;
+  /**
+   * Now Playing engine. Defaults to one backed by the real `nowplaying-cli`
+   * probes; tests inject one with fakes (and never call `start()`).
+   */
+  nowPlaying?: NowPlayingMonitor;
 }
 
 /**
@@ -58,6 +65,7 @@ export function createApp(store: ConfigStore, bus: EventBus, options: AppOptions
   const monitor = options.monitor ?? new ServiceMonitor(store, bus);
   const shortcutIcons = options.shortcutIcons ?? new ShortcutIcons();
   const shortcutMonitor = options.shortcutMonitor ?? new ShortcutMonitor(store, bus, shortcutIcons);
+  const nowPlaying = options.nowPlaying ?? new NowPlayingMonitor(store, bus);
 
   // Dev only: the Vite dev server (5173) calls the daemon cross-origin. In prod
   // the SPA is same-origin so this never fires; either way it's locked to one origin.
@@ -65,9 +73,10 @@ export function createApp(store: ConfigStore, bus: EventBus, options: AppOptions
 
   app.route("/api/health", healthRoutes());
   app.route("/api/config", configRoutes(store, bus));
-  app.route("/api/events", eventRoutes(store, bus, monitor, shortcutMonitor));
+  app.route("/api/events", eventRoutes(store, bus, monitor, shortcutMonitor, nowPlaying));
   app.route("/api/services", serviceRoutes(store, bus, monitor));
   app.route("/api/shortcuts", shortcutRoutes(store, bus, shortcutMonitor, shortcutIcons));
+  app.route("/api/nowplaying", nowPlayingRoutes(nowPlaying));
   app.route("/api/wallpapers", wallpaperRoutes(wallpapers));
 
   // Prod: serve the built SPA, falling back to index.html for client-side routes.
@@ -107,6 +116,13 @@ const shortcutIcons = new ShortcutIcons();
  */
 export const shortcutMonitor = new ShortcutMonitor(store, bus, shortcutIcons);
 
+/**
+ * The running daemon's Now Playing engine. Exported so the server entry starts
+ * its poll loop after binding — inert until then (no `nowplaying-cli` calls at
+ * construction), so importing this module in tests spins no real poll loop.
+ */
+export const nowPlaying = new NowPlayingMonitor(store, bus);
+
 // Resolve the SPA bundle relative to this file so it's correct regardless of the
 // process working directory (launchd runs the daemon from `apps/daemon`).
 const webDist = process.env.PORTYX_WEB_DIST ?? join(import.meta.dir, "../../web/dist");
@@ -120,5 +136,6 @@ export const app = createApp(store, bus, {
   monitor,
   shortcutIcons,
   shortcutMonitor,
+  nowPlaying,
   webDist: process.env.NODE_ENV === "production" ? webDist : undefined,
 });
