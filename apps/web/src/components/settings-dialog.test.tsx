@@ -1,10 +1,35 @@
-import { afterEach, expect, mock, test } from "bun:test";
+import { afterAll, afterEach, beforeAll, expect, mock, test } from "bun:test";
 import type { PortyxConfig } from "@shared";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { SettingsDialog } from "@web/components/settings-dialog";
 
 afterEach(cleanup);
+
+// Stub fetch so wallpaper queries don't throw; we spy on PATCH calls.
+const fetchStub = mock((url: string, _opts?: RequestInit) => {
+  if (String(url).endsWith("/api/wallpapers")) {
+    return Promise.resolve(
+      new Response(JSON.stringify({ wallpapers: [] }), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      }),
+    );
+  }
+  return Promise.resolve(
+    new Response(JSON.stringify(defaultConfig), {
+      status: 200,
+      headers: { "content-type": "application/json" },
+    }),
+  );
+});
+const origFetch = globalThis.fetch;
+beforeAll(() => {
+  globalThis.fetch = fetchStub as unknown as typeof fetch;
+});
+afterAll(() => {
+  globalThis.fetch = origFetch;
+});
 
 const defaultConfig: PortyxConfig = {
   services: [],
@@ -80,4 +105,37 @@ test("Escape key calls onClose", () => {
   renderDialog(onClose);
   fireEvent.keyDown(document, { key: "Escape" });
   expect(onClose).toHaveBeenCalledTimes(1);
+});
+
+test("location form rejects non-numeric lat — no PATCH is sent", () => {
+  fetchStub.mockClear();
+  renderDialog();
+
+  const latInput = screen.getByLabelText<HTMLInputElement>("Latitude");
+  fireEvent.change(latInput, { target: { value: "not-a-number" } });
+  const form = latInput.closest("form");
+  expect(form).toBeTruthy();
+  fireEvent.submit(form as HTMLFormElement);
+
+  const patchCalls = fetchStub.mock.calls.filter(
+    ([, opts]) => (opts as RequestInit | undefined)?.method === "PATCH",
+  );
+  expect(patchCalls).toHaveLength(0);
+});
+
+test("intervals form rejects sub-250ms values — no PATCH is sent", () => {
+  fetchStub.mockClear();
+  renderDialog();
+
+  const svcInput = screen.getByLabelText<HTMLInputElement>("Services (s)");
+  // 0.1s = 100ms, below the 250ms minimum
+  fireEvent.change(svcInput, { target: { value: "0.1" } });
+  const form = svcInput.closest("form");
+  expect(form).toBeTruthy();
+  fireEvent.submit(form as HTMLFormElement);
+
+  const patchCalls = fetchStub.mock.calls.filter(
+    ([, opts]) => (opts as RequestInit | undefined)?.method === "PATCH",
+  );
+  expect(patchCalls).toHaveLength(0);
 });
