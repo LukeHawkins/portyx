@@ -1,10 +1,12 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ConfigStore, EventBus } from "@daemon/services";
 import type { DaemonEvent, HealthResponse, PortyxConfig } from "@shared";
 import { app, createApp } from "./app";
+
+const DEV_ORIGIN = "http://localhost:5173";
 
 test("GET /api/health returns an ok health payload", async () => {
   const res = await app.request("/api/health");
@@ -99,4 +101,41 @@ test("PATCH /api/config rejects a non-JSON body as bad_request", async () => {
 
   const body = (await res.json()) as { code: string };
   expect(body.code).toBe("bad_request");
+});
+
+test("CORS is allowed for the dev origin and absent for others", async () => {
+  const allowed = await testApp.request("/api/health", {
+    headers: { Origin: DEV_ORIGIN },
+  });
+  expect(allowed.headers.get("access-control-allow-origin")).toBe(DEV_ORIGIN);
+
+  const denied = await testApp.request("/api/health", {
+    headers: { Origin: "http://evil.example" },
+  });
+  expect(denied.headers.get("access-control-allow-origin")).toBeNull();
+});
+
+test("with webDist set, the daemon serves the SPA and falls back to index.html", async () => {
+  const dist = await mkdtemp(join(tmpdir(), "portyx-dist-"));
+  try {
+    await writeFile(join(dist, "index.html"), '<div id="root"></div>', "utf8");
+    await writeFile(join(dist, "app.js"), "console.log(1)", "utf8");
+    const prodApp = createApp(new ConfigStore(dir), new EventBus(), { webDist: dist });
+
+    // Root and real assets are served from disk.
+    expect((await prodApp.request("/")).status).toBe(200);
+    expect((await prodApp.request("/app.js")).status).toBe(200);
+
+    // Unknown client routes fall back to the SPA shell (200 + index.html).
+    const fallback = await prodApp.request("/some/client/route");
+    expect(fallback.status).toBe(200);
+    expect(await fallback.text()).toContain('id="root"');
+
+    // Unknown API paths are still a real 404, not the SPA.
+    expect((await prodApp.request("/api/nope")).status).toBe(404);
+    // The API keeps working alongside static serving.
+    expect((await prodApp.request("/api/health")).status).toBe(200);
+  } finally {
+    await rm(dist, { recursive: true, force: true });
+  }
 });
