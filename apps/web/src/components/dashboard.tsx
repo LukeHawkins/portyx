@@ -1,8 +1,9 @@
 import { SearchBar } from "@web/components/search-bar";
 import { ClockTile } from "@web/components/tiles/clock-tile";
 import { ServicesTile } from "@web/components/tiles/services-tile";
+import { ShortcutsTile } from "@web/components/tiles/shortcuts-tile";
 import { GlassCard, TileHeader } from "@web/components/ui/glass-card";
-import { CloudSun, LayoutGrid, Music, Pin } from "lucide-react";
+import { CloudSun, Music, Pin } from "lucide-react";
 import type { CSSProperties } from "react";
 
 /** Sequences a tile's entrance animation (see `--stagger` in index.css). */
@@ -11,8 +12,8 @@ const stagger = (index: number): CSSProperties => ({ "--stagger": index }) as CS
 /**
  * The bento dashboard shell: tall left rail (localhost), centre stack
  * (weather + now-playing → clock → pinned), tall right rail (shortcuts).
- * Tiles other than the centre clock/search are styled placeholders here — their
- * live content arrives in later phases (PLAN.md 4–7).
+ * Localhost, clock/search, and shortcuts are live; weather, now-playing, and the
+ * pinned strip are styled placeholders until their phases land (PLAN.md 4–8).
  */
 export function Dashboard() {
   return (
@@ -42,11 +43,7 @@ export function Dashboard() {
         </GlassCard>
       </div>
 
-      <GlassCard className="flex flex-col gap-6 p-6" style={stagger(1)}>
-        <TileHeader label="Shortcuts" icon={<LayoutGrid className="size-3.5" />} trailing="Edit" />
-        <PlaceholderGroup label="Development" />
-        <PlaceholderGroup label="Work" />
-      </GlassCard>
+      <ShortcutsTile style={stagger(1)} />
     </main>
   );
 }
@@ -68,18 +65,6 @@ function PlaceholderIconRow({ count }: { count: number }) {
       {range(count).map((n) => (
         <div key={n} className="size-11 rounded-xl bg-foreground/[0.05]" />
       ))}
-    </div>
-  );
-}
-
-/** A labelled shortcut group: section label + a grid of icon placeholders. */
-function PlaceholderGroup({ label }: { label: string }) {
-  return (
-    <div className="flex flex-col gap-3">
-      <span className="font-medium text-[0.68rem] text-muted-foreground/80 uppercase tracking-[0.18em]">
-        {label}
-      </span>
-      <PlaceholderIconRow count={4} />
     </div>
   );
 }

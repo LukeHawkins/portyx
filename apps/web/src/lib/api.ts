@@ -2,6 +2,8 @@ import type {
   HealthResponse,
   PortyxConfig,
   ServicesResponse,
+  ShortcutKind,
+  ShortcutsResponse,
   WallpaperListResponse,
 } from "@shared";
 
@@ -77,4 +79,65 @@ export async function unpinService(port: number): Promise<ServicesResponse> {
   const res = await fetch(`/api/services/${port}`, { method: "DELETE" });
   if (!res.ok) return throwApiError(res, "Unpin failed");
   return (await res.json()) as ServicesResponse;
+}
+
+/** Fetch the resolved shortcuts snapshot (display name + icon, pinned/category). */
+export async function fetchShortcuts(): Promise<ShortcutsResponse> {
+  const res = await fetch("/api/shortcuts");
+  if (!res.ok) throw new Error(`Shortcuts fetch failed: ${res.status}`);
+  return (await res.json()) as ShortcutsResponse;
+}
+
+/** Fields accepted when adding a shortcut (server assigns the id, resolves name/icon). */
+export interface ShortcutCreate {
+  kind: ShortcutKind;
+  target: string;
+  name?: string;
+  category?: string;
+  pinned?: boolean;
+}
+
+/** Editable shortcut fields; `null` clears a `name`/`iconUrl` override. */
+export interface ShortcutEdit {
+  kind?: ShortcutKind;
+  target?: string;
+  name?: string | null;
+  iconUrl?: string | null;
+  category?: string;
+  pinned?: boolean;
+}
+
+/** Add a shortcut. */
+export async function createShortcut(input: ShortcutCreate): Promise<ShortcutsResponse> {
+  const res = await fetch("/api/shortcuts", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(input),
+  });
+  if (!res.ok) return throwApiError(res, "Add shortcut failed");
+  return (await res.json()) as ShortcutsResponse;
+}
+
+/** Edit a shortcut (name override wins over the fetched title). */
+export async function updateShortcut(id: string, patch: ShortcutEdit): Promise<ShortcutsResponse> {
+  const res = await fetch(`/api/shortcuts/${id}`, {
+    method: "PATCH",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(patch),
+  });
+  if (!res.ok) return throwApiError(res, "Edit shortcut failed");
+  return (await res.json()) as ShortcutsResponse;
+}
+
+/** Remove a shortcut by id. */
+export async function removeShortcut(id: string): Promise<ShortcutsResponse> {
+  const res = await fetch(`/api/shortcuts/${id}`, { method: "DELETE" });
+  if (!res.ok) return throwApiError(res, "Remove shortcut failed");
+  return (await res.json()) as ShortcutsResponse;
+}
+
+/** Launch a shortcut (the daemon runs `open`); resolves on success, throws otherwise. */
+export async function launchShortcut(id: string): Promise<void> {
+  const res = await fetch(`/api/shortcuts/${id}/launch`, { method: "POST" });
+  if (!res.ok) await throwApiError(res, "Launch failed");
 }

@@ -1,0 +1,379 @@
+import type { ShortcutKind, ShortcutsResponse, ShortcutView } from "@shared";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { GlassCard, TileHeader } from "@web/components/ui/glass-card";
+import {
+  createShortcut,
+  fetchShortcuts,
+  launchShortcut,
+  removeShortcut,
+  type ShortcutEdit,
+  updateShortcut,
+} from "@web/lib/api";
+import { LayoutGrid, Plus, X } from "lucide-react";
+import { type CSSProperties, type FormEvent, useEffect, useRef, useState } from "react";
+
+/**
+ * The shortcuts rail (right column, DESIGN.md §8): custom launches grouped under
+ * small-caps category labels, each a grid of brand-icon tiles. Click a tile to
+ * launch it (the daemon runs `open`); the header `Edit` toggle reveals add /
+ * edit / remove. Display name + icon are resolved by the daemon and pushed over
+ * SSE; name/icon overrides win over the auto-fetched values.
+ */
+export function ShortcutsTile({ style }: { style?: CSSProperties }) {
+  const queryClient = useQueryClient();
+  const query = useQuery({ queryKey: ["shortcuts"], queryFn: fetchShortcuts });
+  const shortcuts = query.data?.shortcuts ?? [];
+
+  // The acting tab applies a mutation's own response immediately; SSE reconciles
+  // the rest (same pattern as the services rail).
+  const mutation = useMutation({
+    mutationFn: (action: () => Promise<ShortcutsResponse>) => action(),
+    onSuccess: (data) => queryClient.setQueryData<ShortcutsResponse>(["shortcuts"], data),
+  });
+  const launch = useMutation({ mutationFn: (id: string) => launchShortcut(id) });
+
+  const [editing, setEditing] = useState(false);
+  // Which form is open: "add" for a new shortcut, a shortcut id to edit, or null.
+  const [form, setForm] = useState<"add" | string | null>(null);
+
+  const groups = groupByCategory(shortcuts);
+  const editTarget =
+    typeof form === "string" && form !== "add" ? shortcuts.find((s) => s.id === form) : undefined;
+
+  function closeForm() {
+    setForm(null);
+  }
+
+  return (
+    <GlassCard className="flex min-h-0 flex-col gap-5 p-6" style={style}>
+      <TileHeader
+        label="Shortcuts"
+        icon={<LayoutGrid className="size-3.5" />}
+        trailing={
+          <span className="flex items-center gap-2.5">
+            {editing && (
+              <button
+                type="button"
+                onClick={() => setForm("add")}
+                aria-label="Add a shortcut"
+                className="grid size-5 place-items-center rounded-md text-muted-foreground/80 transition-colors hover:bg-foreground/[0.06] hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
+              >
+                <Plus className="size-3.5" />
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => {
+                setEditing((v) => !v);
+                closeForm();
+              }}
+              aria-pressed={editing}
+              className="rounded-md font-medium text-[0.68rem] uppercase tracking-[0.18em] transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
+            >
+              {editing ? "Done" : "Edit"}
+            </button>
+          </span>
+        }
+      />
+
+      {(form === "add" || editTarget) && (
+        <ShortcutForm
+          key={editTarget?.id ?? "add"}
+          shortcut={editTarget}
+          busy={mutation.isPending}
+          onCancel={closeForm}
+          onSubmit={(input) => {
+            mutation.mutate(() =>
+              editTarget ? updateShortcut(editTarget.id, input) : createShortcut(asCreate(input)),
+            );
+            closeForm();
+          }}
+        />
+      )}
+
+      <div className="-mr-2 flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto pr-2">
+        {query.isError ? (
+          <Empty text="Daemon offline — retrying" />
+        ) : query.isLoading ? (
+          <Skeleton />
+        ) : shortcuts.length === 0 ? (
+          <Empty text="No shortcuts yet — add a URL or an app" />
+        ) : (
+          groups.map(([category, items]) => (
+            <ShortcutGroup
+              key={category}
+              label={category}
+              items={items}
+              editing={editing}
+              busy={launch.isPending}
+              onLaunch={(id) => launch.mutate(id)}
+              onEdit={(id) => setForm(id)}
+              onRemove={(id) => mutation.mutate(() => removeShortcut(id))}
+            />
+          ))
+        )}
+      </div>
+    </GlassCard>
+  );
+}
+
+/** Group shortcuts by category, preserving first-seen category order. */
+function groupByCategory(shortcuts: ShortcutView[]): [string, ShortcutView[]][] {
+  const groups = new Map<string, ShortcutView[]>();
+  for (const s of shortcuts) {
+    const list = groups.get(s.category);
+    if (list) list.push(s);
+    else groups.set(s.category, [s]);
+  }
+  return [...groups];
+}
+
+interface ShortcutGroupProps {
+  label: string;
+  items: ShortcutView[];
+  editing: boolean;
+  busy: boolean;
+  onLaunch: (id: string) => void;
+  onEdit: (id: string) => void;
+  onRemove: (id: string) => void;
+}
+
+/** A category section: small-caps label + a grid of shortcut tiles. */
+function ShortcutGroup({
+  label,
+  items,
+  editing,
+  busy,
+  onLaunch,
+  onEdit,
+  onRemove,
+}: ShortcutGroupProps) {
+  return (
+    <div className="flex flex-col gap-3">
+      <span className="font-medium text-[0.68rem] text-muted-foreground/80 uppercase tracking-[0.18em]">
+        {label}
+      </span>
+      <div className="grid grid-cols-4 gap-3">
+        {items.map((s) => (
+          <ShortcutItem
+            key={s.id}
+            shortcut={s}
+            editing={editing}
+            busy={busy}
+            onLaunch={() => onLaunch(s.id)}
+            onEdit={() => onEdit(s.id)}
+            onRemove={() => onRemove(s.id)}
+          />
+        ))}
+      </div>
+    </div>
+  );
+}
+
+interface ShortcutItemProps {
+  shortcut: ShortcutView;
+  editing: boolean;
+  busy: boolean;
+  onLaunch: () => void;
+  onEdit: () => void;
+  onRemove: () => void;
+}
+
+/** One launch tile: a brand icon + label. Launches on click; edits when editing. */
+function ShortcutItem({ shortcut, editing, busy, onLaunch, onEdit, onRemove }: ShortcutItemProps) {
+  return (
+    <div className="group relative flex flex-col items-center gap-1.5">
+      <button
+        type="button"
+        onClick={editing ? onEdit : onLaunch}
+        disabled={busy && !editing}
+        aria-label={editing ? `Edit ${shortcut.name}` : `Launch ${shortcut.name}`}
+        className="grid size-12 place-items-center rounded-xl border border-border bg-foreground/[0.04] transition-all hover:-translate-y-0.5 hover:border-accent/30 hover:bg-foreground/[0.07] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40 disabled:opacity-50"
+      >
+        <ShortcutIcon shortcut={shortcut} />
+      </button>
+      <span
+        className="w-full truncate text-center text-[0.7rem] text-muted-foreground"
+        title={shortcut.name}
+      >
+        {shortcut.name}
+      </span>
+      {editing && (
+        <button
+          type="button"
+          onClick={onRemove}
+          disabled={busy}
+          aria-label={`Remove ${shortcut.name}`}
+          className="-right-1 -top-1 absolute grid size-5 place-items-center rounded-full border border-border bg-background text-muted-foreground shadow-sm transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
+        >
+          <X className="size-3" />
+        </button>
+      )}
+    </div>
+  );
+}
+
+/** The favicon image, falling back to a tinted letter glyph (apps, or a failed fetch). */
+function ShortcutIcon({ shortcut }: { shortcut: ShortcutView }) {
+  const [failed, setFailed] = useState(false);
+  if (shortcut.iconUrl && !failed) {
+    return (
+      <img
+        src={shortcut.iconUrl}
+        alt=""
+        className="size-6 rounded"
+        onError={() => setFailed(true)}
+      />
+    );
+  }
+  const hue = hueFromString(shortcut.target);
+  return (
+    <span
+      aria-hidden
+      className="grid size-7 place-items-center rounded-lg font-semibold text-[0.8rem] text-white"
+      style={{ background: `oklch(0.58 0.13 ${hue})` }}
+    >
+      {shortcut.name.charAt(0).toUpperCase()}
+    </span>
+  );
+}
+
+/** Stable hue [0,360) derived from a string, for the letter-glyph fallback tile. */
+function hueFromString(value: string): number {
+  let hash = 0;
+  for (let i = 0; i < value.length; i++) hash = (hash * 31 + value.charCodeAt(i)) % 360;
+  return hash;
+}
+
+interface ShortcutFormProps {
+  /** The shortcut being edited, or undefined when adding. */
+  shortcut?: ShortcutView;
+  busy: boolean;
+  onSubmit: (input: ShortcutEdit & { kind: ShortcutKind; target: string }) => void;
+  onCancel: () => void;
+}
+
+/** Inline add/edit form: kind toggle, target, optional name + category. */
+function ShortcutForm({ shortcut, busy, onSubmit, onCancel }: ShortcutFormProps) {
+  const [kind, setKind] = useState<ShortcutKind>(shortcut?.kind ?? "url");
+  const [target, setTarget] = useState(shortcut?.target ?? "");
+  const [name, setName] = useState(shortcut?.name ?? "");
+  const [category, setCategory] = useState(shortcut?.category ?? "");
+  const targetRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    targetRef.current?.focus();
+  }, []);
+
+  function submit(event: FormEvent) {
+    event.preventDefault();
+    const trimmed = target.trim();
+    if (!trimmed) return;
+    onSubmit({
+      kind,
+      target: trimmed,
+      // Empty name clears the override (null); on add an absent name lets the
+      // daemon derive it. Category falls back to the daemon default when blank.
+      name: name.trim() ? name.trim() : shortcut ? null : undefined,
+      category: category.trim() || undefined,
+    });
+  }
+
+  const field =
+    "rounded-lg border border-border bg-foreground/[0.04] px-2.5 py-1.5 text-foreground text-sm placeholder:text-muted-foreground focus-visible:border-accent/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/30";
+
+  return (
+    <form
+      onSubmit={submit}
+      className="flex flex-col gap-2 rounded-xl border border-border bg-foreground/[0.02] p-3"
+    >
+      <div className="flex gap-1.5">
+        {(["url", "app"] as const).map((k) => (
+          <button
+            key={k}
+            type="button"
+            onClick={() => setKind(k)}
+            aria-pressed={kind === k}
+            className={`flex-1 rounded-md px-2 py-1 font-medium text-xs uppercase tracking-wide transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40 ${
+              kind === k
+                ? "bg-accent/90 text-accent-foreground"
+                : "bg-foreground/[0.05] text-muted-foreground hover:text-foreground"
+            }`}
+          >
+            {k === "url" ? "URL" : "App"}
+          </button>
+        ))}
+      </div>
+      <input
+        ref={targetRef}
+        value={target}
+        onChange={(e) => setTarget(e.target.value)}
+        placeholder={kind === "url" ? "https://example.com" : "Safari"}
+        aria-label="Target"
+        className={field}
+      />
+      <input
+        value={name}
+        onChange={(e) => setName(e.target.value)}
+        placeholder="Name (optional)"
+        aria-label="Name (optional)"
+        className={field}
+      />
+      <input
+        value={category}
+        onChange={(e) => setCategory(e.target.value)}
+        placeholder="Category (optional)"
+        aria-label="Category (optional)"
+        className={field}
+      />
+      <div className="flex gap-2">
+        <button
+          type="submit"
+          disabled={busy}
+          className="flex-1 rounded-lg bg-accent/90 px-3 py-1.5 font-medium text-accent-foreground text-sm transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50 disabled:opacity-50"
+        >
+          {shortcut ? "Save" : "Add"}
+        </button>
+        <button
+          type="button"
+          onClick={onCancel}
+          className="rounded-lg border border-border px-3 py-1.5 text-muted-foreground text-sm transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
+        >
+          Cancel
+        </button>
+      </div>
+    </form>
+  );
+}
+
+/** Narrow a submitted form value to the create payload (drops `null` name/icon clears). */
+function asCreate(input: ShortcutEdit & { kind: ShortcutKind; target: string }) {
+  return {
+    kind: input.kind,
+    target: input.target,
+    name: input.name ?? undefined,
+    category: input.category,
+  };
+}
+
+/** Quiet, inviting empty/offline state (DESIGN.md §7). */
+function Empty({ text }: { text: string }) {
+  return <p className="py-6 text-center text-muted-foreground/70 text-sm">{text}</p>;
+}
+
+/** Faint placeholder grid while the first snapshot loads. */
+function Skeleton() {
+  return (
+    <div className="flex flex-col gap-3">
+      <span className="h-2.5 w-20 rounded bg-foreground/[0.07]" />
+      <div className="grid grid-cols-4 gap-3">
+        {[0, 1, 2, 3].map((n) => (
+          <div key={n} className="flex flex-col items-center gap-1.5">
+            <span className="size-12 rounded-xl bg-foreground/[0.05]" />
+            <span className="h-2 w-10 rounded bg-foreground/[0.04]" />
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}

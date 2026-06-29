@@ -1,4 +1,4 @@
-import type { PortyxConfig, ServicesResponse } from "@shared";
+import type { PortyxConfig, ServicesResponse, ShortcutsResponse } from "@shared";
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
 
@@ -22,6 +22,9 @@ export function useDaemonEvents(): void {
     });
     source.addEventListener("services", (event) => {
       queryClient.setQueryData<ServicesResponse>(["services"], JSON.parse(event.data));
+    });
+    source.addEventListener("shortcuts", (event) => {
+      queryClient.setQueryData<ShortcutsResponse>(["shortcuts"], JSON.parse(event.data));
     });
 
     return () => source.close();
