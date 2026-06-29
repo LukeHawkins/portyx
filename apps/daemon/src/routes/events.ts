@@ -26,6 +26,8 @@ export function eventRoutes(store: ConfigStore, bus: EventBus): Hono {
 
       while (!stream.aborted) {
         await stream.sleep(HEARTBEAT_MS);
+        // The client may have disconnected during the sleep; don't write to a dead stream.
+        if (stream.aborted) break;
         await stream.writeSSE({ event: "ping", data: "" });
       }
     }),
