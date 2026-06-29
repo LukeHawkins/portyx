@@ -39,7 +39,6 @@
      Transparency here is deliberate (the wallpaper must read faintly through every
      card, DESIGN.md §2), not the "alpha smell" the anti-patterns warn against. */
   --glass-fill: oklch(0.21 0.014 265 / 0.42);
-  --glass-fill-strong: oklch(0.23 0.014 265 / 0.62);
   --glass-border: oklch(0.99 0 0 / 0.09);
   --glass-highlight: oklch(1 0 0 / 0.07);
   --glass-blur: 22px;
@@ -71,7 +70,6 @@
   --accent-foreground: oklch(0.98 0.01 200);
 
   --glass-fill: oklch(1 0 0 / 0.55);
-  --glass-fill-strong: oklch(1 0 0 / 0.72);
   --glass-border: oklch(0.2 0.02 265 / 0.1);
   --glass-highlight: oklch(1 0 0 / 0.65);
   --surface-solid: oklch(0.98 0.005 265);
