@@ -136,12 +136,16 @@ export class ConfigStore {
   /**
    * Pin a service by port (or update the name override if a pin for that port
    * already exists — port is a service's identity, so pins are unique per port).
+   * A name is only set when supplied: re-pinning without one keeps the existing
+   * override rather than wiping it (clearing is `renameService(port, null)`).
    */
   async upsertService(input: ServicePinInput): Promise<PortyxConfig> {
     const current = await this.read();
     const exists = current.services.some((s) => s.port === input.port);
     const services: ServicePin[] = exists
-      ? current.services.map((s) => (s.port === input.port ? { ...s, name: input.name } : s))
+      ? current.services.map((s) =>
+          s.port === input.port ? { ...s, name: input.name ?? s.name } : s,
+        )
       : [
           ...current.services,
           { id: randomUUID(), port: input.port, name: input.name, autoDiscovered: false },

@@ -70,3 +70,45 @@ test("read() falls back to defaults on corrupt JSON", async () => {
   const config = await new ConfigStore(dir).read();
   expect(config).toEqual(defaultConfig());
 });
+
+test("upsertService adds a pin with a generated id, keyed uniquely by port", async () => {
+  const store = new ConfigStore(dir);
+  await store.upsertService({ port: 3000, name: "Dev" });
+  const config = await store.upsertService({ port: 8080 });
+
+  expect(config.services).toHaveLength(2);
+  const dev = config.services.find((s) => s.port === 3000);
+  expect(dev).toMatchObject({ port: 3000, name: "Dev", autoDiscovered: false });
+  expect(typeof dev?.id).toBe("string");
+  expect(dev?.id).not.toBe(config.services.find((s) => s.port === 8080)?.id);
+});
+
+test("upsertService preserves an existing name when re-pinned without one", async () => {
+  const store = new ConfigStore(dir);
+  await store.upsertService({ port: 3000, name: "Dev" });
+  const config = await store.upsertService({ port: 3000 });
+
+  expect(config.services).toHaveLength(1);
+  expect(config.services[0].name).toBe("Dev");
+});
+
+test("renameService sets and clears the override, and 404-signals an unknown port", async () => {
+  const store = new ConfigStore(dir);
+  await store.upsertService({ port: 3000, name: "Dev" });
+
+  const renamed = await store.renameService(3000, "Renamed");
+  expect(renamed?.services[0].name).toBe("Renamed");
+
+  const cleared = await store.renameService(3000, null);
+  expect(cleared?.services[0].name).toBeUndefined();
+
+  expect(await store.renameService(9999, "x")).toBeNull();
+});
+
+test("removeService drops the pin and is a no-op for an unknown port", async () => {
+  const store = new ConfigStore(dir);
+  await store.upsertService({ port: 3000 });
+
+  expect((await store.removeService(3000)).services).toHaveLength(0);
+  expect((await store.removeService(3000)).services).toHaveLength(0);
+});
