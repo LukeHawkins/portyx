@@ -52,4 +52,7 @@ bash ops/install.sh      # build + install/reload the launchd agents (see DEVOPS
 - **Daemon is localhost-only.** Don't bind it to `0.0.0.0`; native capabilities (app launch, port scan) must never be remotely reachable. Network exposure is the LLM gateway's job, via Caddy.
 - **`VITE_*` are build-time.** Changing one needs a rebuild, not a restart (Vite inlines them).
 - **`nowplaying-cli` output is undocumented/loose** — parse defensively; it can return empty when nothing is playing.
+- **Tests run per-package, never from root.** `bun run test` = `bun run --filter '*' test`; each app has `test: bun test`. Bun resolves the path aliases only when run inside the package dir, and each workspace `tsconfig.json` needs `baseUrl: "."` + `ignoreDeprecations: "6.0"` for that to work. A root-level `bun test apps packages` will fail with `Cannot find module '@web/...'`.
+- **React component tests need the happy-dom preload** declared in `apps/web/bunfig.toml` (`[test] preload = ["./src/test-setup.ts"]`) — it's web-local, not in the root `bunfig.toml`. Without it, `document is not defined`.
+- **IPv6 `localhost` gotcha.** The daemon binds `127.0.0.1` only, so anything connecting to it (the Vite proxy, curl checks) must use the IPv4 literal `127.0.0.1`, not `localhost` — macOS can resolve `localhost` to `::1` first and miss the daemon.
 - _Record non-obvious command behaviour here the moment you hit it._

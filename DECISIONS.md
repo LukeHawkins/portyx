@@ -72,6 +72,14 @@ React SPA on Vite.
 
 **Rejected:** Next.js.
 
+## Monorepo task running: `bun --filter`, per-package scripts
+
+Root scripts fan out with `bun run --filter '*' <script>` (e.g. `dev`, `test`, `typecheck`); each workspace owns its own `dev`/`build`/`test`/`typecheck`. No `concurrently` or other runner dependency.
+
+**Why:** Bun's native workspace filtering gives parallel, prefixed output for free. Critically, tests and the daemon's dev server **must run in their own package dir** — Bun only resolves the TS path aliases (`@web/*`, `@daemon/*`, `@shared`) when invoked there with that package's `tsconfig.json`, which also requires `baseUrl` + `ignoreDeprecations: "6.0"` set per-workspace (TS 6 deprecates `baseUrl`). A single root `bun test apps packages` fails to resolve those aliases. See `.claude/COMMANDS.md` gotchas.
+
+**Rejected:** `concurrently` (extra dep for what `--filter` does natively); a single root-level `bun test` (breaks alias resolution).
+
 ## Weather: Open-Meteo
 
 **Why:** genuinely free, **no API key**, current + daily forecast. Proxied through the daemon so there's no key or CORS handling in the browser.
