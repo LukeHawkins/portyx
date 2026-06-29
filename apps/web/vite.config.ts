@@ -18,7 +18,9 @@ export default defineConfig({
     // same-origin. Either way the client code stays origin-agnostic.
     proxy: {
       "/api": {
-        target: "http://localhost:3000",
+        // IPv4 literal, not `localhost`: the daemon binds 127.0.0.1 only, and
+        // `localhost` can resolve to IPv6 (::1) first on macOS, which would miss it.
+        target: "http://127.0.0.1:3000",
         changeOrigin: true,
       },
     },
