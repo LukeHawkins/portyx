@@ -1,4 +1,11 @@
-export { ConfigStore, defaultConfig, defaultConfigDir, type ServicePinInput } from "./config-store";
+export {
+  ConfigStore,
+  defaultConfig,
+  defaultConfigDir,
+  type ServicePinInput,
+  type ShortcutInput,
+  type ShortcutPatch,
+} from "./config-store";
 export { EventBus } from "./event-bus";
 export {
   defaultProbes,
@@ -19,6 +26,7 @@ export {
   ShortcutIcons,
 } from "./shortcut-icons";
 export { LaunchError, launchArgs, launchShortcut } from "./shortcut-launch";
+export { deriveShortcutName, ShortcutMonitor } from "./shortcut-monitor";
 export {
   defaultWallpaperCacheDir,
   defaultWallpapersDir,

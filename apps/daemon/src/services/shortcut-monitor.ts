@@ -1,0 +1,98 @@
+import { basename } from "node:path";
+import type { Shortcut, ShortcutKind, ShortcutView } from "@shared";
+import type { ConfigStore } from "./config-store";
+import type { EventBus } from "./event-bus";
+import type { ShortcutIcons } from "./shortcut-icons";
+
+/**
+ * Resolves the user's stored shortcuts into the `ShortcutView[]` the dashboard
+ * renders, and pushes the snapshot over SSE — the shortcuts analogue of
+ * `ServiceMonitor`, minus the polling loop (shortcuts only change when the user
+ * edits them). `refresh()` is the instant path: it builds views from config plus
+ * whatever icon/title metadata is already cached, so a mutation route can respond
+ * immediately. `warm()` is the slow path: it fetches metadata for any URL shortcut
+ * not yet cached, then re-publishes — kicked off in the background after a mutation
+ * and at startup, so titles/favicons stream in without blocking the request.
+ */
+export class ShortcutMonitor {
+  private readonly store: ConfigStore;
+  private readonly bus: EventBus;
+  private readonly icons: ShortcutIcons;
+  private snapshot: ShortcutView[] = [];
+
+  constructor(store: ConfigStore, bus: EventBus, icons: ShortcutIcons) {
+    this.store = store;
+    this.bus = bus;
+    this.icons = icons;
+  }
+
+  /** The latest resolved snapshot — what a freshly-connected SSE client / GET gets. */
+  get shortcuts(): ShortcutView[] {
+    return this.snapshot;
+  }
+
+  /**
+   * Rebuild the snapshot from config + already-cached metadata (no network) and
+   * publish it if it changed. Fast; safe to await on the mutation path.
+   */
+  async refresh(): Promise<ShortcutView[]> {
+    const config = await this.store.read();
+    const views = await Promise.all(config.shortcuts.map((s) => this.toView(s)));
+    this.publishIfChanged(views);
+    return this.snapshot;
+  }
+
+  /**
+   * Fetch + cache metadata for any URL shortcut not yet fetched, then re-publish
+   * if anything was warmed. Background work — never on a request's critical path.
+   */
+  async warm(): Promise<void> {
+    const config = await this.store.read();
+    let fetched = false;
+    for (const s of config.shortcuts) {
+      if (s.kind !== "url" || (await this.icons.has(s.target))) continue;
+      await this.icons.ensure(s.target);
+      fetched = true;
+    }
+    if (fetched) await this.refresh();
+  }
+
+  /** Resolve one shortcut: override → fetched meta → derived fallback (name + icon). */
+  private async toView(s: Shortcut): Promise<ShortcutView> {
+    const meta = s.kind === "url" ? await this.icons.resolve(s.target) : {};
+    const view: ShortcutView = {
+      id: s.id,
+      kind: s.kind,
+      target: s.target,
+      category: s.category,
+      pinned: s.pinned,
+      name: s.name ?? meta.title ?? deriveShortcutName(s.kind, s.target),
+    };
+    const iconUrl =
+      s.iconUrl ?? (meta.iconHash ? `/api/shortcuts/icons/${meta.iconHash}` : undefined);
+    if (iconUrl) view.iconUrl = iconUrl;
+    return view;
+  }
+
+  private publishIfChanged(views: ShortcutView[]): void {
+    if (JSON.stringify(views) !== JSON.stringify(this.snapshot)) {
+      this.snapshot = views;
+      this.bus.publish({ type: "shortcuts", data: { shortcuts: views } });
+    }
+  }
+}
+
+/**
+ * A readable fallback name when there's no override and no fetched title: the
+ * host (sans `www.`) for a URL, or the app's base name (sans `.app`) for an app.
+ */
+export function deriveShortcutName(kind: ShortcutKind, target: string): string {
+  if (kind === "url") {
+    try {
+      return new URL(target).hostname.replace(/^www\./, "");
+    } catch {
+      return target;
+    }
+  }
+  return basename(target).replace(/\.app$/i, "");
+}

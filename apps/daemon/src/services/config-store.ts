@@ -2,13 +2,43 @@ import { randomUUID } from "node:crypto";
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import type { PortyxConfig, ServicePin, Settings, SettingsPatch } from "@shared";
+import type {
+  PortyxConfig,
+  ServicePin,
+  Settings,
+  SettingsPatch,
+  Shortcut,
+  ShortcutKind,
+} from "@shared";
 
 /** Validated input for pinning a service — the route assembles the `ServicePin`. */
 export interface ServicePinInput {
   port: number;
   name?: string;
 }
+
+/** Validated input for adding a shortcut — the route assembles the `Shortcut` (id). */
+export interface ShortcutInput {
+  kind: ShortcutKind;
+  target: string;
+  name?: string;
+  iconUrl?: string;
+  category: string;
+  pinned: boolean;
+}
+
+/**
+ * Validated patch for editing a shortcut. A `null` `name`/`iconUrl` clears that
+ * override (falling back to the auto-fetched value); every field is optional.
+ */
+export type ShortcutPatch = Partial<{
+  kind: ShortcutKind;
+  target: string;
+  name: string | null;
+  iconUrl: string | null;
+  category: string;
+  pinned: boolean;
+}>;
 
 /**
  * Sensible defaults for a fresh install. Location bootstraps from the optional
@@ -179,4 +209,63 @@ export class ConfigStore {
     await this.write(next);
     return next;
   }
+
+  /** Add a shortcut (server-assigned id), returning the new config and the shortcut. */
+  async addShortcut(input: ShortcutInput): Promise<{ config: PortyxConfig; shortcut: Shortcut }> {
+    const current = await this.read();
+    const shortcut: Shortcut = { id: randomUUID(), ...input };
+    const next: PortyxConfig = { ...current, shortcuts: [...current.shortcuts, shortcut] };
+    await this.write(next);
+    return { config: next, shortcut };
+  }
+
+  /**
+   * Apply a validated patch to a shortcut by id. A `null` `name`/`iconUrl` clears
+   * that override; other fields overwrite when present. Returns the new config, or
+   * `null` if no shortcut has that id (a 404 at the route).
+   */
+  async updateShortcut(id: string, patch: ShortcutPatch): Promise<PortyxConfig | null> {
+    const current = await this.read();
+    if (!current.shortcuts.some((s) => s.id === id)) return null;
+    const shortcuts = current.shortcuts.map((s) =>
+      s.id === id ? applyShortcutPatch(s, patch) : s,
+    );
+    const next: PortyxConfig = { ...current, shortcuts };
+    await this.write(next);
+    return next;
+  }
+
+  /** Remove a shortcut by id. Idempotent: a no-op (no write) if none matches. */
+  async removeShortcut(id: string): Promise<PortyxConfig> {
+    const current = await this.read();
+    const shortcuts = current.shortcuts.filter((s) => s.id !== id);
+    if (shortcuts.length === current.shortcuts.length) return current;
+    const next: PortyxConfig = { ...current, shortcuts };
+    await this.write(next);
+    return next;
+  }
+
+  /** Look up a shortcut by id (for launching) — undefined if none matches. */
+  async findShortcut(id: string): Promise<Shortcut | undefined> {
+    const current = await this.read();
+    return current.shortcuts.find((s) => s.id === id);
+  }
+}
+
+/** Merge a validated patch into a shortcut: `null` clears an override, else overwrite. */
+function applyShortcutPatch(shortcut: Shortcut, patch: ShortcutPatch): Shortcut {
+  const next: Shortcut = { ...shortcut };
+  if (patch.kind !== undefined) next.kind = patch.kind;
+  if (patch.target !== undefined) next.target = patch.target;
+  if (patch.category !== undefined) next.category = patch.category;
+  if (patch.pinned !== undefined) next.pinned = patch.pinned;
+  if (patch.name !== undefined) {
+    if (patch.name === null) delete next.name;
+    else next.name = patch.name;
+  }
+  if (patch.iconUrl !== undefined) {
+    if (patch.iconUrl === null) delete next.iconUrl;
+    else next.iconUrl = patch.iconUrl;
+  }
+  return next;
 }

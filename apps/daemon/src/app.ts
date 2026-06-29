@@ -4,9 +4,17 @@ import {
   eventRoutes,
   healthRoutes,
   serviceRoutes,
+  shortcutRoutes,
   wallpaperRoutes,
 } from "@daemon/routes";
-import { ConfigStore, EventBus, ServiceMonitor, WallpaperStore } from "@daemon/services";
+import {
+  ConfigStore,
+  EventBus,
+  ServiceMonitor,
+  ShortcutIcons,
+  ShortcutMonitor,
+  WallpaperStore,
+} from "@daemon/services";
 import { Hono } from "hono";
 import { serveStatic } from "hono/bun";
 import { cors } from "hono/cors";
@@ -30,6 +38,13 @@ export interface AppOptions {
    * inject one with fake probes (and never call `start()`, so no timers spin).
    */
   monitor?: ServiceMonitor;
+  /**
+   * Shortcut favicon/title cache. Defaults to one under `~/Library/Caches`; tests
+   * inject one pointed at a throwaway dir with a fake fetch.
+   */
+  shortcutIcons?: ShortcutIcons;
+  /** Shortcut resolver. Defaults to one over `shortcutIcons`; tests may inject. */
+  shortcutMonitor?: ShortcutMonitor;
 }
 
 /**
@@ -41,6 +56,8 @@ export function createApp(store: ConfigStore, bus: EventBus, options: AppOptions
   const app = new Hono();
   const wallpapers = options.wallpapers ?? new WallpaperStore();
   const monitor = options.monitor ?? new ServiceMonitor(store, bus);
+  const shortcutIcons = options.shortcutIcons ?? new ShortcutIcons();
+  const shortcutMonitor = options.shortcutMonitor ?? new ShortcutMonitor(store, bus, shortcutIcons);
 
   // Dev only: the Vite dev server (5173) calls the daemon cross-origin. In prod
   // the SPA is same-origin so this never fires; either way it's locked to one origin.
@@ -48,8 +65,9 @@ export function createApp(store: ConfigStore, bus: EventBus, options: AppOptions
 
   app.route("/api/health", healthRoutes());
   app.route("/api/config", configRoutes(store, bus));
-  app.route("/api/events", eventRoutes(store, bus, monitor));
+  app.route("/api/events", eventRoutes(store, bus, monitor, shortcutMonitor));
   app.route("/api/services", serviceRoutes(store, bus, monitor));
+  app.route("/api/shortcuts", shortcutRoutes(store, bus, shortcutMonitor, shortcutIcons));
   app.route("/api/wallpapers", wallpaperRoutes(wallpapers));
 
   // Prod: serve the built SPA, falling back to index.html for client-side routes.
@@ -79,6 +97,16 @@ const bus = new EventBus();
  */
 export const monitor = new ServiceMonitor(store, bus);
 
+// One favicon/title cache shared by the route (serves icons) and the monitor
+// (warms + resolves them), so a warmed favicon is the one the route can serve.
+const shortcutIcons = new ShortcutIcons();
+
+/**
+ * The running daemon's shortcut resolver. Exported so the server entry warms its
+ * favicon/title cache after binding. Inert until then (no fetches at construction).
+ */
+export const shortcutMonitor = new ShortcutMonitor(store, bus, shortcutIcons);
+
 // Resolve the SPA bundle relative to this file so it's correct regardless of the
 // process working directory (launchd runs the daemon from `apps/daemon`).
 const webDist = process.env.PORTYX_WEB_DIST ?? join(import.meta.dir, "../../web/dist");
@@ -90,5 +118,7 @@ const webDist = process.env.PORTYX_WEB_DIST ?? join(import.meta.dir, "../../web/
  */
 export const app = createApp(store, bus, {
   monitor,
+  shortcutIcons,
+  shortcutMonitor,
   webDist: process.env.NODE_ENV === "production" ? webDist : undefined,
 });
