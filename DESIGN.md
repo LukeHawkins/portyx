@@ -54,6 +54,8 @@ The whole aesthetic is **frosted glass over a gradient photo**, so it gets its o
 - Interactions: fast, quiet transitions (120–180ms) on hover/press; spring only where it adds polish (tile press).
 - **Always honour `prefers-reduced-motion`** — kill drift and stagger, keep instant state changes.
 
+> **Implementation (Phase 3, `apps/web/src/index.css`).** Tile entrance is the `tile-enter` keyframe (fade + 14px rise, `cubic-bezier(0.16,1,0.3,1)`, 600ms) on `.glass`, staggered in reading order via a per-tile `--stagger` index (×55ms, capped well under 500ms). Wallpaper drift is the `wallpaper-drift` keyframe (slow scale 1.06→1.12 + small translate, 64s loop) on `.wallpaper-img`. `@media (prefers-reduced-motion: reduce)` disables both; `@media (prefers-reduced-transparency: reduce)` swaps glass blur/alpha for the opaque `--surface-solid`. Theme: dark on `:root`, `.light` override, toggled by `useApplyTheme` + persisted in localStorage (no-flash bootstrap in `index.html`). The dark/light toggle is a temporary fixed top-right control until the Phase 8 controls strip adopts it.
+
 ## 7. Voice & copy
 
 Direct, warm, personal — it's *your* dashboard. The greeting is human ("Good morning, Luke"). Labels are plain nouns ("Localhost", "Shortcuts", "Now Playing"). Empty states invite action ("No services pinned — add one"). Errors are quiet and specific, never alarming ("Daemon offline — retrying"). No filler, no marketing tone.

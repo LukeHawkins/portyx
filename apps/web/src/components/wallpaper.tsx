@@ -23,7 +23,7 @@ export function Wallpaper() {
           key={selected}
           src={wallpaperUrl(selected)}
           alt=""
-          className="absolute inset-0 h-full w-full scale-105 object-cover"
+          className="wallpaper-img absolute inset-0 h-full w-full object-cover"
         />
       )}
       <div className="wallpaper-scrim absolute inset-0" />

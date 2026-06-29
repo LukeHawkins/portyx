@@ -2,6 +2,10 @@ import { SearchBar } from "@web/components/search-bar";
 import { ClockTile } from "@web/components/tiles/clock-tile";
 import { GlassCard, TileHeader } from "@web/components/ui/glass-card";
 import { CloudSun, LayoutGrid, Music, Pin, Server } from "lucide-react";
+import type { CSSProperties } from "react";
+
+/** Sequences a tile's entrance animation (see `--stagger` in index.css). */
+const stagger = (index: number): CSSProperties => ({ "--stagger": index }) as CSSProperties;
 
 /**
  * The bento dashboard shell: tall left rail (localhost), centre stack
@@ -12,7 +16,7 @@ import { CloudSun, LayoutGrid, Music, Pin, Server } from "lucide-react";
 export function Dashboard() {
   return (
     <main className="bento relative">
-      <GlassCard className="flex flex-col gap-5 p-6">
+      <GlassCard className="flex flex-col gap-5 p-6" style={stagger(0)}>
         <TileHeader
           label="Localhost"
           icon={<Server className="size-3.5" />}
@@ -23,28 +27,28 @@ export function Dashboard() {
 
       <div className="bento-centre">
         <div className="bento-centre-top">
-          <GlassCard className="flex flex-col gap-5 p-6">
+          <GlassCard className="flex flex-col gap-5 p-6" style={stagger(1)}>
             <TileHeader label="Weather" icon={<CloudSun className="size-3.5" />} trailing="—" />
             <PlaceholderBlock className="h-16" />
           </GlassCard>
-          <GlassCard className="flex flex-col gap-5 p-6">
+          <GlassCard className="flex flex-col gap-5 p-6" style={stagger(2)}>
             <TileHeader label="Now Playing" icon={<Music className="size-3.5" />} />
             <PlaceholderBlock className="h-16" />
           </GlassCard>
         </div>
 
-        <GlassCard className="flex flex-col gap-6 p-8">
+        <GlassCard className="flex flex-col gap-6 p-8" style={stagger(2)}>
           <ClockTile />
           <SearchBar />
         </GlassCard>
 
-        <GlassCard className="flex flex-col gap-4 p-6">
+        <GlassCard className="flex flex-col gap-4 p-6" style={stagger(3)}>
           <TileHeader label="Pinned" icon={<Pin className="size-3.5" />} trailing="Quick launch" />
           <PlaceholderIconRow count={8} />
         </GlassCard>
       </div>
 
-      <GlassCard className="flex flex-col gap-6 p-6">
+      <GlassCard className="flex flex-col gap-6 p-6" style={stagger(1)}>
         <TileHeader label="Shortcuts" icon={<LayoutGrid className="size-3.5" />} trailing="Edit" />
         <PlaceholderGroup label="Development" />
         <PlaceholderGroup label="Work" />

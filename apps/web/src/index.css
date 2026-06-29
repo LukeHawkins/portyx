@@ -43,6 +43,8 @@
   --glass-border: oklch(0.99 0 0 / 0.09);
   --glass-highlight: oklch(1 0 0 / 0.07);
   --glass-blur: 22px;
+  /* Opaque fallback for "Reduce transparency" — no alpha, no blur needed. */
+  --surface-solid: oklch(0.2 0.014 265);
 
   /* shadcn-compatible aliases so primitives stay sane; tiles use `.glass`. */
   --card: var(--glass-fill);
@@ -72,6 +74,7 @@
   --glass-fill-strong: oklch(1 0 0 / 0.72);
   --glass-border: oklch(0.2 0.02 265 / 0.1);
   --glass-highlight: oklch(1 0 0 / 0.65);
+  --surface-solid: oklch(0.98 0.005 265);
 
   --card: var(--glass-fill);
   --popover: oklch(0.99 0.005 265);
@@ -195,4 +198,53 @@
     inset 0 1px 0 0 var(--glass-highlight),
     0 24px 60px -28px oklch(0 0 0 / 0.55),
     0 6px 18px -10px oklch(0 0 0 / 0.45);
+  /* Gentle staggered entrance — `--stagger` (set per tile) sequences them in
+     reading order. `backwards` holds the start state so there's no pre-flash. */
+  animation: tile-enter 600ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
+  animation-delay: calc(var(--stagger, 0) * 55ms);
+}
+
+@keyframes tile-enter {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* --- Motion & accessibility (DESIGN.md §6) ------------------------------ */
+/* Slow wallpaper drift — atmosphere, not chrome. The scale also hides the edges
+   the translate would otherwise reveal. */
+.wallpaper-img {
+  animation: wallpaper-drift 64s ease-in-out infinite;
+}
+
+@keyframes wallpaper-drift {
+  0%,
+  100% {
+    transform: scale(1.06) translate3d(0, 0, 0);
+  }
+  50% {
+    transform: scale(1.12) translate3d(-1.6%, -1.1%, 0);
+  }
+}
+
+/* Reduce motion: kill drift + entrance, keep instant state. */
+@media (prefers-reduced-motion: reduce) {
+  .glass,
+  .wallpaper-img {
+    animation: none;
+  }
+}
+
+/* Reduce transparency (macOS "Reduce transparency"): solid fills, no blur. */
+@media (prefers-reduced-transparency: reduce) {
+  .glass {
+    background-color: var(--surface-solid);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
 }
