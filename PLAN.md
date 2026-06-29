@@ -95,7 +95,7 @@ Goal: native macOS media on the dashboard with transport controls. *(Opus — de
 - [x] Daemon: `nowplaying-cli` wrapper — current title/artist/album/artwork; play/pause/next/previous; empty-state handling
 - [x] `/api/nowplaying` GET + control POST; push track changes over SSE
 - [x] Frontend Now Playing tile: artwork, metadata, transport controls, smooth cross-fade on track change
-- [ ] Tests: parser against sample outputs incl. nothing-playing
+- [x] Tests: parser against sample outputs incl. nothing-playing
 
 ## Phase 7 — Weather
 
