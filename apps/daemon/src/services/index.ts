@@ -12,6 +12,7 @@ export {
   type ServiceMeta,
   type ServiceProbes,
 } from "./port-probe";
+export { ServiceMonitor, type ServiceMonitorOptions } from "./service-monitor";
 export {
   defaultWallpaperCacheDir,
   defaultWallpapersDir,

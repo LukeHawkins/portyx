@@ -1,6 +1,6 @@
 import { join } from "node:path";
 import { configRoutes, eventRoutes, healthRoutes, wallpaperRoutes } from "@daemon/routes";
-import { ConfigStore, EventBus, WallpaperStore } from "@daemon/services";
+import { ConfigStore, EventBus, ServiceMonitor, WallpaperStore } from "@daemon/services";
 import { Hono } from "hono";
 import { serveStatic } from "hono/bun";
 import { cors } from "hono/cors";
@@ -19,6 +19,11 @@ export interface AppOptions {
    * pointed at a throwaway directory.
    */
   wallpapers?: WallpaperStore;
+  /**
+   * Localhost status engine. Defaults to one backed by the real probes; tests
+   * inject one with fake probes (and never call `start()`, so no timers spin).
+   */
+  monitor?: ServiceMonitor;
 }
 
 /**
@@ -29,6 +34,7 @@ export interface AppOptions {
 export function createApp(store: ConfigStore, bus: EventBus, options: AppOptions = {}): Hono {
   const app = new Hono();
   const wallpapers = options.wallpapers ?? new WallpaperStore();
+  const monitor = options.monitor ?? new ServiceMonitor(store, bus);
 
   // Dev only: the Vite dev server (5173) calls the daemon cross-origin. In prod
   // the SPA is same-origin so this never fires; either way it's locked to one origin.
@@ -36,7 +42,7 @@ export function createApp(store: ConfigStore, bus: EventBus, options: AppOptions
 
   app.route("/api/health", healthRoutes());
   app.route("/api/config", configRoutes(store, bus));
-  app.route("/api/events", eventRoutes(store, bus));
+  app.route("/api/events", eventRoutes(store, bus, monitor));
   app.route("/api/wallpapers", wallpaperRoutes(wallpapers));
 
   // Prod: serve the built SPA, falling back to index.html for client-side routes.
@@ -59,6 +65,13 @@ export function createApp(store: ConfigStore, bus: EventBus, options: AppOptions
 const store = new ConfigStore();
 const bus = new EventBus();
 
+/**
+ * The running daemon's status engine. Exported so the server entry starts its
+ * scan loop after binding — construction is inert (no timers), so importing this
+ * module in tests never spins a real `lsof` loop.
+ */
+export const monitor = new ServiceMonitor(store, bus);
+
 // Resolve the SPA bundle relative to this file so it's correct regardless of the
 // process working directory (launchd runs the daemon from `apps/daemon`).
 const webDist = process.env.PORTYX_WEB_DIST ?? join(import.meta.dir, "../../web/dist");
@@ -69,5 +82,6 @@ const webDist = process.env.PORTYX_WEB_DIST ?? join(import.meta.dir, "../../web/
  * in production; in dev Vite owns it and proxies `/api` here.
  */
 export const app = createApp(store, bus, {
+  monitor,
   webDist: process.env.NODE_ENV === "production" ? webDist : undefined,
 });

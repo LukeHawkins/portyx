@@ -1,4 +1,4 @@
-import type { ConfigStore, EventBus } from "@daemon/services";
+import type { ConfigStore, EventBus, ServiceMonitor } from "@daemon/services";
 import { Hono } from "hono";
 import { streamSSE } from "hono/streaming";
 
@@ -7,14 +7,19 @@ const HEARTBEAT_MS = 30_000;
 
 /**
  * `GET /api/events` — the SSE channel. On connect it pushes the current config
- * so a freshly-opened tab converges immediately, then relays every bus event
- * until the client disconnects. A periodic `ping` keeps the connection alive.
+ * and services snapshot so a freshly-opened tab converges immediately, then
+ * relays every bus event until the client disconnects. A periodic `ping` keeps
+ * the connection alive.
  */
-export function eventRoutes(store: ConfigStore, bus: EventBus): Hono {
+export function eventRoutes(store: ConfigStore, bus: EventBus, monitor: ServiceMonitor): Hono {
   return new Hono().get("/", (c) =>
     streamSSE(c, async (stream) => {
       const config = await store.read();
       await stream.writeSSE({ event: "config", data: JSON.stringify(config) });
+      await stream.writeSSE({
+        event: "services",
+        data: JSON.stringify({ services: monitor.services }),
+      });
 
       const unsubscribe = bus.subscribe((event) => {
         // Fire-and-forget: a write failure means the client is gone; onAbort cleans up.

@@ -79,15 +79,11 @@ export async function discoverListeningPorts(): Promise<ListeningPort[]> {
   }
 }
 
-/**
- * Health-probe a port with a bare TCP connect to loopback: a process can hold a
- * listening socket while wedged, so an accepted connection is the real "up"
- * signal. Resolves false on refusal, error, or timeout — never rejects.
- */
-export function probePort(port: number, timeoutMs = 800): Promise<boolean> {
+/** Attempt a single TCP connect to `host:port`; resolves true iff it connects. */
+function connectOnce(host: string, port: number, timeoutMs: number): Promise<boolean> {
   return new Promise((resolve) => {
     let settled = false;
-    const socket = connect({ host: "127.0.0.1", port });
+    const socket = connect({ host, port });
     const finish = (ok: boolean) => {
       if (settled) return;
       settled = true;
@@ -99,6 +95,20 @@ export function probePort(port: number, timeoutMs = 800): Promise<boolean> {
     socket.once("timeout", () => finish(false));
     socket.once("error", () => finish(false));
   });
+}
+
+/**
+ * Health-probe a port with a bare TCP connect to loopback: a process can hold a
+ * listening socket while wedged, so an accepted connection is the real "up"
+ * signal. Races IPv4 and IPv6 loopback so an IPv6-only dev server (`[::1]:port`)
+ * isn't reported offline. Resolves false only if both refuse/time out; never rejects.
+ */
+export async function probePort(port: number, timeoutMs = 800): Promise<boolean> {
+  const results = await Promise.all([
+    connectOnce("127.0.0.1", port, timeoutMs),
+    connectOnce("::1", port, timeoutMs),
+  ]);
+  return results.some(Boolean);
 }
 
 /** Extract and trim the `<title>` text from an HTML document, if present. */
