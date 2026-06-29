@@ -41,7 +41,7 @@
 | `apps/web` | The dashboard SPA. Renders bento widgets, holds UI state (Zustand), reads daemon state via TanStack Query + an SSE subscription. **No native access** — everything device-specific is a daemon call. |
 | `apps/daemon` | Always-on Hono server. Owns all native I/O, the JSON config store, the Open-Meteo proxy, and (in prod) serving the built SPA. Routes grouped by resource under `src/routes/` (each validates its own input at the edge), logic in `src/services/` (`ConfigStore`, `EventBus`). The app is assembled by a `createApp(store, bus)` factory so tests inject a throwaway store. Mutations publish on the `EventBus`, which fans out to every open `/api/events` SSE stream. |
 | `packages/shared` | TypeScript types that form the web↔daemon API contract (service status, shortcut, weather, now-playing, config). Imported by both sides via path alias. |
-| *(external)* `claude-code-proxy` + Caddy | Standalone always-on LLM gateway. Not in this repo; consumed as an OpenAI endpoint. |
+| *(external)* `claude-code-proxy` + Caddy | Standalone always-on LLM gateway (Rust). Its source isn't in this repo — `ops/build-gateway.sh` builds the pinned upstream into `ops/bin/` and a launchd agent runs it on `:8787`; consumed as an OpenAI endpoint. |
 
 ## Data Flow
 
