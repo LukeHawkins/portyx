@@ -5,6 +5,7 @@ import { NowPlayingTile } from "@web/components/tiles/now-playing-tile";
 import { PinnedTile } from "@web/components/tiles/pinned-tile";
 import { ServicesTile } from "@web/components/tiles/services-tile";
 import { ShortcutsTile } from "@web/components/tiles/shortcuts-tile";
+import { TodoTile } from "@web/components/tiles/todo-tile";
 import { WeatherTile } from "@web/components/tiles/weather-tile";
 import { GlassCard } from "@web/components/ui/glass-card";
 import type { CSSProperties } from "react";
@@ -13,13 +14,17 @@ import type { CSSProperties } from "react";
 const stagger = (index: number): CSSProperties => ({ "--stagger": index }) as CSSProperties;
 
 /**
- * The bento dashboard shell: tall left rail (localhost), centre stack
- * (pinned quick-launch → clock → weather + now-playing), tall right rail (shortcuts).
+ * The bento dashboard shell: tall left rail split in two (to-do over localhost),
+ * centre stack (pinned quick-launch → clock → weather + now-playing), tall right
+ * rail (shortcuts).
  */
 export function Dashboard({ onSettingsOpen }: { onSettingsOpen: () => void }) {
   return (
     <main className="bento relative">
-      <ServicesTile style={stagger(0)} />
+      <div className="bento-left">
+        <TodoTile style={stagger(0)} />
+        <ServicesTile style={stagger(1)} />
+      </div>
 
       <div className="bento-centre">
         <PinnedTile style={stagger(1)} />

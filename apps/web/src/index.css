@@ -177,12 +177,24 @@
   gap: var(--space-bento);
 }
 
+/* Left rail split in half: to-dos on top, localhost services below. */
+.bento-left {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) minmax(0, 1fr);
+  gap: var(--space-bento);
+  min-height: 0;
+}
+
 @media (max-width: 60rem) {
   /* Narrow viewports: stack the rails under the centre rather than overflow. */
   .bento {
     grid-template-columns: 1fr;
     height: auto;
     min-height: 100dvh;
+  }
+  /* No fixed column height to divide, so let the two left tiles size to content. */
+  .bento-left {
+    grid-template-rows: auto auto;
   }
   body {
     overflow: auto;

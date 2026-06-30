@@ -3,6 +3,7 @@ import type {
   PortyxConfig,
   ServicesResponse,
   ShortcutsResponse,
+  TodosResponse,
   WeatherState,
 } from "@shared";
 import { useQueryClient } from "@tanstack/react-query";
@@ -63,6 +64,9 @@ export function useDaemonEvents(): void {
       );
       on<NowPlayingState>("nowplaying", (data) =>
         queryClient.setQueryData<NowPlayingState>(["nowplaying"], data),
+      );
+      on<TodosResponse>("todos", (data) =>
+        queryClient.setQueryData<TodosResponse>(["todos"], data),
       );
       on<WeatherState>("weather", (data) =>
         queryClient.setQueryData<WeatherState>(["weather"], data),

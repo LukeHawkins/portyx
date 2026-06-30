@@ -7,6 +7,7 @@ import type {
   SettingsPatch,
   ShortcutKind,
   ShortcutsResponse,
+  TodosResponse,
   WallpaperListResponse,
   WeatherState,
 } from "@shared";
@@ -189,4 +190,43 @@ export async function detectLocation(): Promise<PortyxConfig> {
   const res = await fetch("/api/config/detect-location", { method: "POST" });
   if (!res.ok) return throwApiError(res, "Location detection failed");
   return (await res.json()) as PortyxConfig;
+}
+
+/** Fetch the current to-do snapshot (local cache, mirrored to Apple Reminders). */
+export async function fetchTodos(): Promise<TodosResponse> {
+  const res = await fetch("/api/todos");
+  if (!res.ok) throw new Error(`Todos fetch failed: ${res.status}`);
+  return (await res.json()) as TodosResponse;
+}
+
+/** Add a to-do; the daemon returns the optimistic snapshot and syncs to Reminders in the background. */
+export async function createTodo(title: string): Promise<TodosResponse> {
+  const res = await fetch("/api/todos", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ title }),
+  });
+  if (!res.ok) return throwApiError(res, "Add to-do failed");
+  return (await res.json()) as TodosResponse;
+}
+
+/** Edit a to-do — toggle completion and/or rename. */
+export async function updateTodo(
+  id: string,
+  patch: { completed?: boolean; title?: string },
+): Promise<TodosResponse> {
+  const res = await fetch(`/api/todos/${id}`, {
+    method: "PATCH",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(patch),
+  });
+  if (!res.ok) return throwApiError(res, "Edit to-do failed");
+  return (await res.json()) as TodosResponse;
+}
+
+/** Remove a to-do. */
+export async function removeTodo(id: string): Promise<TodosResponse> {
+  const res = await fetch(`/api/todos/${id}`, { method: "DELETE" });
+  if (!res.ok) return throwApiError(res, "Remove to-do failed");
+  return (await res.json()) as TodosResponse;
 }

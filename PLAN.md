@@ -194,8 +194,8 @@ Goal: a low-friction to-do list in the top-left of the dashboard, two-way synced
 - [x] Local store: `apps/daemon/src/services/todo-store.ts` — `todos.json` (mutex + atomic write, defaults validation) mirroring `ConfigStore`; CRUD + `reconcile(pulled)` merge (Reminders authoritative for mapped items, `pending` items shielded); tests
 - [x] Sync engine: `apps/daemon/src/services/todo-sync.ts` — optimistic local mutation → serialized async write-through → activity-gated poll/reconcile → SSE; constructed inert (no timers)
 - [x] Routes: `apps/daemon/src/routes/todos.ts` + `todo-validation.ts` (GET/POST/PATCH/DELETE + force-refresh); wire into `app.ts`, `index.ts` (activity gate), `events.ts` (connect snapshot); tests via `app.request` with a fake Reminders probe
-- [ ] Web: `api.ts` client fns, `use-daemon-events.ts` `todos` handler, `todo-tile.tsx` (low-friction add, toggle, delete, optimistic, sync affordance); tile test
-- [ ] Layout: split the left bento column into top (to-do) / bottom (services) in `dashboard.tsx` + `index.css`; DESIGN.md update
+- [x] Web: `api.ts` client fns, `use-daemon-events.ts` `todos` handler, `todo-tile.tsx` (low-friction add, toggle, delete, optimistic, sync affordance); tile test
+- [x] Layout: split the left bento column into top (to-do) / bottom (services) in `dashboard.tsx` + `index.css`; DESIGN.md update
 - [x] Docs: ARCHITECTURE (data flow + module map), DECISIONS (Reminders-sync model, cache-first, launchd TCC), DEVOPS (one-time Reminders/Automation grant for the daemon)
 
 ---
