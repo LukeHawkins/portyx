@@ -52,3 +52,31 @@ test("a paused track offers Play", () => {
   renderWith({ track: { title: "Track", playing: false } });
   expect(screen.getByLabelText("Play")).toBeTruthy();
 });
+
+test("a playing position is interpolated forward from its measurement time", () => {
+  // elapsed was sampled 5s ago → the live position the bar shows is 60 + 5 = 65s
+  // ("1:05"), not the stale 60 ("1:00"). This is the timeline-accuracy fix.
+  renderWith({
+    track: {
+      title: "Track",
+      playing: true,
+      duration: 222,
+      elapsed: 60,
+      elapsedAt: Date.now() - 5_000,
+    },
+  });
+  expect(screen.getByText("1:05")).toBeTruthy();
+});
+
+test("a paused position is shown as-is (no forward interpolation)", () => {
+  renderWith({
+    track: {
+      title: "Track",
+      playing: false,
+      duration: 222,
+      elapsed: 60,
+      elapsedAt: Date.now() - 5_000,
+    },
+  });
+  expect(screen.getByText("1:00")).toBeTruthy();
+});
