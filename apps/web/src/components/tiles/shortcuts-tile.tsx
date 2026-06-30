@@ -13,6 +13,8 @@ import {
 } from "@web/lib/api";
 import { LUCIDE_ICONS } from "@web/lib/lucide-icons";
 import { useSIIcon } from "@web/lib/si-icons";
+import { BUILTIN_UTILITIES, findUtility } from "@web/lib/utilities";
+import { useUiStore } from "@web/store/ui";
 import { Check, LayoutGrid, Plus, X } from "lucide-react";
 import { type CSSProperties, type FormEvent, useEffect, useRef, useState } from "react";
 
@@ -27,6 +29,7 @@ export function ShortcutsTile({ style }: { style?: CSSProperties }) {
   const queryClient = useQueryClient();
   const query = useQuery({ queryKey: ["shortcuts"], queryFn: fetchShortcuts });
   const shortcuts = query.data?.shortcuts ?? [];
+  const openModalById = useUiStore((s) => s.openModalById);
 
   // The acting tab applies a mutation's own response immediately; SSE reconciles
   // the rest (same pattern as the services rail).
@@ -98,7 +101,10 @@ export function ShortcutsTile({ style }: { style?: CSSProperties }) {
                 items={items}
                 editing={editing}
                 busy={launch.isPending}
-                onLaunch={(id) => launch.mutate(id)}
+                onLaunch={(id, kind, target) => {
+              if (kind === "utility") openModalById(target);
+              else launch.mutate(id);
+            }}
                 onEdit={(id) => setForm(id)}
                 onRemove={(id) => mutation.mutate(() => removeShortcut(id))}
               />
@@ -144,7 +150,7 @@ interface ShortcutGroupProps {
   items: ShortcutView[];
   editing: boolean;
   busy: boolean;
-  onLaunch: (id: string) => void;
+  onLaunch: (id: string, kind: ShortcutView["kind"], target: string) => void;
   onEdit: (id: string) => void;
   onRemove: (id: string) => void;
 }
@@ -171,7 +177,7 @@ function ShortcutGroup({
             shortcut={s}
             editing={editing}
             busy={busy}
-            onLaunch={() => onLaunch(s.id)}
+            onLaunch={() => onLaunch(s.id, s.kind, s.target)}
             onEdit={() => onEdit(s.id)}
             onRemove={() => onRemove(s.id)}
           />
@@ -291,7 +297,7 @@ interface ShortcutFormProps {
   onSubmit: (input: ShortcutEdit & { kind: ShortcutKind; target: string }) => void;
 }
 
-/** Add/edit form: kind toggle, target, optional name + icon + category. */
+/** Add/edit form: kind toggle, target/utility picker, optional name + icon + category. */
 function ShortcutForm({ shortcut, busy, onSubmit }: ShortcutFormProps) {
   const [kind, setKind] = useState<ShortcutKind>(shortcut?.kind ?? "url");
   const [target, setTarget] = useState(shortcut?.target ?? "");
@@ -303,8 +309,35 @@ function ShortcutForm({ shortcut, busy, onSubmit }: ShortcutFormProps) {
   const targetRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    targetRef.current?.focus();
-  }, []);
+    if (kind !== "utility") targetRef.current?.focus();
+  }, [kind]);
+
+  function switchKind(k: ShortcutKind) {
+    setKind(k);
+    if (k === "utility" && !shortcut) {
+      // Pre-fill from the first registered utility so the form is ready to submit.
+      const first = BUILTIN_UTILITIES[0];
+      if (first) {
+        setTarget(first.id);
+        setName(first.name);
+        setIcon(first.icon);
+        setIconUrl("");
+      }
+    } else if (!shortcut) {
+      setTarget("");
+      setName("");
+      setIcon(null);
+    }
+  }
+
+  function selectUtility(id: string) {
+    setTarget(id);
+    const u = findUtility(id);
+    if (u && !shortcut) {
+      setName(u.name);
+      setIcon(u.icon);
+    }
+  }
 
   function submit(event: FormEvent) {
     event.preventDefault();
@@ -313,11 +346,19 @@ function ShortcutForm({ shortcut, busy, onSubmit }: ShortcutFormProps) {
     onSubmit({
       kind,
       target: trimmed,
-      // Empty name clears the override (null); on add an absent name lets the
-      // daemon derive it. Category falls back to the daemon default when blank.
       name: name.trim() ? name.trim() : shortcut ? null : undefined,
       icon: icon ?? (shortcut ? null : undefined),
-      iconUrl: iconUrl.trim() ? iconUrl.trim() : shortcut ? null : undefined,
+      // Utilities don't have favicon URLs — clear the override on save.
+      iconUrl:
+        kind === "utility"
+          ? shortcut
+            ? null
+            : undefined
+          : iconUrl.trim()
+            ? iconUrl.trim()
+            : shortcut
+              ? null
+              : undefined,
       category: category.trim() || undefined,
       pinned,
     });
@@ -329,11 +370,11 @@ function ShortcutForm({ shortcut, busy, onSubmit }: ShortcutFormProps) {
   return (
     <form onSubmit={submit} className="flex flex-col gap-2.5">
       <div className="flex gap-1.5">
-        {(["url", "app"] as const).map((k) => (
+        {(["url", "app", "utility"] as const).map((k) => (
           <button
             key={k}
             type="button"
-            onClick={() => setKind(k)}
+            onClick={() => switchKind(k)}
             aria-pressed={kind === k}
             className={`flex-1 rounded-md px-2 py-1 font-medium text-xs uppercase tracking-wide transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40 ${
               kind === k
@@ -341,33 +382,52 @@ function ShortcutForm({ shortcut, busy, onSubmit }: ShortcutFormProps) {
                 : "bg-foreground/[0.05] text-muted-foreground hover:text-foreground"
             }`}
           >
-            {k === "url" ? "URL" : "App"}
+            {k === "url" ? "URL" : k === "app" ? "App" : "Tool"}
           </button>
         ))}
       </div>
-      <input
-        ref={targetRef}
-        value={target}
-        onChange={(e) => setTarget(e.target.value)}
-        placeholder={kind === "url" ? "https://example.com" : "Safari"}
-        aria-label="Target"
-        className={field}
-      />
+
+      {kind === "utility" ? (
+        <select
+          value={target}
+          onChange={(e) => selectUtility(e.target.value)}
+          aria-label="Built-in tool"
+          className={`${field} cursor-pointer`}
+        >
+          {BUILTIN_UTILITIES.map((u) => (
+            <option key={u.id} value={u.id}>
+              {u.name} — {u.description}
+            </option>
+          ))}
+        </select>
+      ) : (
+        <input
+          ref={targetRef}
+          value={target}
+          onChange={(e) => setTarget(e.target.value)}
+          placeholder={kind === "url" ? "https://example.com" : "Safari"}
+          aria-label="Target"
+          className={field}
+        />
+      )}
+
       <input
         value={name}
         onChange={(e) => setName(e.target.value)}
-        placeholder="Name (optional)"
-        aria-label="Name (optional)"
+        placeholder={kind === "utility" ? "Name" : "Name (optional)"}
+        aria-label={kind === "utility" ? "Name" : "Name (optional)"}
         className={field}
       />
-      <IconPicker
-        icon={icon ?? undefined}
-        iconUrl={iconUrl || undefined}
-        onChange={(v: IconPickerValue) => {
-          if (v.icon !== undefined) setIcon(v.icon ?? null);
-          if (v.iconUrl !== undefined) setIconUrl(v.iconUrl ?? "");
-        }}
-      />
+      {kind !== "utility" && (
+        <IconPicker
+          icon={icon ?? undefined}
+          iconUrl={iconUrl || undefined}
+          onChange={(v: IconPickerValue) => {
+            if (v.icon !== undefined) setIcon(v.icon ?? null);
+            if (v.iconUrl !== undefined) setIconUrl(v.iconUrl ?? "");
+          }}
+        />
+      )}
       <input
         value={category}
         onChange={(e) => setCategory(e.target.value)}

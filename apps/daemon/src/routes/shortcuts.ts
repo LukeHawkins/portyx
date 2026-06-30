@@ -60,6 +60,10 @@ export function shortcutRoutes(
     .post("/:id/launch", async (c) => {
       const shortcut = await store.findShortcut(c.req.param("id"));
       if (!shortcut) return c.json({ error: "no shortcut with that id", code: "not_found" }, 404);
+      // Utility shortcuts are opened client-side (modal); the browser never calls this.
+      if (shortcut.kind === "utility") {
+        return c.json({ error: "utility shortcuts open client-side", code: "client_launch" }, 400);
+      }
       try {
         await launchShortcut(shortcut.kind, shortcut.target);
         return c.json({ ok: true });

@@ -116,7 +116,7 @@ function isValidServicePin(v: unknown): v is ServicePin {
 function isValidShortcut(v: unknown): v is Shortcut {
   if (!isObject(v)) return false;
   if (typeof v.id !== "string" || typeof v.target !== "string") return false;
-  if (v.kind !== "url" && v.kind !== "app") return false;
+  if (v.kind !== "url" && v.kind !== "app" && v.kind !== "utility") return false;
   if (typeof v.category !== "string" || typeof v.pinned !== "boolean") return false;
   if (v.name !== undefined && typeof v.name !== "string") return false;
   if (v.iconUrl !== undefined && typeof v.iconUrl !== "string") return false;

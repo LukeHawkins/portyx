@@ -95,5 +95,6 @@ export function deriveShortcutName(kind: ShortcutKind, target: string): string {
       return target;
     }
   }
+  if (kind === "utility") return target; // target is the utilityId; form always sets a name override
   return basename(target).replace(/\.app$/i, "");
 }

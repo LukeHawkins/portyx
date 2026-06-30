@@ -11,8 +11,8 @@ function isObject(v: unknown): v is Record<string, unknown> {
 const DEFAULT_CATEGORY = "General";
 
 function validateKind(value: unknown): ShortcutKind {
-  if (value !== "url" && value !== "app") {
-    throw new ValidationError("kind must be 'url' or 'app'");
+  if (value !== "url" && value !== "app" && value !== "utility") {
+    throw new ValidationError("kind must be 'url', 'app', or 'utility'");
   }
   return value;
 }
@@ -86,7 +86,8 @@ export function validateShortcutCreate(body: unknown): ShortcutInput {
 
   if (kind === undefined) throw new ValidationError("kind is required");
   if (target === undefined) throw new ValidationError("target is required");
-  validateTarget(kind, target);
+  // Utility shortcuts store the utilityId in `target`; URL/app targets need launch validation.
+  if (kind !== "utility") validateTarget(kind, target);
 
   const input: ShortcutInput = { kind, target, category, pinned };
   if (name !== undefined) input.name = name;

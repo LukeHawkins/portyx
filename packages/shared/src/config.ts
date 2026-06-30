@@ -15,7 +15,7 @@ export interface ServicePin {
   icon?: string;
 }
 
-export type ShortcutKind = "url" | "app";
+export type ShortcutKind = "url" | "app" | "utility";
 
 /** A custom launcher: a URL to open, or a native app to `open -a`. */
 export interface Shortcut {

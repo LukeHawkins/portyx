@@ -21,6 +21,10 @@ interface UiState {
   /** Whether the SSE channel to the daemon is currently open (offline indicator). */
   connected: boolean;
   setConnected: (connected: boolean) => void;
+  /** utilityId of the currently open utility modal, or null when closed. */
+  openModal: string | null;
+  openModalById: (id: string) => void;
+  closeModal: () => void;
 }
 
 /**
@@ -46,4 +50,7 @@ export const useUiStore = create<UiState>((set) => ({
   // so a stale "offline" never flashes before the channel has even tried to open.
   connected: true,
   setConnected: (connected) => set({ connected }),
+  openModal: null,
+  openModalById: (id) => set({ openModal: id }),
+  closeModal: () => set({ openModal: null }),
 }));

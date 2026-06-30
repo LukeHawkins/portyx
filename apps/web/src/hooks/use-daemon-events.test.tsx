@@ -43,6 +43,7 @@ const sampleConfig: PortyxConfig = {
     location: { lat: 0, lon: 0, label: "Nowhere" },
     intervals: { services: 5000, nowPlaying: 2000, weather: 900000 },
     gateway: { baseUrl: "http://localhost:8787" },
+    overlayOpacity: 1,
   },
 };
 

@@ -104,6 +104,20 @@ The daemon downscales source wallpapers (several MB each) to a ≤2560px JPEG vi
 
 **Rejected:** `sharp`/`jimp` (native-binary or pure-JS image deps for a macOS-only tool); serving raw files (too large).
 
+## LLM gateway calls go via same-origin proxy, not direct browser fetch
+
+The assistant tile sends requests to a **relative `/v1/...` path**, not directly to `http://localhost:8787`. In dev, Vite's dev server proxies `/v1` → `127.0.0.1:8787`; in prod, a daemon route will do the same. `settings.gateway.baseUrl` defaults to `""` (empty = relative).
+
+**Why:** `claude-code-proxy` returns `405 Method Not Allowed` to CORS preflight `OPTIONS` requests and sends no `Access-Control-Allow-*` headers. A cross-origin fetch from port 37293 to port 8787 hangs the browser indefinitely (the preflight response arrives but has no CORS headers, leaving the request suspended). Routing through the same origin eliminates the preflight entirely.
+
+**Rejected:** setting `Access-Control-*` headers in the gateway binary (not our code); relying on users setting an absolute `baseUrl` (requires Caddy/Nginx config just to use the local app).
+
+**Config note:** if a user sets a non-empty `gateway.baseUrl` in settings (e.g. a remote gateway behind Caddy with real CORS headers), it takes effect directly. The empty string is the local-only default.
+
+## Ports: high/unusual numbers to avoid conflicts
+
+Dev ports are **37291** (daemon), **37292** (daemon prod), **37293** (Vite), chosen to avoid conflicts with common tools (3000 = React/Rails, 5050 = pgAdmin, 5173 = Vite default, 8080 = proxy tools). The gateway stays on **8787** (Cloudflare Workers convention; shared with `claude-code-proxy`). These are hardcoded in `apps/daemon/src/index.ts` defaults and `apps/web/vite.config.ts`, and can be overridden via `DAEMON_PORT` / `DAEMON_PORT_PROD` env vars.
+
 ## Fonts: native macOS stack, not self-hosted woff2
 
 Display = `ui-serif` (New York), UI = `-apple-system`, mono = `ui-monospace` (SF Mono) — tokens `--font-display`/`--font-sans`/`--font-mono` in `apps/web/src/index.css`.
@@ -165,6 +179,18 @@ The dashboard has a top-centre glass pill (`ControlsStrip`) with a theme toggle 
 **Optimistic-pause bar fix.** Because pushes are debounced, the cached `elapsed` goes stale during playback; an optimistic play/pause must **not** re-baseline the bar from it (that rewinds the bar). `useInterpolatedElapsed` snaps to the daemon's position only on a genuine new push, and freezes/resumes at the live interpolated position on a bare play-state toggle.
 
 **Rejected:** pushing every poll incl. elapsed (busy channel); base64 artwork over SSE (payload bloat); a non-optimistic play button (slow if the player lags reporting `playbackRate`).
+
+## Utility shortcuts: client-side launch, frontend-only registry (Phase 11)
+
+A third shortcut kind — `utility` — stores the `utilityId` (e.g. `"assistant"`) as its `target`. The daemon stores and CRUDs utility shortcuts identically to URL/app shortcuts; it skips the URL/app target validation for utilities and returns 400 for any `/launch` call (safety net — the frontend never calls launch for utilities). The daemon has no knowledge of what utilities exist.
+
+The built-in utilities registry lives entirely in the frontend (`apps/web/src/lib/utilities.ts`): a static list of `{ id, name, icon, description }` objects. Adding a new utility = add to the registry and wire up a modal component. The `target` field (= utilityId) maps to the registry at click time.
+
+Modal state lives in the Zustand UI store (`openModal: string | null`) — same pattern as `settingsOpen` in `App.tsx` but generalised. `ShortcutsTile` dispatches `openModalById(shortcut.target)` on click for utilities; `App.tsx` renders the corresponding modal.
+
+**Why client-side registry:** the daemon doesn't need to understand utility semantics — it's a generic launcher. Keeping the registry in the frontend means new utilities never require daemon or schema changes, just a frontend file.
+
+**Rejected:** a server-side utility endpoint (unnecessary coupling); a dedicated `utilityId` field (the existing `target` field already carries the identifier, keeping the schema minimal).
 
 ## SSE connection is visibility-gated on the client (perf audit)
 
