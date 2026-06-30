@@ -24,6 +24,8 @@ Starting conventions. Keep this file matched to what the project actually does �
 - **Component library first.** Use the project's chosen primitives; don't hand-roll a parallel design system for app chrome — save that energy for the actual product.
 - **Polish defaults**: dark mode by default with a light toggle; minimalist and clean; subtle transitions on interaction; skeleton screens over spinners. It should feel premium and responsive.
 - **Icons**: Lucide (`lucide-react`) unless the project says otherwise. Tree-shakeable, consistent.
+- **Shortcut icon field format**: `Shortcut.icon` uses a prefix string — `"si:<slug>"` for Simple Icons (lazy-loaded chunk), `"lucide:<Name>"` for Lucide icons (curated static list in `apps/web/src/lib/lucide-icons.ts`). Takes precedence over `iconUrl`. The daemon stores this field opaquely; only the frontend interprets the prefix.
+- **Add/edit forms open as `FormModal`** (not inline) — see `apps/web/src/components/ui/form-modal.tsx`. Render the modal as a sibling of its originating `GlassCard` (Fragment pattern) so `position: fixed` isn't trapped by `backdrop-filter`.
 - **Read [`design-reference/`](design-reference/) for any real UI work** — the goal is output that doesn't look AI-generated.
 
 ## State
