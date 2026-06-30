@@ -230,6 +230,20 @@ The `Shortcut.icon` field (`packages/shared/src/config.ts`) uses a plain string 
 
 **Rejected:** a separate `iconType` discriminator field (adds schema width for a frontend-only concern); embedding SVG bytes in the JSON (bloat; SI slugs are the stable identity).
 
+## Accent colour: monochrome default, user-overridable from 6 presets
+
+The default accent is **monochrome** — near-white (`oklch(0.96 0.004 265)`) in dark mode, near-black (`oklch(0.22 0.02 265)`) in light mode — replacing the original confident cyan-green. The user can pick from 6 named preset pairs in Settings → Accent Colour; each pair stores an `accent` + `accent-foreground` OKLCH string, persisted in Zustand (`accentColor`) + localStorage (`portyx.accentColor`) and applied at runtime by `useApplyTheme` as `--accent` / `--accent-foreground` on `documentElement`. Selecting "Default" removes the override and falls back to the CSS `:root` values.
+
+**Why monochrome default:** the cyan-green competed with the wallpaper's ambient colour and with brand app-icons. Monochrome glass chrome lets any wallpaper breathe and keeps the focus on the content, not the chrome. Presets are opt-in personality — the sane baseline is calm.
+
+**Rejected:** always-configurable free OKLCH picker (too much rope; foreground contrast is tricky to guarantee); hardcoding any single hued accent as the default (it inevitably fights some wallpapers).
+
+## Settings: Location section as auto/manual toggle
+
+The weather location section defaults to a manual lat/lon/label form. An "Auto-detect from IP" toggle (when ON) calls `POST /api/config/detect-location`, shows the detected city name, and hides the form; switching it OFF restores the manual form. On auto-detect error, the toggle reverts to OFF so the user still has the manual form. A separate `detectMutation` (local to `LocationSection`) is used alongside the shared `onPatch` because auto-detect imperatively updates the form's controlled inputs — which the shared callback cannot do.
+
+**Why:** an always-visible form with a separate auto-detect button felt cluttered; the toggle makes the intent explicit ("I want automatic" vs. "I want to set a custom location") and hides the irrelevant form fields.
+
 ## Pinned shortcuts are hidden from the shortcuts rail
 
 When a shortcut is marked `pinned: true`, it is **excluded from the right-rail grid** (grouped by category) and shown only in the Pinned tile (centre column). This is the default behaviour, not an option.
