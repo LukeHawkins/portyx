@@ -8,6 +8,7 @@
     "packages/*"
   ],
   "scripts": {
+    "start": "bun run build && NODE_ENV=production bun run --filter '@portyx/daemon' start",
     "dev": "bun run --filter '*' dev",
     "dev:web": "bun run --filter '@portyx/web' dev",
     "dev:daemon": "bun run --filter '@portyx/daemon' dev",

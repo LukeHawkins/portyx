@@ -4,6 +4,7 @@ import { SettingsDialog } from "@web/components/settings-dialog";
 import { Wallpaper } from "@web/components/wallpaper";
 import { useApplyTheme } from "@web/hooks/use-apply-theme";
 import { useDaemonEvents } from "@web/hooks/use-daemon-events";
+import { Agentation } from "agentation";
 import { useState } from "react";
 
 export function App() {
@@ -18,6 +19,7 @@ export function App() {
       <Dashboard />
       <ControlsStrip onSettingsOpen={() => setSettingsOpen(true)} />
       {settingsOpen && <SettingsDialog onClose={() => setSettingsOpen(false)} />}
+      {import.meta.env.DEV && <Agentation />}
     </>
   );
 }
