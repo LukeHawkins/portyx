@@ -16,6 +16,8 @@ let art: NowPlayingArtwork | null;
 
 function probes(): NowPlayingProbes {
   return {
+    // The routes read the seeded snapshot; the live stream is irrelevant here.
+    stream: () => () => {},
     read: async () => raw,
     artwork: async () => art,
     control: async (cmd) => {
@@ -31,7 +33,7 @@ beforeEach(async () => {
   issued = [];
   raw = { title: "Song", artist: "Band", duration: 200, elapsed: 12, playing: true };
   art = { data: new Uint8Array([1, 2, 3, 4]), contentType: "image/png" };
-  const nowPlaying = new NowPlayingMonitor(store, bus, { probes: probes() });
+  const nowPlaying = new NowPlayingMonitor(bus, { probes: probes() });
   await nowPlaying.refresh(); // seed the snapshot the routes read
   app = createApp(store, bus, { nowPlaying });
 });
@@ -59,7 +61,7 @@ test("GET /api/nowplaying/artwork 404s when there's no artwork", async () => {
   const store = new ConfigStore(dir);
   const bus = new EventBus();
   art = null;
-  const nowPlaying = new NowPlayingMonitor(store, bus, { probes: probes() });
+  const nowPlaying = new NowPlayingMonitor(bus, { probes: probes() });
   await nowPlaying.refresh();
   const bare = createApp(store, bus, { nowPlaying });
   expect((await bare.request("/api/nowplaying/artwork")).status).toBe(404);

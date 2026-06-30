@@ -1,5 +1,11 @@
 import { expect, test } from "bun:test";
-import { defaultProbes, NowPlayingError, parseArtwork, parseNowPlaying } from "./nowplaying";
+import {
+  applyStreamLine,
+  defaultProbes,
+  NowPlayingError,
+  parseArtwork,
+  parseNowPlaying,
+} from "./nowplaying";
 
 /** Build a `media-control get` JSON payload from a partial set of fields. */
 function payload(fields: Record<string, unknown>): string {
@@ -29,6 +35,31 @@ test("parses a full playing track", () => {
 test("a non-numeric position field is dropped, not crashed on", () => {
   const stdout = payload({ title: "Track", elapsedTime: "NaNsense", playing: true });
   expect(parseNowPlaying(stdout)?.elapsed).toBeUndefined();
+});
+
+test("the position timestamp is carried through as epoch-ms elapsedAt", () => {
+  const stdout = payload({
+    title: "Track",
+    elapsedTime: 63.2,
+    timestamp: "2026-06-30T17:33:33Z",
+    playing: true,
+  });
+  expect(parseNowPlaying(stdout)).toMatchObject({
+    elapsed: 63.2,
+    elapsedAt: Date.parse("2026-06-30T17:33:33Z"),
+  });
+});
+
+test("an invalid timestamp leaves elapsedAt unset (client anchors at receipt)", () => {
+  const stdout = payload({
+    title: "Track",
+    elapsedTime: 10,
+    timestamp: "not-a-date",
+    playing: true,
+  });
+  const raw = parseNowPlaying(stdout);
+  expect(raw?.elapsed).toBe(10);
+  expect(raw?.elapsedAt).toBeUndefined();
 });
 
 test("the explicit playing:false flag means paused", () => {
@@ -105,4 +136,62 @@ test("no artwork: missing/empty/malformed output is null", () => {
 test("the control allowlist rejects an unknown verb before spawning anything", () => {
   // Defence in depth alongside the route validation — never shell out a stray verb.
   expect(defaultProbes.control("rm -rf" as never)).rejects.toBeInstanceOf(NowPlayingError);
+});
+
+// --- media-control stream merging ---------------------------------------------
+
+test("a diff:false line replaces accumulated stream state", () => {
+  const acc = { title: "Old", playing: true };
+  const next = applyStreamLine(
+    acc,
+    JSON.stringify({ type: "data", diff: false, payload: { title: "New", playing: false } }),
+  );
+  expect(parseNowPlaying(JSON.stringify(next))).toMatchObject({ title: "New", playing: false });
+});
+
+test("a diff:true line merges only the changed keys onto accumulated state", () => {
+  let acc: Record<string, unknown> = {};
+  acc = applyStreamLine(
+    acc,
+    JSON.stringify({
+      type: "data",
+      diff: false,
+      payload: { title: "Song", artist: "Band", playing: false },
+    }),
+  );
+  // A bare play flip — the position arrives in a later diff, like media-control does.
+  acc = applyStreamLine(
+    acc,
+    JSON.stringify({ type: "data", diff: true, payload: { playing: true } }),
+  );
+  expect(acc).toMatchObject({ title: "Song", artist: "Band", playing: true });
+  acc = applyStreamLine(
+    acc,
+    JSON.stringify({
+      type: "data",
+      diff: true,
+      payload: { elapsedTime: 12, timestamp: "2026-06-30T18:03:31Z" },
+    }),
+  );
+  expect(parseNowPlaying(JSON.stringify(acc))).toMatchObject({
+    title: "Song",
+    playing: true,
+    elapsed: 12,
+    elapsedAt: Date.parse("2026-06-30T18:03:31Z"),
+  });
+});
+
+test("an empty diff:false payload clears the accumulated track", () => {
+  let acc: Record<string, unknown> = { title: "Song", playing: true };
+  acc = applyStreamLine(acc, JSON.stringify({ type: "data", diff: false, payload: {} }));
+  expect(parseNowPlaying(JSON.stringify(acc))).toBeNull();
+});
+
+test("noise lines (blank, malformed, non-data) return the same accumulator reference", () => {
+  const acc = { title: "Song", playing: true };
+  expect(applyStreamLine(acc, "")).toBe(acc);
+  expect(applyStreamLine(acc, "  ")).toBe(acc);
+  expect(applyStreamLine(acc, "not json")).toBe(acc);
+  expect(applyStreamLine(acc, JSON.stringify({ type: "ping" }))).toBe(acc);
+  expect(applyStreamLine(acc, JSON.stringify({ type: "data" }))).toBe(acc); // no payload
 });

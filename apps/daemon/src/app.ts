@@ -82,7 +82,7 @@ export function createApp(store: ConfigStore, bus: EventBus, options: AppOptions
   const monitor = options.monitor ?? new ServiceMonitor(store, bus);
   const shortcutIcons = options.shortcutIcons ?? new ShortcutIcons();
   const shortcutMonitor = options.shortcutMonitor ?? new ShortcutMonitor(store, bus, shortcutIcons);
-  const nowPlaying = options.nowPlaying ?? new NowPlayingMonitor(store, bus);
+  const nowPlaying = options.nowPlaying ?? new NowPlayingMonitor(bus);
   const weather = options.weather ?? new WeatherService(store, bus);
   const todos = options.todos ?? new TodoSync(new TodoStore(), bus);
 
@@ -148,10 +148,11 @@ export const shortcutMonitor = new ShortcutMonitor(store, bus, shortcutIcons);
 
 /**
  * The running daemon's Now Playing engine. Exported so the server entry starts
- * its poll loop after binding — inert until then (no `media-control` calls at
- * construction), so importing this module in tests spins no real poll loop.
+ * its `media-control stream` subscription after binding — inert until then (no
+ * `media-control` calls at construction), so importing this module in tests
+ * spins no real stream.
  */
-export const nowPlaying = new NowPlayingMonitor(store, bus);
+export const nowPlaying = new NowPlayingMonitor(bus);
 
 /**
  * The running daemon's weather service. Exported so the server entry starts its

@@ -18,8 +18,16 @@ export interface NowPlayingTrack {
   playing: boolean;
   /** Total track length in seconds, when known. */
   duration?: number;
-  /** Playback position in seconds at the moment this snapshot was published. */
+  /** Playback position in seconds *as measured at* `elapsedAt`. */
   elapsed?: number;
+  /**
+   * Epoch ms (system clock) when `elapsed` was sampled — `media-control`'s
+   * `timestamp`. The client computes the live position as
+   * `elapsed + (Date.now() - elapsedAt)/1000` while playing, so the bar stays
+   * correct regardless of SSE/render delay. Absent when no timestamp was
+   * reported, in which case the client anchors at receipt time instead.
+   */
+  elapsedAt?: number;
 }
 
 /** The Now Playing snapshot — the `/api/nowplaying` body and the SSE `nowplaying` payload. */

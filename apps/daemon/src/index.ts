@@ -9,11 +9,11 @@ const hostname = "127.0.0.1";
 const defaultPort = process.env.NODE_ENV === "production" ? 37292 : 37291;
 const port = Number(process.env.DAEMON_PORT) || defaultPort;
 
-// Gate the hot poll loops on whether any tab is watching. The service scan and
-// Now Playing poll run every few seconds, so for an always-on new-tab page the
-// big idle-CPU win is to pause them when no `/api/events` client is connected
-// and resume (with an immediate refresh) the moment one is — keeping the daemon
-// near-zero CPU in the common case (no tab open). See ARCHITECTURE.md.
+// Gate the live engines on whether any tab is watching: the service scan (poll),
+// the to-do/Reminders poll, and the Now Playing `media-control stream`. For an
+// always-on new-tab page the big idle-CPU win is to stop them when no `/api/events`
+// client is connected and resume the moment one is — keeping the daemon near-zero
+// CPU in the common case (no tab open). See ARCHITECTURE.md.
 bus.onActivity(
   () => {
     monitor.start();

@@ -1,5 +1,4 @@
 import type { NowPlayingCommand, NowPlayingState, NowPlayingTrack } from "@shared";
-import type { ConfigStore } from "./config-store";
 import type { EventBus } from "./event-bus";
 import {
   defaultProbes,
@@ -7,54 +6,65 @@ import {
   type NowPlayingProbes,
   type NowPlayingRaw,
 } from "./nowplaying";
-import { PollLoop } from "./poll-loop";
 
-/** Fallback poll interval when the config doesn't specify one. */
-const DEFAULT_INTERVAL_MS = 5_000;
+/**
+ * How long to wait for a burst of stream events to settle before publishing.
+ * `media-control` reports a play/pause as two events ~ms apart (the `playing`
+ * flip, then a fresh `elapsedTime`/`timestamp`); coalescing collapses them into
+ * one push carrying the correct position, and likewise smooths track-change
+ * bursts. Imperceptible (the play button is optimistic anyway).
+ */
+const COALESCE_MS = 150;
 
 export interface NowPlayingMonitorOptions {
-  /** Native surface — defaulted to the real `nowplaying-cli` one; tests inject fakes. */
+  /** Native surface — defaulted to the real `media-control` one; tests inject fakes. */
   probes?: NowPlayingProbes;
-  /** Fixed poll interval (ms). When unset, each cycle reads it from the config. */
-  intervalMs?: number;
+  /** Stream-event coalescing window (ms). Tests set 0 to flush promptly. */
+  coalesceMs?: number;
 }
 
 /**
- * The Now Playing engine — the media analogue of `ServiceMonitor`. On a cheap
- * interval it reads the current track from `nowplaying-cli` and pushes it over
- * SSE, but only when something the dashboard cares about changes: the track
- * identity, play/pause, duration, or artwork. The elapsed position advances
- * every poll, so it's deliberately *excluded* from that change check — otherwise
- * every tick would publish; the client interpolates the progress bar between
- * pushes instead. `state` is still refreshed every poll so a fresh GET (and the
- * SSE connect snapshot) carries an up-to-date position. Artwork bytes are fetched
- * once per track (a separate, heavier `nowplaying-cli` call) and held in memory
- * for the `/artwork` route to serve, cache-busted by a content hash so the tile
- * cross-fades on change. Constructed inert (no timers); `start()` begins the loop.
+ * The Now Playing engine — the media analogue of `ServiceMonitor`, but **push,
+ * not poll**. `start()` subscribes to `media-control stream`, a long-lived
+ * process that emits an event only when the track, play state, or position
+ * actually changes — so there's no per-second traffic and the daemon idles near
+ * zero. Each event is folded into `state` and published over SSE when a
+ * significant field changes; because position changes are now discrete events
+ * (a seek, or the fresh `elapsedTime` that accompanies play/pause) rather than a
+ * value the daemon samples on a clock, the position anchor (`elapsed` +
+ * `elapsedAt`) *is* part of the change check — the client interpolates the bar
+ * forward from that anchor between events. Events are coalesced over a short
+ * window so the two-event play/pause burst publishes once with the right
+ * position. Artwork bytes are fetched once per track (a separate `media-control
+ * get`) and held in memory for `/artwork` to serve, cache-busted by a content
+ * hash. A one-shot `read()` seeds `state` at `start()` so a GET / SSE-connect
+ * snapshot has data before the first stream event. Constructed inert; `start()`
+ * begins streaming, `stop()` ends it (idle gating — see ARCHITECTURE.md).
  */
 export class NowPlayingMonitor {
-  private readonly store: ConfigStore;
   private readonly bus: EventBus;
   private readonly probes: NowPlayingProbes;
-  private readonly fixedInterval?: number;
+  private readonly coalesceMs: number;
 
   private snapshot: NowPlayingState = { track: null };
-  private intervalMs = DEFAULT_INTERVAL_MS;
-  private readonly loop: PollLoop;
-
-  /** What changed-detection compares — everything but the always-moving elapsed. */
+  /** What changed-detection compares — every significant field, incl. the position anchor. */
   private signature = "";
   /** The current track's identity (title/artist/album), to know when to re-fetch art. */
   private artworkIdentity: string | null = null;
   /** The current artwork bytes + a content hash for the cache-busting URL. */
   private currentArtwork: (NowPlayingArtwork & { hash: string }) | null = null;
 
-  constructor(store: ConfigStore, bus: EventBus, options: NowPlayingMonitorOptions = {}) {
-    this.store = store;
+  /** Unsubscribe from the live stream while running; `null` when stopped. */
+  private stopStream: (() => void) | null = null;
+  /** Coalescing timer + the latest stream state awaiting publish. */
+  private coalesceTimer: ReturnType<typeof setTimeout> | null = null;
+  private pendingRaw: NowPlayingRaw | null = null;
+  private hasPending = false;
+
+  constructor(bus: EventBus, options: NowPlayingMonitorOptions = {}) {
     this.bus = bus;
     this.probes = options.probes ?? defaultProbes;
-    this.fixedInterval = options.intervalMs;
-    this.loop = new PollLoop({ tick: () => this.refresh(), intervalMs: () => this.intervalMs });
+    this.coalesceMs = options.coalesceMs ?? COALESCE_MS;
   }
 
   /** The latest snapshot — what a freshly-connected SSE client / GET is given. */
@@ -67,34 +77,75 @@ export class NowPlayingMonitor {
     return this.currentArtwork;
   }
 
-  /** Begin the poll loop (immediate first read). Idempotent; cycles never overlap. */
-  start(): void {
-    // Reset so the first poll after a reconnect always publishes fresh state —
-    // without this, a same-track resume would silently skip the SSE push and
-    // leave the client with a stale elapsed position.
-    this.signature = "";
-    this.loop.start();
+  /** Whether the stream subscription is live (handy for gating / diagnostics). */
+  get active(): boolean {
+    return this.stopStream !== null;
   }
 
-  /** Stop the poll loop and release the pending timer. */
+  /** Begin streaming live state. Idempotent. Seeds an immediate snapshot first. */
+  start(): void {
+    if (this.stopStream) return;
+    // Reset so the first state after a (re)start always publishes — without this a
+    // same-track resume would match the signature and leave the client on a stale
+    // position from the on-connect snapshot.
+    this.signature = "";
+    // Seed synchronously-ish so a GET / SSE-connect before the first stream event
+    // still carries the current track; failures are swallowed (never crash start).
+    void this.refresh().catch(() => {});
+    this.stopStream = this.probes.stream((raw) => this.onStreamState(raw));
+  }
+
+  /** Stop streaming and release the coalescing timer so nothing outlives the monitor. */
   stop(): void {
-    this.loop.stop();
+    this.stopStream?.();
+    this.stopStream = null;
+    if (this.coalesceTimer) {
+      clearTimeout(this.coalesceTimer);
+      this.coalesceTimer = null;
+    }
+    this.hasPending = false;
   }
 
   /**
-   * Run one poll cycle and return the (always position-fresh) snapshot. Publishes
-   * a `nowplaying` event only when the significant fields change. Safe to call
-   * directly (e.g. right after a transport command) to refresh immediately.
+   * Read the current state once and ingest it. Used to seed at `start()` and by
+   * tests to drive the engine without a real stream. The live path is the stream.
    */
   async refresh(): Promise<NowPlayingState> {
-    const config = await this.store.read();
-    this.intervalMs = this.fixedInterval ?? config.settings.intervals.nowPlaying;
+    return this.ingest(await this.probes.read());
+  }
 
-    const raw = await this.probes.read();
+  /**
+   * Run a transport command and return immediately — fire-and-forget. The live
+   * stream pushes the resulting state (a play/pause within ms; a next/previous
+   * track-change once macOS loads it), so there's no blocking re-poll to lock the
+   * UI. (The old polling engine had to re-`get` up to ~6 s after every press.)
+   */
+  async control(command: NowPlayingCommand): Promise<void> {
+    await this.probes.control(command);
+  }
+
+  /** Buffer the latest stream state and (re)arm the coalescing timer. */
+  private onStreamState(raw: NowPlayingRaw | null): void {
+    this.pendingRaw = raw;
+    this.hasPending = true;
+    if (this.coalesceTimer) clearTimeout(this.coalesceTimer);
+    this.coalesceTimer = setTimeout(() => {
+      this.coalesceTimer = null;
+      if (!this.hasPending) return;
+      this.hasPending = false;
+      void this.ingest(this.pendingRaw).catch(() => {});
+    }, this.coalesceMs);
+  }
+
+  /**
+   * Fold one resolved state into the snapshot: build the view track (fetching
+   * artwork on a track change), refresh `state`, and publish a `nowplaying` event
+   * when a significant field changes.
+   */
+  private async ingest(raw: NowPlayingRaw | null): Promise<NowPlayingState> {
     const track: NowPlayingTrack | null = raw ? await this.toTrack(raw) : null;
     this.snapshot = { track };
 
-    // Identity + everything but elapsed: the bits a push needs to react to.
     const signature = track
       ? JSON.stringify({
           title: track.title,
@@ -102,6 +153,8 @@ export class NowPlayingMonitor {
           album: track.album,
           playing: track.playing,
           duration: track.duration,
+          elapsed: track.elapsed,
+          elapsedAt: track.elapsedAt,
           artworkUrl: track.artworkUrl,
         })
       : "";
@@ -110,24 +163,6 @@ export class NowPlayingMonitor {
       this.bus.publish({ type: "nowplaying", data: this.snapshot });
     }
     return this.snapshot;
-  }
-
-  /** Run a transport command, then refresh so the new play state pushes at once. */
-  async control(command: NowPlayingCommand): Promise<void> {
-    await this.probes.control(command);
-    await this.refresh();
-    // next/previous load a new track asynchronously on macOS — the immediate
-    // refresh above often still sees the old track. Short-poll until the
-    // signature changes (i.e. the track flipped) or we give up after 4 attempts
-    // ~600 ms apart. Each refresh is ~1 s (media-control latency), so this
-    // covers up to ~6 s of OS settling time without busy-spinning.
-    if (command === "next" || command === "previous") {
-      const prevSignature = this.signature;
-      for (let i = 0; i < 4 && this.signature === prevSignature; i++) {
-        await new Promise<void>((r) => setTimeout(r, 600));
-        await this.refresh();
-      }
-    }
   }
 
   /** Build the view track, fetching artwork only when the track identity changed. */
@@ -144,6 +179,7 @@ export class NowPlayingMonitor {
     if (raw.album) track.album = raw.album;
     if (raw.duration !== undefined) track.duration = raw.duration;
     if (raw.elapsed !== undefined) track.elapsed = raw.elapsed;
+    if (raw.elapsedAt !== undefined) track.elapsedAt = raw.elapsedAt;
     if (this.currentArtwork)
       track.artworkUrl = `/api/nowplaying/artwork?v=${this.currentArtwork.hash}`;
     return track;
