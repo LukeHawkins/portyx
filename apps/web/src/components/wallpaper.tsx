@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import type { CSSProperties } from "react";
 import { fetchConfig, fetchWallpapers, wallpaperUrl } from "@web/lib/api";
 
 /**
@@ -12,6 +13,7 @@ export function Wallpaper() {
   const wallpapers = useQuery({ queryKey: ["wallpapers"], queryFn: fetchWallpapers });
 
   const selected = config.data?.settings.wallpaper ?? wallpapers.data?.wallpapers[0] ?? null;
+  const overlayOpacity = config.data?.settings.overlayOpacity ?? 1;
 
   return (
     <div
@@ -26,7 +28,10 @@ export function Wallpaper() {
           className="wallpaper-img absolute inset-0 h-full w-full object-cover"
         />
       )}
-      <div className="wallpaper-scrim absolute inset-0" />
+      <div
+        className="wallpaper-scrim absolute inset-0"
+        style={{ "--scrim-alpha": overlayOpacity } as CSSProperties}
+      />
     </div>
   );
 }

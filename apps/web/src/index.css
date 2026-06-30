@@ -144,11 +144,11 @@
   background:
     linear-gradient(
       to bottom,
-      oklch(0.1 0.012 265 / 0.62),
-      oklch(0.1 0.012 265 / 0.5) 45%,
-      oklch(0.1 0.012 265 / 0.74)
+      oklch(0.1 0.012 265 / calc(0.62 * var(--scrim-alpha, 1))),
+      oklch(0.1 0.012 265 / calc(0.5  * var(--scrim-alpha, 1))) 45%,
+      oklch(0.1 0.012 265 / calc(0.74 * var(--scrim-alpha, 1)))
     ),
-    radial-gradient(150% 125% at 50% 42%, transparent 26%, oklch(0.07 0.01 265 / 0.82));
+    radial-gradient(150% 125% at 50% 42%, transparent 26%, oklch(0.07 0.01 265 / calc(0.82 * var(--scrim-alpha, 1))));
 }
 
 /* --- Bento layout (DESIGN.md §2) ---------------------------------------- */

@@ -85,16 +85,19 @@ function validateGateway(value: unknown): SettingsPatch["gateway"] {
     if (typeof value.baseUrl !== "string") {
       throw new ValidationError("gateway.baseUrl must be a string");
     }
-    let url: URL;
-    try {
-      url = new URL(value.baseUrl);
-    } catch {
-      throw new ValidationError("gateway.baseUrl must be a valid URL");
-    }
-    // Only http(s) — `new URL()` happily parses `file:`/`javascript:`, and the SPA
-    // uses this as a fetch base (mirrors the shortcut-launch scheme check).
-    if (url.protocol !== "http:" && url.protocol !== "https:") {
-      throw new ValidationError("gateway.baseUrl must be an http or https URL");
+    // Empty string = use the same-origin proxy (Vite in dev, daemon in prod).
+    if (value.baseUrl !== "") {
+      let url: URL;
+      try {
+        url = new URL(value.baseUrl);
+      } catch {
+        throw new ValidationError("gateway.baseUrl must be a valid URL or empty string");
+      }
+      // Only http(s) — `new URL()` happily parses `file:`/`javascript:`, and the SPA
+      // uses this as a fetch base (mirrors the shortcut-launch scheme check).
+      if (url.protocol !== "http:" && url.protocol !== "https:") {
+        throw new ValidationError("gateway.baseUrl must be an http or https URL");
+      }
     }
     out.baseUrl = value.baseUrl;
   }
@@ -133,6 +136,14 @@ export function validateSettingsPatch(body: unknown): SettingsPatch {
       case "gateway":
         patch.gateway = validateGateway(body.gateway);
         break;
+      case "overlayOpacity": {
+        const op = assertFiniteNumber(body.overlayOpacity, "overlayOpacity");
+        if (op < 0 || op > 2) {
+          throw new ValidationError("overlayOpacity must be between 0 and 2");
+        }
+        patch.overlayOpacity = op;
+        break;
+      }
       default:
         throw new ValidationError(`unknown settings field: ${key}`);
     }
