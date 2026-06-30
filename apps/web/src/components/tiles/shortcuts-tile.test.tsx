@@ -1,8 +1,8 @@
 import { afterEach, expect, test } from "bun:test";
-import type { ShortcutsResponse } from "@shared";
+import type { ShortcutsResponse, ShortcutView } from "@shared";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { ShortcutsTile } from "@web/components/tiles/shortcuts-tile";
+import { ShortcutIcon, ShortcutsTile } from "@web/components/tiles/shortcuts-tile";
 
 // RTL's auto-cleanup doesn't fire under bun:test (see services-tile.test.tsx).
 afterEach(cleanup);
@@ -79,4 +79,32 @@ test("the add form exposes kind toggle and target field", () => {
   expect(screen.getByText("App")).toBeTruthy();
   // The pin toggle makes a shortcut reachable from the quick-launch row.
   expect(screen.getByText("Pin to quick launch")).toBeTruthy();
+});
+
+test("ShortcutIcon recovers from a load failure when the icon URL changes", () => {
+  const base: ShortcutView = {
+    id: "1",
+    kind: "url",
+    target: "https://a.test",
+    category: "Dev",
+    pinned: false,
+    name: "Acme",
+  };
+  // Absolute URLs: happy-dom resolves an <img src> against `about:blank` and a
+  // *relative* URL throws there, which would dispatch a synchronous `error` and
+  // pre-empt the case under test (image file-loading is off, so no real fetch).
+  const { container, rerender } = render(
+    <ShortcutIcon shortcut={{ ...base, iconUrl: "http://host/old.png" }} />,
+  );
+  const img = container.querySelector("img");
+  if (!img) throw new Error("expected an img");
+  expect(img.getAttribute("src")).toBe("http://host/old.png");
+
+  // Simulate the favicon failing to load → falls back to the letter glyph.
+  fireEvent.error(img);
+  expect(container.querySelector("img")).toBeNull();
+
+  // Editing the icon URL must clear the stuck failure and try the new source.
+  rerender(<ShortcutIcon shortcut={{ ...base, iconUrl: "http://host/new.png" }} />);
+  expect(container.querySelector("img")?.getAttribute("src")).toBe("http://host/new.png");
 });

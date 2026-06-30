@@ -163,7 +163,7 @@ Goal: close the gaps surfaced by the full-build review — one real correctness 
 
 - [x] **Test `use-daemon-events.ts`** — the SSE hook is the heart of the live channel and currently has no test. While there, **guard each per-event `JSON.parse`** (`use-daemon-events.ts` listeners) in try/catch so one malformed `data` frame can't throw in the handler and silently drop the delta; add `source.onerror` to track connection state for an offline indicator. Test: feed good + malformed frames via a fake `EventSource`, assert good deltas apply and a bad frame is swallowed.
 
-- [ ] **Reset image-error state when the source URL changes** — `apps/web/src/components/tiles/shortcuts-tile.tsx` `ShortcutIcon`: after a load failure the fallback glyph sticks even if `iconUrl` is later edited (no remount key, unlike Now Playing's keyed artwork). Fix: key the `img`/component on `shortcut.iconUrl` or reset `failed` in an effect on URL change. Add a test.
+- [x] **Reset image-error state when the source URL changes** — `apps/web/src/components/tiles/shortcuts-tile.tsx` `ShortcutIcon`: after a load failure the fallback glyph sticks even if `iconUrl` is later edited (no remount key, unlike Now Playing's keyed artwork). Fix: key the `img`/component on `shortcut.iconUrl` or reset `failed` in an effect on URL change. Add a test.
 
 - [ ] **Add a route test for `wallpapers.ts`** (currently untested) — at minimum the happy path + the `basename` path-traversal rejection (`wallpaper-store.ts:81`), so that guard is locked down by a test.
 

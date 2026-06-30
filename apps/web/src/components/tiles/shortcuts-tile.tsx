@@ -215,14 +215,18 @@ function ShortcutItem({ shortcut, editing, busy, onLaunch, onEdit, onRemove }: S
 
 /** The favicon image, falling back to a tinted letter glyph (apps, or a failed fetch). */
 export function ShortcutIcon({ shortcut }: { shortcut: ShortcutView }) {
-  const [failed, setFailed] = useState(false);
+  // Track *which* URL failed, not a bare flag: deriving `failed` from a match
+  // means an edited/replaced `iconUrl` auto-clears the failure (no stuck glyph)
+  // without an effect — the new URL simply doesn't equal the failed one.
+  const [failedUrl, setFailedUrl] = useState<string | null>(null);
+  const failed = failedUrl !== null && failedUrl === shortcut.iconUrl;
   if (shortcut.iconUrl && !failed) {
     return (
       <img
         src={shortcut.iconUrl}
         alt=""
         className="size-6 rounded"
-        onError={() => setFailed(true)}
+        onError={() => setFailedUrl(shortcut.iconUrl ?? null)}
       />
     );
   }
