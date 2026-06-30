@@ -8,6 +8,7 @@ export {
   type ShortcutPatch,
 } from "./config-store";
 export { EventBus } from "./event-bus";
+export { createMutex, type Mutex } from "./mutex";
 export {
   defaultProbes as defaultNowPlayingProbes,
   type NowPlayingArtwork,
