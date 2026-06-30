@@ -47,8 +47,10 @@ function nowSeconds(): number {
  * a blurred second-hand glow that traces the card edge (DESIGN.md §6).
  *
  * Two SVG layers with preserveAspectRatio="none" so marks and hand warp to
- * match the card's actual shape. The hand moves via requestAnimationFrame with
- * direct SVG DOM mutation — no React re-renders per frame, smooth 60 fps sweep.
+ * match the card's actual shape. The hand moves via a ~10 fps timer with direct
+ * DOM mutation (transform only) — no React re-renders, and stopped entirely
+ * while the tab is hidden. 10 fps is ample for an ambient glow and a fraction of
+ * a 60 fps rAF loop's cost on an always-on tab.
  */
 export function ClockSweep() {
   const show = useUiStore((s) => s.showClockSweep);
@@ -61,18 +63,20 @@ export function ClockSweep() {
     const wrapper = el.parentElement;
     if (!wrapper) return;
 
-    let raf: number;
     let W = wrapper.offsetWidth || 1;
     let H = wrapper.offsetHeight || 1;
 
     const ro = new ResizeObserver((entries) => {
       const rect = entries[0]?.contentRect;
-      if (rect) { W = rect.width; H = rect.height; }
+      if (rect) {
+        W = rect.width;
+        H = rect.height;
+      }
     });
     ro.observe(wrapper);
 
-    function tick() {
-      if (!el) return;
+    // Position the hand for the current second.
+    const draw = () => {
       const angle = (nowSeconds() / 60) * TWO_PI;
       const s = Math.sin(angle);
       const c = Math.cos(angle);
@@ -84,18 +88,28 @@ export function ClockSweep() {
       // right-pointing orientation. scaleX shrinks width:100% to exactly t px.
       // Only `transform` changes → compositor-only, no repaint, no residue.
       el.style.transform = `rotate(${(angle * 180) / Math.PI - 90}deg) scaleX(${t / W})`;
-      raf = requestAnimationFrame(tick);
-    }
+    };
 
-    function onVisibility() {
-      if (document.hidden) cancelAnimationFrame(raf);
-      else raf = requestAnimationFrame(tick);
-    }
+    // ~10 fps via a timer, not a 60 fps rAF loop: ample for an ambient glow and a
+    // fraction of the cost on an always-on tab. Stopped entirely while hidden.
+    let timer: ReturnType<typeof setInterval> | undefined;
+    const startLoop = () => {
+      if (timer !== undefined) return;
+      draw();
+      timer = setInterval(draw, 100);
+    };
+    const stopLoop = () => {
+      if (timer !== undefined) {
+        clearInterval(timer);
+        timer = undefined;
+      }
+    };
+    const onVisibility = () => (document.hidden ? stopLoop() : startLoop());
 
     document.addEventListener("visibilitychange", onVisibility);
-    raf = requestAnimationFrame(tick);
+    if (!document.hidden) startLoop();
     return () => {
-      cancelAnimationFrame(raf);
+      stopLoop();
       ro.disconnect();
       document.removeEventListener("visibilitychange", onVisibility);
     };

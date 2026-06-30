@@ -253,33 +253,18 @@
 }
 
 /* --- Motion & accessibility (DESIGN.md §6) ------------------------------ */
-/* Slow wallpaper drift — atmosphere, not chrome. The scale also hides the edges
-   the translate would otherwise reveal. */
+/* The wallpaper is held static (a slight scale just hides any sub-pixel edge).
+   It used to drift slowly, but on an always-on tab that forced every glass
+   card's backdrop-blur to re-sample and re-blur the moving wallpaper *every
+   frame* — heavy, continuous GPU compositing for motion almost nobody noticed.
+   Static lets each card's blur cache once, dropping idle GPU cost to ~zero. */
 .wallpaper-img {
-  animation: wallpaper-drift 64s ease-in-out infinite;
+  transform: scale(1.06);
 }
 
-/* Stop the drift compositing while the tab is hidden (`data-tab-hidden` is set by
-   use-daemon-events). Browsers already throttle hidden tabs; this is belt-and-
-   suspenders for a new-tab page that's opened and abandoned. */
-[data-tab-hidden] .wallpaper-img {
-  animation-play-state: paused;
-}
-
-@keyframes wallpaper-drift {
-  0%,
-  100% {
-    transform: scale(1.06) translate3d(0, 0, 0);
-  }
-  50% {
-    transform: scale(1.12) translate3d(-1.6%, -1.1%, 0);
-  }
-}
-
-/* Reduce motion: kill drift + entrance, keep instant state. */
+/* Reduce motion: kill the entrance + cross-fade, keep instant state. */
 @media (prefers-reduced-motion: reduce) {
   .glass,
-  .wallpaper-img,
   .np-fade {
     animation: none;
   }

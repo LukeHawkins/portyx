@@ -236,13 +236,24 @@ When a shortcut is marked `pinned: true`, it is **excluded from the right-rail g
 
 ## SSE connection is visibility-gated on the client (perf audit)
 
-`useDaemonEvents` (`apps/web/src/hooks/use-daemon-events.ts`) holds the `/api/events` EventSource **only while the tab is visible**: it closes the stream on `document.hidden` and reconnects on show (via a `visibilitychange` listener). **Why:** the daemon already stops every monitor when its SSE subscriber count hits zero (idle gating, see ARCHITECTURE.md), but a *backgrounded* new-tab page used to keep its stream open and pin the `lsof`/`media-control` loops on for a tab nobody was looking at. Closing the stream when hidden is the lever that lets the existing gating actually fire — it's the single biggest idle-CPU win and the reason the daemon needed no changes. The same handler toggles a `data-tab-hidden` root attribute that pauses the wallpaper drift (`animation-play-state: paused`) while hidden. On reconnect, TanStack Query's `staleTime: Infinity` keeps the last values so the tab repaints from cache instantly while the daemon's on-connect snapshot refreshes it (no blank flash).
+`useDaemonEvents` (`apps/web/src/hooks/use-daemon-events.ts`) holds the `/api/events` EventSource **only while the tab is visible**: it closes the stream on `document.hidden` and reconnects on show (via a `visibilitychange` listener). **Why:** the daemon already stops every monitor when its SSE subscriber count hits zero (idle gating, see ARCHITECTURE.md), but a *backgrounded* new-tab page used to keep its stream open and pin the `lsof`/`media-control` loops on for a tab nobody was looking at. Closing the stream when hidden is the lever that lets the existing gating actually fire — it's the single biggest idle-CPU win and the reason the daemon needed no changes. The same handler sets a `data-tab-hidden` root attribute — a cheap, general "tab hidden" marker (it used to pause the wallpaper drift, now removed for performance; the clock sweep pauses via its own visibility listener, so nothing reads it today). On reconnect, TanStack Query's `staleTime: Infinity` keeps the last values so the tab repaints from cache instantly while the daemon's on-connect snapshot refreshes it (no blank flash).
 
 **Deliberate non-bugs:** `connected` stays `true` while hidden (invisible anyway, and avoids an offline-flash on return); instant disconnect (no grace period) means rapid tab-flipping re-spawns the monitors each show — acceptable until it proves annoying.
 
 **Rejected:** a grace-period before disconnecting (premature; revisit if churn bites); keeping the stream open while hidden (defeats the daemon's idle gating); the audit's suggested wallpaper fix that toggled `animation-play-state` on `document.documentElement` (wrong element — the animation lives on `.wallpaper-img`); pre-computing the per-tile `--stagger` style objects (`dashboard.tsx`) — tiles aren't memoised, so the allocation has zero measurable cost.
 
 **Audit verdict (for future passes):** the daemon (`apps/daemon`) is already optimal for 24/7 idle — gated loops, debounced publishes, disk-cached favicons/artwork/wallpapers, clean timer/listener teardown, IPv4-first probing. Don't "optimise" it without a measured reason.
+
+## Always-on tab: no perpetual animation (idle GPU)
+
+The dashboard is a new-tab page open all day, so the binding constraint isn't the daemon (near-0% idle) but the **browser tab's GPU compositing** — anything that animates *continuously* recomposites forever, and a busy WindowServer is what a measured perf pass surfaced (alongside unrelated corporate MDM/EDR agents that dominate the machine). Two perpetual effects were removed/throttled:
+
+- **Wallpaper is static**, not drifting. A 64s `wallpaper-drift` loop sat *behind* ~8 glass cards that each apply `backdrop-filter: blur(22px)`; backdrop-blur over a **moving** backdrop can't be cached, so every frame re-sampled and re-blurred the wallpaper ×8 — continuous heavy GPU. Static wallpaper → each blur computes once and caches → ~zero idle GPU, with no perceptible visual loss (the drift was imperceptibly slow).
+- **Clock sweep runs at ~10 fps** (`setInterval(…, 100)`), not a 60 fps `requestAnimationFrame` loop, and stops while the tab is hidden. The ambient second-hand glow looks identical at 10 fps for a fraction of the per-frame cost.
+
+**Why not just `prefers-reduced-motion`?** That's user-/OS-gated and all-or-nothing; the point is the *default* must be light for an always-on surface. Reduced-motion still applies (kills the entrance + cross-fades) on top.
+
+**Rejected:** keeping the smooth 60 fps sweep (continuous main-thread + GPU cost for a second hand); dropping `backdrop-filter` for a flat fill (the frosted glass is core to the identity, and it's cheap once the backdrop is static); a settings toggle per effect (the lightweight default is the right answer, not a knob).
 
 ## To-do list: synced with Apple Reminders, cache-first (Phase 12)
 

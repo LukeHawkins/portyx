@@ -83,9 +83,11 @@ export function useDaemonEvents(): void {
       source = null;
     };
 
-    // Tab-visibility gate. Also pauses non-essential motion (see `.wallpaper-img`
-    // in index.css) via a root attribute so the wallpaper drift can't composite
-    // while hidden.
+    // Tab-visibility gate: closes the SSE stream while hidden (the lever that
+    // idles the daemon). Also sets a `data-tab-hidden` root attribute — a cheap,
+    // general "tab hidden" marker for any motion that wants to pause off-screen
+    // (the wallpaper is now static, and the clock sweep pauses via its own
+    // visibility listener, so nothing reads it today).
     const sync = () => {
       if (document.hidden) {
         disconnect();
