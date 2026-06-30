@@ -165,3 +165,13 @@ The dashboard has a top-centre glass pill (`ControlsStrip`) with a theme toggle 
 **Optimistic-pause bar fix.** Because pushes are debounced, the cached `elapsed` goes stale during playback; an optimistic play/pause must **not** re-baseline the bar from it (that rewinds the bar). `useInterpolatedElapsed` snaps to the daemon's position only on a genuine new push, and freezes/resumes at the live interpolated position on a bare play-state toggle.
 
 **Rejected:** pushing every poll incl. elapsed (busy channel); base64 artwork over SSE (payload bloat); a non-optimistic play button (slow if the player lags reporting `playbackRate`).
+
+## SSE connection is visibility-gated on the client (perf audit)
+
+`useDaemonEvents` (`apps/web/src/hooks/use-daemon-events.ts`) holds the `/api/events` EventSource **only while the tab is visible**: it closes the stream on `document.hidden` and reconnects on show (via a `visibilitychange` listener). **Why:** the daemon already stops every monitor when its SSE subscriber count hits zero (idle gating, see ARCHITECTURE.md), but a *backgrounded* new-tab page used to keep its stream open and pin the `lsof`/`nowplaying-cli` loops on for a tab nobody was looking at. Closing the stream when hidden is the lever that lets the existing gating actually fire — it's the single biggest idle-CPU win and the reason the daemon needed no changes. The same handler toggles a `data-tab-hidden` root attribute that pauses the wallpaper drift (`animation-play-state: paused`) while hidden. On reconnect, TanStack Query's `staleTime: Infinity` keeps the last values so the tab repaints from cache instantly while the daemon's on-connect snapshot refreshes it (no blank flash).
+
+**Deliberate non-bugs:** `connected` stays `true` while hidden (invisible anyway, and avoids an offline-flash on return); instant disconnect (no grace period) means rapid tab-flipping re-spawns the monitors each show — acceptable until it proves annoying.
+
+**Rejected:** a grace-period before disconnecting (premature; revisit if churn bites); keeping the stream open while hidden (defeats the daemon's idle gating); the audit's suggested wallpaper fix that toggled `animation-play-state` on `document.documentElement` (wrong element — the animation lives on `.wallpaper-img`); pre-computing the per-tile `--stagger` style objects (`dashboard.tsx`) — tiles aren't memoised, so the allocation has zero measurable cost.
+
+**Audit verdict (for future passes):** the daemon (`apps/daemon`) is already optimal for 24/7 idle — gated loops, debounced publishes, disk-cached favicons/artwork/wallpapers, clean timer/listener teardown, IPv4-first probing. Don't "optimise" it without a measured reason.
