@@ -24,3 +24,9 @@ Add when there's a real UI and a journey worth protecting (auth, the primary flo
 - A test that can't fail teaches nothing — delete it.
 - Tests must pass before any commit. Broken test = fix first, don't commit around it.
 - When a bug is found, add the test that would have caught it, then fix it.
+
+## Gotchas (happy-dom + bun:test)
+
+- **Testing `<img>` fallback/error logic:** happy-dom resolves an `<img src>` against the document's `about:blank` base, so a **relative** `src` (`/icons/x.png`) throws there and synchronously dispatches an `error` event — pre-empting the case under test and flipping the component to its fallback before you can assert. Use **absolute** URLs (`http://host/x.png`) in such tests. Image file-loading is off by default (no real fetch unless `enableImageFileLoading`), so absolute URLs won't network. Then drive the failure deterministically with `fireEvent.error(img)` (see `shortcuts-tile.test.tsx`).
+- **Testing SSE hooks (`useDaemonEvents`):** there's no real `EventSource` under `bun test`. Swap `globalThis.EventSource` for a controllable fake that captures listeners and exposes an `emit(type, data)` helper (and `onopen`/`onerror`), assert on the cache/store, restore in `afterEach` (see `use-daemon-events.test.tsx`).
+- **Testing SSE *routes*:** `app.request("/api/events")` returns a streaming body that never ends (heartbeat loop); read a bounded number of `\n\n`-separated frames then `reader.cancel()` rather than draining to completion (see `events.test.ts`).
