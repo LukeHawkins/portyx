@@ -46,13 +46,14 @@ export function ServicesTile({ style }: { style?: CSSProperties }) {
   const rowProps = (service: ServiceStatus) => ({
     service,
     busy: mutation.isPending,
+    existingGroups,
     onPin: () => mutation.mutate(() => pinService(service.port)),
     onUnpin: () => mutation.mutate(() => unpinService(service.port)),
     onRename: (name: string | null) => mutation.mutate(() => renameService(service.port, name)),
     onGroup: (group: string | null) => mutation.mutate(() => groupService(service.port, group)),
   });
 
-  // Partition into ungrouped and named groups, preserving the sorted order from the daemon.
+  // Partition into named groups (shown first) then ungrouped, preserving daemon sort order.
   const ungrouped: ServiceStatus[] = [];
   const groups = new Map<string, ServiceStatus[]>();
   for (const s of services) {
@@ -63,6 +64,7 @@ export function ServicesTile({ style }: { style?: CSSProperties }) {
       ungrouped.push(s);
     }
   }
+  const existingGroups = [...groups.keys()];
 
   return (
     <>
@@ -96,9 +98,6 @@ export function ServicesTile({ style }: { style?: CSSProperties }) {
             <Empty text="Nothing listening — start something on localhost" />
           ) : (
             <>
-              {ungrouped.map((service) => (
-                <ServiceRow key={service.port} {...rowProps(service)} />
-              ))}
               {[...groups.entries()].map(([name, members]) => (
                 <ServiceGroup
                   key={name}
@@ -108,6 +107,9 @@ export function ServicesTile({ style }: { style?: CSSProperties }) {
                   onToggle={() => toggleGroup(name)}
                   rowProps={rowProps}
                 />
+              ))}
+              {ungrouped.map((service) => (
+                <ServiceRow key={service.port} {...rowProps(service)} />
               ))}
             </>
           )}
@@ -173,6 +175,7 @@ function ServiceGroup({
 interface ServiceRowProps {
   service: ServiceStatus;
   busy: boolean;
+  existingGroups: string[];
   onPin: () => void;
   onUnpin: () => void;
   onRename: (name: string | null) => void;
@@ -181,7 +184,7 @@ interface ServiceRowProps {
 
 type EditMode = "name" | "group" | null;
 
-function ServiceRow({ service, busy, onPin, onUnpin, onRename, onGroup }: ServiceRowProps) {
+function ServiceRow({ service, busy, existingGroups, onPin, onUnpin, onRename, onGroup }: ServiceRowProps) {
   const [mode, setMode] = useState<EditMode>(null);
   const [draft, setDraft] = useState("");
   const inputRef = useRef<HTMLInputElement>(null);
@@ -215,11 +218,12 @@ function ServiceRow({ service, busy, onPin, onUnpin, onRename, onGroup }: Servic
         <form onSubmit={commit} className="flex flex-1 items-center gap-2">
           <input
             ref={inputRef}
+            list={mode === "group" && existingGroups.length > 0 ? `groups-${service.port}` : undefined}
             value={draft}
             onChange={(e) => setDraft(e.target.value)}
             onBlur={() => setMode(null)}
             onKeyDown={(e) => e.key === "Escape" && setMode(null)}
-            placeholder={mode === "group" ? "Group name (empty to clear)" : undefined}
+            placeholder={mode === "group" ? "Group (empty to clear)" : undefined}
             aria-label={
               mode === "name"
                 ? `Rename service on port ${service.port}`
@@ -227,6 +231,13 @@ function ServiceRow({ service, busy, onPin, onUnpin, onRename, onGroup }: Servic
             }
             className="min-w-0 flex-1 rounded-md border border-accent/40 bg-foreground/[0.06] px-2 py-1 text-foreground text-sm placeholder:text-muted-foreground/50 focus-visible:outline-none"
           />
+          {mode === "group" && existingGroups.length > 0 && (
+            <datalist id={`groups-${service.port}`}>
+              {existingGroups.map((g) => (
+                <option key={g} value={g} />
+              ))}
+            </datalist>
+          )}
           <button
             type="submit"
             aria-label="Save"
