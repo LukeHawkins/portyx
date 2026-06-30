@@ -1,4 +1,5 @@
 export { type BoundedFetchOptions, boundedFetch } from "./bounded-fetch";
+export { detectLocationByIp } from "./geo-detect";
 export {
   ConfigStore,
   defaultConfig,

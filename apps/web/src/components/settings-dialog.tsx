@@ -1,6 +1,6 @@
 import type { PortyxConfig } from "@shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { fetchConfig, fetchWallpapers, patchConfig, wallpaperUrl } from "@web/lib/api";
+import { detectLocation, fetchConfig, fetchWallpapers, patchConfig, wallpaperUrl } from "@web/lib/api";
 import { useUiStore } from "@web/store/ui";
 import { X } from "lucide-react";
 import { type FormEvent, useEffect, useRef, useState } from "react";
@@ -130,7 +130,9 @@ function WallpaperSection({
 }
 
 /**
- * Location form — label, lat, lon. Saves on submit.
+ * Location form — label, lat, lon. Saves on submit. Also exposes an Auto-detect
+ * button that asks the daemon to resolve location from the machine's outbound IP
+ * and populates the form fields with the result.
  * `SettingsDialog` is conditionally rendered so this mounts fresh on every open —
  * useState initialises directly from the current config, no useEffect needed.
  */
@@ -143,10 +145,22 @@ function LocationSection({
   onPatch: (patch: Parameters<typeof patchConfig>[0]) => void;
   pending: boolean;
 }) {
+  const queryClient = useQueryClient();
   const loc = configData?.settings.location;
   const [label, setLabel] = useState(loc?.label ?? "");
   const [lat, setLat] = useState(loc ? String(loc.lat) : "");
   const [lon, setLon] = useState(loc ? String(loc.lon) : "");
+
+  const detectMutation = useMutation({
+    mutationFn: detectLocation,
+    onSuccess: (newConfig) => {
+      queryClient.setQueryData<PortyxConfig>(["config"], newConfig);
+      const newLoc = newConfig.settings.location;
+      setLabel(newLoc.label);
+      setLat(String(newLoc.lat));
+      setLon(String(newLoc.lon));
+    },
+  });
 
   function submit(e: FormEvent) {
     e.preventDefault();
@@ -203,9 +217,22 @@ function LocationSection({
             />
           </div>
         </div>
-        <div className="flex justify-end pt-1">
+        <div className="flex items-center justify-between pt-1">
+          <button
+            type="button"
+            onClick={() => detectMutation.mutate()}
+            disabled={detectMutation.isPending || pending}
+            className="text-muted-foreground/60 text-xs transition-colors hover:text-foreground disabled:opacity-40"
+          >
+            {detectMutation.isPending ? "Detecting…" : "Auto-detect from IP"}
+          </button>
           <SaveButton pending={pending} />
         </div>
+        {detectMutation.isError && (
+          <p className="text-destructive text-xs">
+            Could not detect location — check your connection.
+          </p>
+        )}
       </form>
     </div>
   );

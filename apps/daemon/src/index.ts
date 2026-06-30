@@ -1,11 +1,12 @@
-import { app, bus, monitor, nowPlaying, shortcutMonitor, weather } from "@daemon/app";
+import { app, bus, monitor, nowPlaying, shortcutMonitor, store, weather } from "@daemon/app";
+import { detectLocationByIp } from "@daemon/services";
 
 // Bind loopback only: the daemon is the machine's native trust boundary and must
 // never be reachable from the LAN (see ARCHITECTURE.md invariants).
 const hostname = "127.0.0.1";
-// Prod serves the SPA + API on 5050; dev runs the API on 3000 (Vite proxies to it).
+// Prod serves the SPA + API on 37292; dev runs the API on 37291 (Vite proxies to it).
 // `|| defaultPort` also guards against an empty or non-numeric DAEMON_PORT.
-const defaultPort = process.env.NODE_ENV === "production" ? 5050 : 3000;
+const defaultPort = process.env.NODE_ENV === "production" ? 37292 : 37291;
 const port = Number(process.env.DAEMON_PORT) || defaultPort;
 
 // Gate the hot poll loops on whether any tab is watching. The service scan and
@@ -28,6 +29,23 @@ bus.onActivity(
 // almost nothing idle, and gating it would refetch on every tab open. It pushes
 // fresh conditions over SSE; inert until started, so tests fire no real requests.
 weather.start();
+
+// Auto-detect location once at startup when still at the London installation default.
+// Fires in the background and never blocks the server. Uses exact default coords as
+// the sentinel so a user who has manually set a location (even to London) is not overridden.
+const DEFAULT_LOCATION_LAT = Number(process.env.DEFAULT_LAT) || 51.5074;
+const DEFAULT_LOCATION_LON = Number(process.env.DEFAULT_LON) || -0.1278;
+void (async () => {
+  const config = await store.read();
+  const { lat, lon } = config.settings.location;
+  if (lat === DEFAULT_LOCATION_LAT && lon === DEFAULT_LOCATION_LON) {
+    const detected = await detectLocationByIp();
+    if (detected) {
+      const next = await store.patchSettings({ location: detected });
+      bus.publish({ type: "config", data: next });
+    }
+  }
+})().catch(() => {});
 
 // Resolve the saved shortcuts once and warm their favicon/title cache in the
 // background; resolved views (and any cached icons) push out over SSE as they land.

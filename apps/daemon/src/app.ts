@@ -24,7 +24,7 @@ import { serveStatic } from "hono/bun";
 import { cors } from "hono/cors";
 
 /** The Vite dev server origin — the only cross-origin caller the daemon allows. */
-const DEV_WEB_ORIGIN = "http://localhost:5173";
+const DEV_WEB_ORIGIN = "http://localhost:37293";
 
 export interface AppOptions {
   /**
@@ -105,7 +105,7 @@ export function createApp(store: ConfigStore, bus: EventBus, options: AppOptions
 }
 
 // Shared singletons for the running daemon (tests build their own via createApp).
-const store = new ConfigStore();
+export const store = new ConfigStore();
 
 /**
  * The running daemon's event bus. Exported so the server entry can gate the poll

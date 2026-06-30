@@ -183,3 +183,10 @@ export async function patchConfig(patch: SettingsPatch): Promise<PortyxConfig> {
   if (!res.ok) return throwApiError(res, "Config patch failed");
   return (await res.json()) as PortyxConfig;
 }
+
+/** Ask the daemon to detect location from the machine's IP and save it. */
+export async function detectLocation(): Promise<PortyxConfig> {
+  const res = await fetch("/api/config/detect-location", { method: "POST" });
+  if (!res.ok) return throwApiError(res, "Location detection failed");
+  return (await res.json()) as PortyxConfig;
+}

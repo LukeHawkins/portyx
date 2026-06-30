@@ -1,5 +1,6 @@
 import { ValidationError, validateSettingsPatch } from "@daemon/routes/config-validation";
 import type { ConfigStore, EventBus } from "@daemon/services";
+import { detectLocationByIp } from "@daemon/services";
 import { Hono } from "hono";
 
 /**
@@ -29,6 +30,15 @@ export function configRoutes(store: ConfigStore, bus: EventBus): Hono {
       }
 
       const config = await store.patchSettings(patch);
+      bus.publish({ type: "config", data: config });
+      return c.json(config);
+    })
+    .post("/detect-location", async (c) => {
+      const location = await detectLocationByIp();
+      if (!location) {
+        return c.json({ error: "could not detect location from IP", code: "detect_failed" }, 503);
+      }
+      const config = await store.patchSettings({ location });
       bus.publish({ type: "config", data: config });
       return c.json(config);
     });
