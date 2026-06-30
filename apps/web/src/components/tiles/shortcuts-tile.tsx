@@ -1,6 +1,6 @@
 import type { ShortcutKind, ShortcutsResponse, ShortcutView } from "@shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { IconPicker } from "@web/components/ui/icon-picker";
+import { IconPicker, type IconPickerValue } from "@web/components/ui/icon-picker";
 import { GlassCard, TileHeader } from "@web/components/ui/glass-card";
 import {
   createShortcut,
@@ -357,21 +357,12 @@ function ShortcutForm({ shortcut, busy, onSubmit, onCancel }: ShortcutFormProps)
         className={field}
       />
       <IconPicker
-        value={icon ?? undefined}
-        onChange={(v) => {
-          setIcon(v);
-          if (v) setIconUrl(""); // clear URL override when a picker icon is chosen
+        icon={icon ?? undefined}
+        iconUrl={iconUrl || undefined}
+        onChange={(v: IconPickerValue) => {
+          if (v.icon !== undefined) setIcon(v.icon ?? null);
+          if (v.iconUrl !== undefined) setIconUrl(v.iconUrl ?? "");
         }}
-      />
-      <input
-        value={iconUrl}
-        onChange={(e) => {
-          setIconUrl(e.target.value);
-          if (e.target.value.trim()) setIcon(null); // clear picker when URL is typed
-        }}
-        placeholder="Or paste icon URL…"
-        aria-label="Icon URL (optional)"
-        className={field}
       />
       <input
         value={category}
