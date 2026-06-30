@@ -200,6 +200,18 @@ Goal: a low-friction to-do list in the top-left of the dashboard, two-way synced
 
 ---
 
+## Phase 13 — Meeting Notes utility
+
+Goal: a one-shot "paste a transcript → tidy meeting notes" tool, built on the Phase 11 utility-modal pattern (a `utility` shortcut opens a modal). Like the AI Assistant it talks to the LLM gateway directly (`lib/llm.ts`); unlike it, there is no conversation — a hidden system prompt turns the transcript into Summary / Discussion / Decisions / Action items, streamed back, with a copy-to-clipboard. All state is component-local so closing the modal discards everything (ephemeral by design). No daemon or shared-contract changes. *(Sonnet — established pattern.)*
+
+- [x] Registry: add the `meeting-notes` entry to `apps/web/src/lib/utilities.ts` (`lucide:FileText`), so it's pickable as a utility shortcut
+- [x] Modal: `apps/web/src/components/modals/meeting-notes-modal.tsx` — transcript textarea, model select (default `sonnet`, switchable), hidden system prompt, streamed notes, Stop/abort, copy button; injectable `streamFn` for tests
+- [x] Wire into `App.tsx` (`openModal === "meeting-notes"`); ShortcutsTile already dispatches `openModalById` for utility shortcuts
+- [x] Tests: empty disables submit, transcript sent as user message under the system prompt, Generating/Stop while streaming, graceful inline gateway-error
+- [x] Docs: this entry + ARCHITECTURE (gateway-direct utility modals)
+
+---
+
 ## Later / post-MVP
 
 - Auto-rotate wallpapers on a schedule; per-time-of-day wallpaper.

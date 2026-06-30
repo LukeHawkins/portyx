@@ -18,6 +18,12 @@ export const BUILTIN_UTILITIES: readonly BuiltinUtility[] = [
     icon: "lucide:Sparkles",
     description: "Chat with the LLM gateway",
   },
+  {
+    id: "meeting-notes",
+    name: "Meeting Notes",
+    icon: "lucide:FileText",
+    description: "Turn a transcript into tidy meeting notes",
+  },
 ];
 
 export function findUtility(id: string): BuiltinUtility | undefined {
