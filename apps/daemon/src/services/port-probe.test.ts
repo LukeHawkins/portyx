@@ -79,3 +79,23 @@ test("probePort resolves false for a closed port", async () => {
   if (port === undefined) throw new Error("server has no port");
   expect(await probePort(port, 500)).toBe(false);
 });
+
+test("probePort does not dial IPv6 when IPv4 connects", async () => {
+  const dialed: string[] = [];
+  const connectFn = async (host: string) => {
+    dialed.push(host);
+    return host === "127.0.0.1"; // v4 up
+  };
+  expect(await probePort(3000, 500, connectFn)).toBe(true);
+  expect(dialed).toEqual(["127.0.0.1"]); // never reached ::1
+});
+
+test("probePort falls back to IPv6 when IPv4 refuses", async () => {
+  const dialed: string[] = [];
+  const connectFn = async (host: string) => {
+    dialed.push(host);
+    return host === "::1"; // v6-only service
+  };
+  expect(await probePort(3000, 500, connectFn)).toBe(true);
+  expect(dialed).toEqual(["127.0.0.1", "::1"]);
+});

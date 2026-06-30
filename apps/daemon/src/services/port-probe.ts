@@ -106,18 +106,25 @@ function connectOnce(host: string, port: number, timeoutMs: number): Promise<boo
   });
 }
 
+/** The per-host connect primitive — injectable so the v4/v6 ordering is testable. */
+export type ConnectFn = (host: string, port: number, timeoutMs: number) => Promise<boolean>;
+
 /**
  * Health-probe a port with a bare TCP connect to loopback: a process can hold a
  * listening socket while wedged, so an accepted connection is the real "up"
- * signal. Races IPv4 and IPv6 loopback so an IPv6-only dev server (`[::1]:port`)
- * isn't reported offline. Resolves false only if both refuse/time out; never rejects.
+ * signal. Tries IPv4 (`127.0.0.1`) first — the overwhelmingly common case — and
+ * only falls back to IPv6 (`::1`) if v4 refuses/times out, so a v4-only service
+ * no longer pays the full `::1` timeout (a socket + an armed timer) every scan
+ * cycle; the rarer IPv6-only dev server (`[::1]:port`) still resolves, just a
+ * little later. Resolves false only if both refuse/time out; never rejects.
  */
-export async function probePort(port: number, timeoutMs = 800): Promise<boolean> {
-  const results = await Promise.all([
-    connectOnce("127.0.0.1", port, timeoutMs),
-    connectOnce("::1", port, timeoutMs),
-  ]);
-  return results.some(Boolean);
+export async function probePort(
+  port: number,
+  timeoutMs = 800,
+  connectFn: ConnectFn = connectOnce,
+): Promise<boolean> {
+  if (await connectFn("127.0.0.1", port, timeoutMs)) return true;
+  return connectFn("::1", port, timeoutMs);
 }
 
 /** Extract and trim the `<title>` text from an HTML document, if present. */
