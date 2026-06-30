@@ -255,7 +255,15 @@ function ServiceRow({ service, busy, existingGroups, onPin, onUnpin, onRename, o
           >
             {service.name}
           </span>
-          <span className="font-mono text-muted-foreground/70 text-xs">:{service.port}</span>
+          <a
+            href={`http://localhost:${service.port}`}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="font-mono text-muted-foreground/70 text-xs transition-colors hover:text-foreground"
+            onClick={(e) => e.stopPropagation()}
+          >
+            :{service.port}
+          </a>
 
           <span className="ml-auto flex items-center gap-1.5">
             <RowActions
@@ -266,9 +274,7 @@ function ServiceRow({ service, busy, existingGroups, onPin, onUnpin, onRename, o
               onEdit={() => enterEdit("name")}
               onEditGroup={() => enterEdit("group")}
             />
-            <span
-              className={`w-14 text-right font-medium text-[0.6rem] uppercase tracking-[0.16em] ${service.online ? "text-accent" : "text-muted-foreground/60"}`}
-            >
+            <span className="w-14 text-right font-medium text-[0.6rem] uppercase tracking-[0.16em] text-muted-foreground/60">
               {service.online ? "Online" : "Offline"}
             </span>
           </span>

@@ -4,6 +4,7 @@ import { patchConfig } from "@web/lib/api";
 import { useUiStore } from "@web/store/ui";
 import { Info, Moon, Settings, Sun, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 
 /**
  * Top-centre glass pill with the theme toggle, an about button, and a settings
@@ -60,7 +61,7 @@ export function ControlsStrip({ onSettingsOpen }: { onSettingsOpen: () => void }
         </button>
       </div>
 
-      {aboutOpen && <AboutModal onClose={() => setAboutOpen(false)} />}
+      {aboutOpen && createPortal(<AboutModal onClose={() => setAboutOpen(false)} />, document.body)}
     </>
   );
 }
@@ -113,8 +114,8 @@ function AboutModal({ onClose }: { onClose: () => void }) {
         </div>
 
         <p className="text-foreground/70 text-sm leading-relaxed">
-          A bespoke browser new-tab dashboard for macOS — live localhost service monitor,
-          custom shortcuts, native Now Playing, weather, and an always-on LLM gateway.
+          A bespoke browser new-tab dashboard for macOS. Live localhost monitoring,
+          custom shortcuts, native Now Playing, weather, and a local LLM gateway.
           Built to feel like it belongs on the machine.
         </p>
 
