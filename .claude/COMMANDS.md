@@ -7,7 +7,7 @@
 bun install
 
 # Development — runs web (Vite) + daemon (Hono) together
-bun run dev              # web on :5173, daemon on :3000 (Vite proxies /api → :3000)
+bun run dev              # web on :37293, daemon on :37291 (Vite proxies /api → :37291)
 bun run dev:web          # web only
 bun run dev:daemon       # daemon only (Bun --watch)
 
@@ -27,6 +27,7 @@ bun run test:daemon      # Daemon tests only
 
 # Build & run always-on
 bun run build            # builds the SPA; daemon serves it at :5050 in prod
+bun run start            # build SPA then launch daemon in production mode (NODE_ENV=production); use this when running the dashboard without launchd (e.g. quick prod smoke test)
 bash ops/install.sh      # build + install/reload the launchd agents (see DEVOPS.md)
 ```
 
@@ -34,8 +35,8 @@ bash ops/install.sh      # build + install/reload the launchd agents (see DEVOPS
 
 | Service | Dev | Prod |
 |---|---|---|
-| Web (Vite dev) | `5173` | — (served by daemon) |
-| Daemon (Hono API + SPA) | `3000` (API) | `5050` (API + SPA) |
+| Web (Vite dev) | `37293` | — (served by daemon) |
+| Daemon (Hono API + SPA) | `37291` (API) | `37292` (API + SPA) |
 | LLM gateway (`claude-code-proxy`) | `8787` | `8787` (localhost; Caddy fronts `:443`) |
 
 ## macOS tools the daemon shells out to
@@ -51,6 +52,9 @@ bash ops/install.sh      # build + install/reload the launchd agents (see DEVOPS
 ## Gotchas
 
 - **Daemon is localhost-only.** Don't bind it to `0.0.0.0`; native capabilities (app launch, port scan) must never be remotely reachable. Network exposure is the LLM gateway's job, via Caddy.
+- **Daemon dev script must load root `.env.local` explicitly.** Bun auto-loads `.env.local` from the current working directory; when `bun run --filter '*' dev` runs the daemon it cds to `apps/daemon/`, which has no `.env.local`. Without `--env-file ../../.env.local` in the daemon's `dev` script, `WALLPAPERS_DIR` and other root vars are never set. Note: the flag must be placed AFTER `run` — `bun run --env-file ../../.env.local src/index.ts` works; `bun --env-file ../../.env.local run src/index.ts` does NOT (triggers the help text and exits 0 silently).
+- **`bun run --filter '*' dev` may only start one process.** In practice the combined `dev` command (which uses `--watch` in the daemon script) sometimes only surfaces daemon output. If Vite doesn't appear to start, run the two filters separately: `bun run --filter '@portyx/daemon' dev &` and `bun run --filter '@portyx/web' dev &`.
+- **LLM gateway dev startup.** The binary lives at `ops/bin/claude-code-proxy` (pre-built; gitignored). For dev, start it manually: `HOST=127.0.0.1 PORT=8787 PROXY_API_KEY=$LLM_GATEWAY_TOKEN CLAUDE_MODEL=sonnet ops/bin/claude-code-proxy &`. In production, `ops/install.sh` handles the launchd plist.
 - **`VITE_*` are build-time.** Changing one needs a rebuild, not a restart (Vite inlines them).
 - **`media-control` is used, not `nowplaying-cli`.** `nowplaying-cli` broke on macOS 15.4+ (Apple added MediaRemote entitlement checks that lock unentitled CLIs out, so `get` returns nothing). `media-control` reaches MediaRemote via an entitled system binary and works on 15.4+. Its `get` output is a single JSON object — parse defensively; it can be empty (`{}`) or absent when nothing is playing.
 - **Tests run per-package, never from root.** `bun run test` = `bun run --filter '*' test`; each app has `test: bun test`. Bun resolves the path aliases only when run inside the package dir, and each workspace `tsconfig.json` needs `baseUrl: "."` + `ignoreDeprecations: "6.0"` for that to work. A root-level `bun test apps packages` will fail with `Cannot find module '@web/...'`.
@@ -76,4 +80,5 @@ bash ops/install.sh      # build + install/reload the launchd agents (see DEVOPS
 - **Fire-and-forget background work outlives the test that triggered it.** A route that does `void monitor.warm()` (e.g. the shortcuts route warming favicons) keeps running after the test returns; if its `afterEach` `rm`s the temp cache dir, the background disk write rejects with `ENOENT` mid-`rename` and surfaces as an "Unhandled error between tests". Guard such background work at the call site (`void monitor.warm().catch(() => {})`) — which is also correct in prod (a disk/network hiccup must never crash the daemon) — rather than awaiting it in the test.
 - **bun:test `expect(nullable).toBe(value)` fails TypeScript.** `bun:test` has special overloads for `null` / `undefined` in `expect()`. If the actual value is typed `T | null`, `toBe(someT)` produces "No overload matches this call" even though the test runs fine. Fix: initialize assertion variables as the non-nullable type (e.g. `let lat = 0` not `let lat: number | null = null`), or use a sentinel (`?? -999`) to force a non-nullable type before the assertion.
 - **`VITE_*` vars come from the repo-root `.env.local`, not `apps/web/`.** `bun run build` runs `vite build` with cwd `apps/web`, so neither Bun's auto-load nor Vite's default `envDir` sees the root `.env.local` where the project keeps its env (DEVOPS.md). `apps/web/vite.config.ts` therefore sets `envDir` to the monorepo root. Without it, `VITE_GATEWAY_URL`/`VITE_GATEWAY_TOKEN` silently inline as empty and the AI assistant 401s in prod. To verify env inlining: `printf 'VITE_X=marker\n' > .env.local && bun run build && grep -rl marker apps/web/dist` (Vite inlines a `VITE_*` from `process.env` too, so an inline `VITE_X=… bun run build` confirms the inlining path separately from the file-loading path).
+- **Agentation MCP setup (one-time).** To connect the Agentation dev-overlay (rendered in `App.tsx` under `import.meta.env.DEV`) to Claude Code so annotations land as context: `npx add-mcp "npx -y agentation-mcp server"`. Only needs running once per machine; after that `bun run dev` automatically exposes the overlay.
 - _Record non-obvious command behaviour here the moment you hit it._

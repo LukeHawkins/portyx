@@ -173,15 +173,15 @@ Goal: close the gaps surfaced by the full-build review — one real correctness 
 
 Goal: replace the always-visible AssistantTile bento card with a `utility` shortcut kind; clicking a utility shortcut opens a modal. The AI assistant is the first built-in utility, living in the shortcuts grid like any other shortcut.
 
-- [ ] Add `"utility"` to `ShortcutKind` in `packages/shared/src/config.ts`; update `isValidShortcut` in `config-store.ts` to accept the new kind so existing utility shortcuts survive a config reload
-- [ ] Daemon: accept `utility` in shortcut validation (skip URL/app target check); return 400 in the launch route for utility shortcuts (`code: "client_launch"`) — the frontend never calls launch for utilities, this is a safety net
-- [ ] Update `deriveShortcutName` in `shortcut-monitor.ts` to handle `utility` kind (return target as-is as the fallback name); `toView`/`warm` already skip non-url kinds
-- [ ] Add `apps/web/src/lib/utilities.ts` — the static built-in utilities registry (`{ id, name, icon, description }[]`); assistant is the first entry
-- [ ] Add `openModal / openModalById / closeModal` to the Zustand UI store; `App.tsx` reads it and renders the appropriate modal component
-- [ ] Convert `assistant-tile.tsx` → `assistant-modal.tsx`; wrap the existing chat UI in `FormModal` at `max-w-2xl`; update the test import
-- [ ] ShortcutsTile: intercept click for utility shortcuts — dispatch `openModalById(shortcut.target)` instead of calling the launch API; update `ShortcutForm` to add a "Utility" third kind with a utility picker (pre-fills name + icon from the registry)
-- [ ] Remove `AssistantTile` from `Dashboard`; update the comment
-- [ ] Tests: validation accepts utility kind and skips target check; launch route 400s for utilities; utility click dispatches modal open not API call
+- [x] Add `"utility"` to `ShortcutKind` in `packages/shared/src/config.ts`; update `isValidShortcut` in `config-store.ts` to accept the new kind so existing utility shortcuts survive a config reload
+- [x] Daemon: accept `utility` in shortcut validation (skip URL/app target check); return 400 in the launch route for utility shortcuts (`code: "client_launch"`) — the frontend never calls launch for utilities, this is a safety net
+- [x] Update `deriveShortcutName` in `shortcut-monitor.ts` to handle `utility` kind (return target as-is as the fallback name); `toView`/`warm` already skip non-url kinds
+- [x] Add `apps/web/src/lib/utilities.ts` — the static built-in utilities registry (`{ id, name, icon, description }[]`); assistant is the first entry
+- [x] Add `openModal / openModalById / closeModal` to the Zustand UI store; `App.tsx` reads it and renders the appropriate modal component
+- [x] Convert `assistant-tile.tsx` → `assistant-modal.tsx`; wrap the existing chat UI in `FormModal` at `max-w-2xl`; update the test import
+- [x] ShortcutsTile: intercept click for utility shortcuts — dispatch `openModalById(shortcut.target)` instead of calling the launch API; update `ShortcutForm` to add a "Utility" third kind with a utility picker (pre-fills name + icon from the registry)
+- [x] Remove `AssistantTile` from `Dashboard`; update the comment
+- [x] Tests: validation accepts utility kind and skips target check; launch route 400s for utilities; utility click dispatches modal open not API call
 
 ---
 
