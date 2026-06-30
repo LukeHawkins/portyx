@@ -20,6 +20,7 @@ export {
 } from "./nowplaying";
 export type { ServiceStatus, ServicesResponse } from "./services";
 export type { ShortcutsResponse, ShortcutView } from "./shortcuts";
+export type { TodoItem, TodosResponse } from "./todos";
 export type { WallpaperListResponse } from "./wallpaper";
 export type {
   WeatherCurrent,

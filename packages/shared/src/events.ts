@@ -2,6 +2,7 @@ import type { PortyxConfig } from "./config";
 import type { NowPlayingState } from "./nowplaying";
 import type { ServicesResponse } from "./services";
 import type { ShortcutsResponse } from "./shortcuts";
+import type { TodosResponse } from "./todos";
 import type { WeatherState } from "./weather";
 
 /**
@@ -14,4 +15,5 @@ export type DaemonEvent =
   | { type: "services"; data: ServicesResponse }
   | { type: "shortcuts"; data: ShortcutsResponse }
   | { type: "nowplaying"; data: NowPlayingState }
+  | { type: "todos"; data: TodosResponse }
   | { type: "weather"; data: WeatherState };
