@@ -49,16 +49,24 @@ const sampleConfig: PortyxConfig = {
 let originalEventSource: unknown;
 let queryClient: QueryClient;
 
+/** Drive `document.hidden` and fire the visibilitychange the hook listens for. */
+function setHidden(hidden: boolean) {
+  Object.defineProperty(document, "hidden", { configurable: true, get: () => hidden });
+  document.dispatchEvent(new Event("visibilitychange"));
+}
+
 beforeEach(() => {
   originalEventSource = (globalThis as { EventSource?: unknown }).EventSource;
   (globalThis as { EventSource?: unknown }).EventSource = FakeEventSource;
   FakeEventSource.last = null;
+  Object.defineProperty(document, "hidden", { configurable: true, get: () => false });
   queryClient = new QueryClient();
   useUiStore.setState({ theme: "dark", connected: true });
 });
 
 afterEach(() => {
   (globalThis as { EventSource?: unknown }).EventSource = originalEventSource;
+  Object.defineProperty(document, "hidden", { configurable: true, get: () => false });
 });
 
 function mountHook() {
@@ -120,4 +128,28 @@ test("closes the EventSource on unmount", () => {
   const source = FakeEventSource.last;
   unmount();
   expect(source?.closed).toBe(true);
+});
+
+test("does not open a connection while the tab starts hidden", () => {
+  setHidden(true);
+  mountHook();
+  // Nothing connected: the daemon's monitors stay idle for a backgrounded tab.
+  expect(FakeEventSource.last).toBeNull();
+});
+
+test("closes on hide and reconnects on show", () => {
+  mountHook();
+  const opened = FakeEventSource.last;
+  expect(opened).not.toBeNull();
+
+  // Backgrounding the tab drops the stream so the daemon can go idle.
+  setHidden(true);
+  expect(opened?.closed).toBe(true);
+  expect("tabHidden" in document.documentElement.dataset).toBe(true);
+
+  // Re-showing reconnects with a fresh EventSource and clears the motion gate.
+  setHidden(false);
+  expect(FakeEventSource.last).not.toBe(opened);
+  expect(FakeEventSource.last?.closed).toBe(false);
+  expect("tabHidden" in document.documentElement.dataset).toBe(false);
 });

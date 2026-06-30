@@ -242,6 +242,13 @@
   animation: wallpaper-drift 64s ease-in-out infinite;
 }
 
+/* Stop the drift compositing while the tab is hidden (`data-tab-hidden` is set by
+   use-daemon-events). Browsers already throttle hidden tabs; this is belt-and-
+   suspenders for a new-tab page that's opened and abandoned. */
+[data-tab-hidden] .wallpaper-img {
+  animation-play-state: paused;
+}
+
 @keyframes wallpaper-drift {
   0%,
   100% {
