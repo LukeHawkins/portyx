@@ -85,10 +85,16 @@ function validateGateway(value: unknown): SettingsPatch["gateway"] {
     if (typeof value.baseUrl !== "string") {
       throw new ValidationError("gateway.baseUrl must be a string");
     }
+    let url: URL;
     try {
-      new URL(value.baseUrl);
+      url = new URL(value.baseUrl);
     } catch {
       throw new ValidationError("gateway.baseUrl must be a valid URL");
+    }
+    // Only http(s) — `new URL()` happily parses `file:`/`javascript:`, and the SPA
+    // uses this as a fetch base (mirrors the shortcut-launch scheme check).
+    if (url.protocol !== "http:" && url.protocol !== "https:") {
+      throw new ValidationError("gateway.baseUrl must be an http or https URL");
     }
     out.baseUrl = value.baseUrl;
   }

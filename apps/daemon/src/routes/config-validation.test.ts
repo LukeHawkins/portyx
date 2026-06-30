@@ -63,4 +63,16 @@ test("rejects a non-URL gateway baseUrl", () => {
   expect(validateSettingsPatch({ gateway: { baseUrl: "http://localhost:8787" } })).toEqual({
     gateway: { baseUrl: "http://localhost:8787" },
   });
+  expect(validateSettingsPatch({ gateway: { baseUrl: "https://gw.example" } })).toEqual({
+    gateway: { baseUrl: "https://gw.example" },
+  });
+});
+
+test("rejects a non-http(s) gateway baseUrl scheme", () => {
+  expect(() => validateSettingsPatch({ gateway: { baseUrl: "file:///etc/passwd" } })).toThrow(
+    /http or https/,
+  );
+  expect(() => validateSettingsPatch({ gateway: { baseUrl: "javascript:alert(1)" } })).toThrow(
+    /http or https/,
+  );
 });
