@@ -54,6 +54,7 @@ function nowSeconds(): number {
  */
 export function ClockSweep() {
   const show = useUiStore((s) => s.showClockSweep);
+  const isDark = useUiStore((s) => s.theme) === "dark";
   const handRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -132,8 +133,8 @@ export function ClockSweep() {
           <line
             key={i}
             x1={ox} y1={oy} x2={ix} y2={iy}
-            stroke="white"
-            strokeOpacity={major ? 0.38 : 0.13}
+            stroke={isDark ? "white" : "black"}
+            strokeOpacity={major ? (isDark ? 0.38 : 0.28) : (isDark ? 0.13 : 0.09)}
             strokeWidth={major ? 1 : 0.5}
             strokeLinecap="round"
             vectorEffect="non-scaling-stroke"
@@ -158,8 +159,9 @@ export function ClockSweep() {
           height: "2px",
           marginTop: "-1px",
           transformOrigin: "0 50%",
-          background:
-            "linear-gradient(to right, transparent 0%, transparent 45%, rgba(255,255,255,0.55) 75%, rgba(255,255,255,0.92) 100%)",
+          background: isDark
+            ? "linear-gradient(to right, transparent 0%, transparent 45%, rgba(255,255,255,0.55) 75%, rgba(255,255,255,0.92) 100%)"
+            : "linear-gradient(to right, transparent 0%, transparent 45%, rgba(0,0,0,0.30) 75%, rgba(0,0,0,0.55) 100%)",
           filter: "blur(14px)",
           willChange: "transform",
         }}
