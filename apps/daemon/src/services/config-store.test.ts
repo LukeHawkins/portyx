@@ -112,3 +112,30 @@ test("removeService drops the pin and is a no-op for an unknown port", async () 
   expect((await store.removeService(3000)).services).toHaveLength(0);
   expect((await store.removeService(3000)).services).toHaveLength(0);
 });
+
+test("read() drops malformed services/shortcuts entries but keeps the good ones", async () => {
+  await writeFile(
+    join(dir, "config.json"),
+    JSON.stringify({
+      services: [
+        { id: "a", port: 3000, autoDiscovered: false }, // good
+        null, // malformed
+        { port: 5432, autoDiscovered: false }, // missing id
+        { id: "b", port: "8080", autoDiscovered: false }, // wrong-typed port
+      ],
+      shortcuts: [
+        { id: "s1", kind: "url", target: "https://x.test", category: "Dev", pinned: false }, // good
+        { id: "s2", kind: "ftp", target: "x", category: "Dev", pinned: false }, // bad kind
+        { id: "s3", target: "y", category: "Dev", pinned: false }, // missing kind
+        "nope", // not an object
+      ],
+    }),
+    "utf8",
+  );
+
+  const config = await new ConfigStore(dir).read();
+  expect(config.services).toEqual([{ id: "a", port: 3000, autoDiscovered: false }]);
+  expect(config.shortcuts).toEqual([
+    { id: "s1", kind: "url", target: "https://x.test", category: "Dev", pinned: false },
+  ]);
+});

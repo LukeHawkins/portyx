@@ -85,13 +85,51 @@ type PersistedConfig = {
   settings?: Partial<Settings>;
 };
 
+function isObject(v: unknown): v is Record<string, unknown> {
+  return typeof v === "object" && v !== null && !Array.isArray(v);
+}
+
+/**
+ * A persisted `services` entry is trustworthy only if it has the fields every
+ * monitor iterates. A hand-edited or stale-schema `config.json` can carry `null`,
+ * a string, or an entry missing `port`/`id` — keeping those would feed `undefined`
+ * fields into `service-monitor.ts`, so they're dropped (the daemon still boots).
+ */
+function isValidServicePin(v: unknown): v is ServicePin {
+  if (!isObject(v)) return false;
+  if (typeof v.id !== "string" || typeof v.port !== "number" || !Number.isInteger(v.port)) {
+    return false;
+  }
+  if (typeof v.autoDiscovered !== "boolean") return false;
+  if (v.name !== undefined && typeof v.name !== "string") return false;
+  if (v.icon !== undefined && typeof v.icon !== "string") return false;
+  return true;
+}
+
+/** A persisted `shortcuts` entry is trustworthy only if it has the required fields. */
+function isValidShortcut(v: unknown): v is Shortcut {
+  if (!isObject(v)) return false;
+  if (typeof v.id !== "string" || typeof v.target !== "string") return false;
+  if (v.kind !== "url" && v.kind !== "app") return false;
+  if (typeof v.category !== "string" || typeof v.pinned !== "boolean") return false;
+  if (v.name !== undefined && typeof v.name !== "string") return false;
+  if (v.iconUrl !== undefined && typeof v.iconUrl !== "string") return false;
+  return true;
+}
+
 /** Layer a persisted (possibly partial / older-schema) document over defaults. */
 function withDefaults(parsed: PersistedConfig): PortyxConfig {
   const d = defaultConfig();
   const s: Partial<Settings> = parsed.settings ?? {};
   return {
-    services: Array.isArray(parsed.services) ? parsed.services : d.services,
-    shortcuts: Array.isArray(parsed.shortcuts) ? parsed.shortcuts : d.shortcuts,
+    // Drop malformed elements rather than the whole array: one bad hand-edit
+    // shouldn't wipe every pin, and a `null`/partial entry must never reach a monitor.
+    services: Array.isArray(parsed.services)
+      ? parsed.services.filter(isValidServicePin)
+      : d.services,
+    shortcuts: Array.isArray(parsed.shortcuts)
+      ? parsed.shortcuts.filter(isValidShortcut)
+      : d.shortcuts,
     settings: {
       theme: s.theme ?? d.settings.theme,
       wallpaper: s.wallpaper !== undefined ? s.wallpaper : d.settings.wallpaper,
