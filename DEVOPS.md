@@ -60,6 +60,8 @@ The to-do list syncs through the macOS **Reminders** app — the daemon shells o
 
 > Safari restricts true new-tab overrides, so the Homepage route is intentional — "New tabs open with → Homepage" is the closest supported behaviour. (Safari has no real new-tab API without an extension; this is the zero-extension path.) If the daemon is down, Safari shows its error page — `launchd` `KeepAlive` keeps that rare.
 
+> **Point the always-on tab at the prod launchd daemon, not the Vite dev server.** The new-tab page is open all day, so it must be the production build (minified, React *production* mode, no HMR socket, no file-watch). Running the dev stack (`bun dev`: Vite on 37293 + `bun --watch` daemon on 37291) as your daily dashboard is a perf anti-pattern — React dev mode alone roughly doubles render cost, on top of HMR + watch overhead. Dev is for development; the launchd agent (37292) is what your new tab should load. (Diagnosing: the daemon shows as a `bun` process and the tab as a WebKit *content* process named by its URL — both should be near-idle; if "slow laptop" symptoms appear, check for unrelated fleet/MDM agents first.)
+
 ## LLM gateway (claude-code-proxy + Caddy)
 
 Stood up in **Phase 2**. An always-on Rust `claude-code-proxy` exposes an OpenAI-compatible endpoint over the Claude Code CLI on `localhost:8787`; Caddy optionally fronts it for TLS/network exposure. The proxy shells out to `claude --print` — Claude Code must be installed and logged in. `claude` is a **self-contained native binary** (not a node script), so the gateway plist's restricted `PATH` only needs `__CLAUDE_DIR__` (where the installer found `claude`) — no `node`/version-manager paths required.
