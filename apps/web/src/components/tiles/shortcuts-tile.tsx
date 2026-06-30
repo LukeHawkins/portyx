@@ -1,6 +1,7 @@
 import type { ShortcutKind, ShortcutsResponse, ShortcutView } from "@shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { IconPicker, type IconPickerValue } from "@web/components/ui/icon-picker";
+import { FormModal } from "@web/components/ui/form-modal";
 import { GlassCard, TileHeader } from "@web/components/ui/glass-card";
 import {
   createShortcut,
@@ -47,76 +48,83 @@ export function ShortcutsTile({ style }: { style?: CSSProperties }) {
     setForm(null);
   }
 
+  const modalTitle = editTarget ? `Edit ${editTarget.name}` : "Add Shortcut";
+
   return (
-    <GlassCard className="flex min-h-0 flex-col gap-5 p-6" style={style}>
-      <TileHeader
-        label="Shortcuts"
-        icon={<LayoutGrid className="size-3.5" />}
-        trailing={
-          <span className="flex items-center gap-2.5">
-            {editing && (
+    <>
+      <GlassCard className="flex min-h-0 flex-col gap-5 p-6" style={style}>
+        <TileHeader
+          label="Shortcuts"
+          icon={<LayoutGrid className="size-3.5" />}
+          trailing={
+            <span className="flex items-center gap-2.5">
+              {editing && (
+                <button
+                  type="button"
+                  onClick={() => setForm("add")}
+                  aria-label="Add a shortcut"
+                  className="grid size-5 place-items-center rounded-md text-muted-foreground/80 transition-colors hover:bg-foreground/[0.06] hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
+                >
+                  <Plus className="size-3.5" />
+                </button>
+              )}
               <button
                 type="button"
-                onClick={() => setForm("add")}
-                aria-label="Add a shortcut"
-                className="grid size-5 place-items-center rounded-md text-muted-foreground/80 transition-colors hover:bg-foreground/[0.06] hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
+                onClick={() => {
+                  setEditing((v) => !v);
+                  closeForm();
+                }}
+                aria-pressed={editing}
+                className="rounded-md font-medium text-[0.68rem] uppercase tracking-[0.18em] transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
               >
-                <Plus className="size-3.5" />
+                {editing ? "Done" : "Edit"}
               </button>
-            )}
-            <button
-              type="button"
-              onClick={() => {
-                setEditing((v) => !v);
-                closeForm();
-              }}
-              aria-pressed={editing}
-              className="rounded-md font-medium text-[0.68rem] uppercase tracking-[0.18em] transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
-            >
-              {editing ? "Done" : "Edit"}
-            </button>
-          </span>
-        }
-      />
+            </span>
+          }
+        />
+
+        <div className="-mr-2 flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto pr-2">
+          {query.isError ? (
+            <Empty text="Daemon offline — retrying" />
+          ) : query.isLoading ? (
+            <Skeleton />
+          ) : shortcuts.length === 0 ? (
+            <Empty text="No shortcuts yet — add a URL or an app" />
+          ) : (
+            groups.map(([category, items]) => (
+              <ShortcutGroup
+                key={category}
+                label={category}
+                items={items}
+                editing={editing}
+                busy={launch.isPending}
+                onLaunch={(id) => launch.mutate(id)}
+                onEdit={(id) => setForm(id)}
+                onRemove={(id) => mutation.mutate(() => removeShortcut(id))}
+              />
+            ))
+          )}
+        </div>
+      </GlassCard>
 
       {(form === "add" || editTarget) && (
-        <ShortcutForm
-          key={editTarget?.id ?? "add"}
-          shortcut={editTarget}
-          busy={mutation.isPending}
-          onCancel={closeForm}
-          onSubmit={(input) => {
-            mutation.mutate(() =>
-              editTarget ? updateShortcut(editTarget.id, input) : createShortcut(asCreate(input)),
-            );
-            closeForm();
-          }}
-        />
+        <FormModal title={modalTitle} onClose={closeForm} maxWidth="max-w-md">
+          <ShortcutForm
+            key={editTarget?.id ?? "add"}
+            shortcut={editTarget}
+            busy={mutation.isPending}
+            onSubmit={(input) => {
+              mutation.mutate(() =>
+                editTarget
+                  ? updateShortcut(editTarget.id, input)
+                  : createShortcut(asCreate(input)),
+              );
+              closeForm();
+            }}
+          />
+        </FormModal>
       )}
-
-      <div className="-mr-2 flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto pr-2">
-        {query.isError ? (
-          <Empty text="Daemon offline — retrying" />
-        ) : query.isLoading ? (
-          <Skeleton />
-        ) : shortcuts.length === 0 ? (
-          <Empty text="No shortcuts yet — add a URL or an app" />
-        ) : (
-          groups.map(([category, items]) => (
-            <ShortcutGroup
-              key={category}
-              label={category}
-              items={items}
-              editing={editing}
-              busy={launch.isPending}
-              onLaunch={(id) => launch.mutate(id)}
-              onEdit={(id) => setForm(id)}
-              onRemove={(id) => mutation.mutate(() => removeShortcut(id))}
-            />
-          ))
-        )}
-      </div>
-    </GlassCard>
+    </>
   );
 }
 
@@ -281,11 +289,10 @@ interface ShortcutFormProps {
   shortcut?: ShortcutView;
   busy: boolean;
   onSubmit: (input: ShortcutEdit & { kind: ShortcutKind; target: string }) => void;
-  onCancel: () => void;
 }
 
-/** Inline add/edit form: kind toggle, target, optional name + category. */
-function ShortcutForm({ shortcut, busy, onSubmit, onCancel }: ShortcutFormProps) {
+/** Add/edit form: kind toggle, target, optional name + icon + category. */
+function ShortcutForm({ shortcut, busy, onSubmit }: ShortcutFormProps) {
   const [kind, setKind] = useState<ShortcutKind>(shortcut?.kind ?? "url");
   const [target, setTarget] = useState(shortcut?.target ?? "");
   const [name, setName] = useState(shortcut?.name ?? "");
@@ -320,10 +327,7 @@ function ShortcutForm({ shortcut, busy, onSubmit, onCancel }: ShortcutFormProps)
     "rounded-lg border border-border bg-foreground/[0.04] px-2.5 py-1.5 text-foreground text-sm placeholder:text-muted-foreground focus-visible:border-accent/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/30";
 
   return (
-    <form
-      onSubmit={submit}
-      className="flex flex-col gap-2 rounded-xl border border-border bg-foreground/[0.02] p-3"
-    >
+    <form onSubmit={submit} className="flex flex-col gap-2.5">
       <div className="flex gap-1.5">
         {(["url", "app"] as const).map((k) => (
           <button
@@ -387,22 +391,13 @@ function ShortcutForm({ shortcut, busy, onSubmit, onCancel }: ShortcutFormProps)
         </span>
         Pin to quick launch
       </button>
-      <div className="flex gap-2">
-        <button
-          type="submit"
-          disabled={busy}
-          className="flex-1 rounded-lg bg-accent/90 px-3 py-1.5 font-medium text-accent-foreground text-sm transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50 disabled:opacity-50"
-        >
-          {shortcut ? "Save" : "Add"}
-        </button>
-        <button
-          type="button"
-          onClick={onCancel}
-          className="rounded-lg border border-border px-3 py-1.5 text-muted-foreground text-sm transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
-        >
-          Cancel
-        </button>
-      </div>
+      <button
+        type="submit"
+        disabled={busy}
+        className="rounded-lg bg-accent/90 px-3 py-2 font-medium text-accent-foreground text-sm transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50 disabled:opacity-50"
+      >
+        {shortcut ? "Save" : "Add"}
+      </button>
     </form>
   );
 }

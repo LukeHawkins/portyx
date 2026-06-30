@@ -1,5 +1,6 @@
 import type { ServiceStatus, ServicesResponse } from "@shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { FormModal } from "@web/components/ui/form-modal";
 import { GlassCard, TileHeader } from "@web/components/ui/glass-card";
 import { fetchServices, pinService, renameService, unpinService } from "@web/lib/api";
 import { Check, Pencil, Pin, PinOff, Plus, Server, X } from "lucide-react";
@@ -27,58 +28,61 @@ export function ServicesTile({ style }: { style?: CSSProperties }) {
   const [adding, setAdding] = useState(false);
 
   return (
-    <GlassCard className="flex min-h-0 flex-col gap-4 p-6" style={style}>
-      <TileHeader
-        label="Localhost"
-        icon={<Server className="size-3.5" />}
-        trailing={
-          <span className="flex items-center gap-2.5">
-            <span>
-              {online} / {services.length} online
+    <>
+      <GlassCard className="flex min-h-0 flex-col gap-4 p-6" style={style}>
+        <TileHeader
+          label="Localhost"
+          icon={<Server className="size-3.5" />}
+          trailing={
+            <span className="flex items-center gap-2.5">
+              <span>
+                {online} / {services.length} online
+              </span>
+              <button
+                type="button"
+                onClick={() => setAdding(true)}
+                aria-label="Pin a service by port"
+                className="grid size-5 place-items-center rounded-md text-muted-foreground/80 transition-colors hover:bg-foreground/[0.06] hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
+              >
+                <Plus className="size-3.5" />
+              </button>
             </span>
-            <button
-              type="button"
-              onClick={() => setAdding((v) => !v)}
-              aria-label={adding ? "Cancel adding a service" : "Pin a service by port"}
-              aria-expanded={adding}
-              className="grid size-5 place-items-center rounded-md text-muted-foreground/80 transition-colors hover:bg-foreground/[0.06] hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
-            >
-              {adding ? <X className="size-3.5" /> : <Plus className="size-3.5" />}
-            </button>
-          </span>
-        }
-      />
+          }
+        />
+
+        <div className="-mr-2 flex min-h-0 flex-1 flex-col overflow-y-auto pr-2">
+          {query.isError ? (
+            <Empty text="Daemon offline — retrying" />
+          ) : query.isLoading ? (
+            <Skeleton />
+          ) : services.length === 0 ? (
+            <Empty text="Nothing listening — start something on localhost" />
+          ) : (
+            services.map((service) => (
+              <ServiceRow
+                key={service.port}
+                service={service}
+                busy={mutation.isPending}
+                onPin={() => mutation.mutate(() => pinService(service.port))}
+                onUnpin={() => mutation.mutate(() => unpinService(service.port))}
+                onRename={(name) => mutation.mutate(() => renameService(service.port, name))}
+              />
+            ))
+          )}
+        </div>
+      </GlassCard>
 
       {adding && (
-        <AddServiceForm
-          onSubmit={(port, name) => {
-            mutation.mutate(() => pinService(port, name));
-            setAdding(false);
-          }}
-        />
+        <FormModal title="Pin Service" onClose={() => setAdding(false)}>
+          <AddServiceForm
+            onSubmit={(port, name) => {
+              mutation.mutate(() => pinService(port, name));
+              setAdding(false);
+            }}
+          />
+        </FormModal>
       )}
-
-      <div className="-mr-2 flex min-h-0 flex-1 flex-col overflow-y-auto pr-2">
-        {query.isError ? (
-          <Empty text="Daemon offline — retrying" />
-        ) : query.isLoading ? (
-          <Skeleton />
-        ) : services.length === 0 ? (
-          <Empty text="Nothing listening — start something on localhost" />
-        ) : (
-          services.map((service) => (
-            <ServiceRow
-              key={service.port}
-              service={service}
-              busy={mutation.isPending}
-              onPin={() => mutation.mutate(() => pinService(service.port))}
-              onUnpin={() => mutation.mutate(() => unpinService(service.port))}
-              onRename={(name) => mutation.mutate(() => renameService(service.port, name))}
-            />
-          ))
-        )}
-      </div>
-    </GlassCard>
+    </>
   );
 }
 
@@ -255,26 +259,28 @@ function AddServiceForm({ onSubmit }: { onSubmit: (port: number, name?: string) 
   const field =
     "rounded-lg border border-border bg-foreground/[0.04] px-2.5 py-1.5 text-foreground text-sm placeholder:text-muted-foreground focus-visible:border-accent/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/30";
   return (
-    <form onSubmit={submit} className="flex items-center gap-2">
-      <input
-        ref={portRef}
-        value={port}
-        onChange={(e) => setPort(e.target.value)}
-        inputMode="numeric"
-        placeholder="Port"
-        aria-label="Port"
-        className={`${field} w-20`}
-      />
-      <input
-        value={name}
-        onChange={(e) => setName(e.target.value)}
-        placeholder="Name (optional)"
-        aria-label="Name (optional)"
-        className={`${field} min-w-0 flex-1`}
-      />
+    <form onSubmit={submit} className="flex flex-col gap-2.5">
+      <div className="flex gap-2">
+        <input
+          ref={portRef}
+          value={port}
+          onChange={(e) => setPort(e.target.value)}
+          inputMode="numeric"
+          placeholder="Port"
+          aria-label="Port"
+          className={`${field} w-24`}
+        />
+        <input
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          placeholder="Name (optional)"
+          aria-label="Name (optional)"
+          className={`${field} min-w-0 flex-1`}
+        />
+      </div>
       <button
         type="submit"
-        className="rounded-lg bg-accent/90 px-3 py-1.5 font-medium text-accent-foreground text-sm transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50"
+        className="rounded-lg bg-accent/90 px-3 py-2 font-medium text-accent-foreground text-sm transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50"
       >
         Pin
       </button>
