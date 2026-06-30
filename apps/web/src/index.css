@@ -177,11 +177,16 @@
   gap: var(--space-bento);
 }
 
-/* Left rail split in half: to-dos on top, localhost services below. */
+/* Left rail split in half: to-dos on top, localhost services below. The explicit
+   single column (`minmax(0, 1fr)`) + `min-width: 0` keep the column from sizing to
+   its widest row — without them a long unbroken title expands the implicit `auto`
+   column and overflows the page instead of truncating. */
 .bento-left {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   grid-template-rows: minmax(0, 1fr) minmax(0, 1fr);
   gap: var(--space-bento);
+  min-width: 0;
   min-height: 0;
 }
 
