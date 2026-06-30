@@ -33,7 +33,7 @@
     <key>WALLPAPERS_DIR</key>
     <string>__WALLPAPERS_DIR__</string>
     <key>PATH</key>
-    <string>__BUN_DIR__:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
+    <string>__BUN_DIR__:/opt/homebrew/bin:/opt/homebrew/sbin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
   </dict>
 
   <!-- Start at login and restart on crash — this is the always-on contract. -->
