@@ -1,6 +1,7 @@
 /**
- * A self-scheduling poll loop, shared by the daemon's monitors (`ServiceMonitor`,
- * `NowPlayingMonitor`, `WeatherService`). Each cycle runs `tick`, then schedules
+ * A self-scheduling poll loop, shared by the daemon's interval-based engines
+ * (`ServiceMonitor`, `WeatherService`, `TodoSync`; `NowPlayingMonitor` is
+ * event-driven and uses none). Each cycle runs `tick`, then schedules
  * the next one `intervalMs()` later — re-reading the interval each cycle so a
  * config change applies without a restart. The next tick is only scheduled after
  * the previous one settles, so cycles never overlap, and a thrown `tick` is

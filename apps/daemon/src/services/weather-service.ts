@@ -120,8 +120,8 @@ export interface WeatherServiceOptions {
 }
 
 /**
- * The weather engine — the data-fetch analogue of `NowPlayingMonitor`. On a
- * configurable interval (default 15 min) it fetches current conditions + a 7-day
+ * The weather engine — the data-fetch analogue of `ServiceMonitor` (interval
+ * poll → SSE push). On a configurable interval (default 15 min) it fetches current conditions + a 7-day
  * forecast from Open-Meteo (no API key) and pushes the result over SSE. Location
  * and interval come from `ConfigStore`; if the location changes between cycles the
  * stale snapshot is cleared immediately. An injectable `fetchFn` makes the service
