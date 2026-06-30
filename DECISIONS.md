@@ -251,3 +251,27 @@ A low-friction to-do list, two-way synced with the macOS **Reminders** app (and 
 **TCC permission (the real operational gotcha).** The first time the daemon scripts Reminders, macOS shows a one-time Automation/Reminders consent prompt; the grant is per-executable (the daemon's `bun`). The daemon runs as a **LaunchAgent in the GUI session**, which *can* present that prompt — a system LaunchDaemon couldn't. See DEVOPS.md for the one-time grant.
 
 **Rejected:** **EventKit via a Swift helper** — richer queries and `EKEventStoreChanged` callbacks (no polling), but it needs full Xcode to compile here (Command Line Tools alone fails to build the EventKit module) and ships a compiled binary; revisit if 60s polling proves too coarse. **Direct reads of `~/Library/Reminders`** — private, undocumented, Full-Disk-Access-gated, fragile. **Blocking the request on the write-through** — the bridge is far too slow (~10s cold). **Storing to-dos in `config.json`** — they churn and grow, and the other monitors re-read config; own file instead.
+
+## Shortcut reorder: array position is the order (no position field)
+
+`PUT /api/shortcuts/order` accepts a full ordered array of IDs; `ConfigStore.reorderShortcuts` rebuilds the `shortcuts` array in that order and writes it back. The array's own index IS the display order — there is no separate `position`/`rank` field. Any IDs missing from the payload are appended at the tail (preserving them rather than deleting).
+
+**Why:** adding a `position` field requires a migration and complicates every write that needs to renumber. The flat-JSON store is already a full rewrite on every mutation, so rewriting in a new order is free. Append-tail semantics mean a partial reorder (e.g. dragging only pinned items) can't accidentally drop shortcuts that weren't mentioned.
+
+**Where:** `apps/daemon/src/services/config-store.ts` (`reorderShortcuts`), `apps/daemon/src/routes/shortcuts.ts` (`.put("/order", ...)`), `apps/daemon/src/routes/shortcut-validation.ts` (`validateShortcutOrder`), `apps/web/src/lib/api.ts` (`reorderShortcuts`).
+
+## Shared edit mode: ShortcutsTile ↔ PinnedTile via Zustand
+
+`shortcutsEditing: boolean` lives in `useUiStore` (`apps/web/src/store/ui.ts`), not as local state in `ShortcutsTile`. Both tiles read the same flag, so activating edit mode in the Shortcuts rail simultaneously puts the Pinned tile into its DnD/unpin mode.
+
+**Why:** if the flag were local to `ShortcutsTile`, `PinnedTile` would need a prop-drilled callback or a sibling context. Zustand global state is the project's existing solution for cross-tile UI concerns (theme, connected, openModal) — this extends the same pattern. The flag resets to `false` when the user clicks the checkmark toggle.
+
+**Rejected:** prop drilling through the parent layout (adds coupling to `dashboard.tsx` for a purely UI concern).
+
+## DnD reorder: native HTML5 drag, no library
+
+Drag-to-reorder in `ShortcutsTile` and `PinnedTile` uses `draggable`, `onDragStart`, `onDragOver` (with `preventDefault`), `onDrop`, `onDragLeave`, `onDragEnd` on the item wrapper `<div>`. A `useRef<string | null>` stores the dragged ID (not state, to avoid re-renders mid-drag); `dragOverId` state drives the drop-target highlight ring.
+
+**Cross-category drop (ShortcutsTile only):** if `fromItem.category !== targetCategory`, calls `updateShortcut(fromId, { category: targetCategory })` instead of reorder — the item moves category and floats to the end of its new group.
+
+**Rejected:** `@dnd-kit` or similar library (dependency overhead for a two-tile feature; native API is sufficient given the simple flat-list layout).
