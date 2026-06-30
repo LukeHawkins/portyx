@@ -14,8 +14,7 @@ const stagger = (index: number): CSSProperties => ({ "--stagger": index }) as CS
 
 /**
  * The bento dashboard shell: tall left rail (localhost), centre stack
- * (weather + now-playing → clock → pinned quick-launch), tall right rail (shortcuts).
- * The AI assistant is a utility shortcut that opens as a modal from the shortcuts grid.
+ * (pinned quick-launch → clock → weather + now-playing), tall right rail (shortcuts).
  */
 export function Dashboard({ onSettingsOpen }: { onSettingsOpen: () => void }) {
   return (
@@ -23,10 +22,7 @@ export function Dashboard({ onSettingsOpen }: { onSettingsOpen: () => void }) {
       <ServicesTile style={stagger(0)} />
 
       <div className="bento-centre">
-        <div className="bento-centre-top">
-          <WeatherTile style={stagger(1)} />
-          <NowPlayingTile style={stagger(2)} />
-        </div>
+        <PinnedTile style={stagger(1)} />
 
         <GlassCard className="relative flex flex-col gap-6 p-8" style={stagger(2)}>
           <div className="absolute top-4 right-4 z-10">
@@ -36,7 +32,10 @@ export function Dashboard({ onSettingsOpen }: { onSettingsOpen: () => void }) {
           <SearchBar />
         </GlassCard>
 
-        <PinnedTile style={stagger(3)} />
+        <div className="bento-centre-top">
+          <WeatherTile style={stagger(3)} />
+          <NowPlayingTile style={stagger(3)} />
+        </div>
       </div>
 
       <ShortcutsTile style={stagger(1)} />
