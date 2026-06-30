@@ -19,6 +19,7 @@ tests/e2e/screenshots/
 
 # Claude Code — commit commands + project docs, ignore local-only state
 .claude/projects/
+.claude/worktrees/
 .claude/settings.local.json
 
 # Secrets

@@ -17,7 +17,7 @@ import { LUCIDE_ICONS } from "@web/lib/lucide-icons";
 import { useSIIcon } from "@web/lib/si-icons";
 import { BUILTIN_UTILITIES, findUtility } from "@web/lib/utilities";
 import { useUiStore } from "@web/store/ui";
-import { Check, LayoutGrid, MoreHorizontal, Plus, X } from "lucide-react";
+import { Check, ChevronDown, LayoutGrid, MoreHorizontal, Plus, X } from "lucide-react";
 import { type CSSProperties, type FormEvent, useEffect, useRef, useState } from "react";
 
 /**
@@ -152,6 +152,7 @@ export function ShortcutsTile({ style }: { style?: CSSProperties }) {
             key={editTarget?.id ?? "add"}
             shortcut={editTarget}
             busy={mutation.isPending}
+            existingCategories={groups.map(([cat]) => cat)}
             onSubmit={(input) => {
               mutation.mutate(() =>
                 editTarget ? updateShortcut(editTarget.id, input) : createShortcut(asCreate(input)),
@@ -357,15 +358,91 @@ function hueFromString(value: string): number {
   return hash;
 }
 
+/** Combobox for category: dropdown of existing groups + free-type to create new. */
+function CategoryCombobox({
+  value,
+  options,
+  onChange,
+}: {
+  value: string;
+  options: string[];
+  onChange: (v: string) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const containerRef = useRef<HTMLDivElement>(null);
+
+  const filtered = options.filter(
+    (o) => !value || o.toLowerCase().includes(value.toLowerCase()),
+  );
+
+  useEffect(() => {
+    function onPointerDown(e: PointerEvent) {
+      if (!containerRef.current?.contains(e.target as Node)) setOpen(false);
+    }
+    document.addEventListener("pointerdown", onPointerDown);
+    return () => document.removeEventListener("pointerdown", onPointerDown);
+  }, []);
+
+  const inputCls =
+    "w-full rounded-lg border border-border bg-foreground/[0.04] py-1.5 pl-2.5 pr-8 text-foreground text-sm placeholder:text-muted-foreground focus-visible:border-accent/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/30";
+
+  return (
+    <div ref={containerRef} className="relative">
+      <input
+        id="sc-cat"
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        onFocus={() => setOpen(true)}
+        placeholder="General"
+        aria-label="Category"
+        autoComplete="off"
+        className={inputCls}
+      />
+      <button
+        type="button"
+        tabIndex={-1}
+        aria-label="Show categories"
+        onPointerDown={(e) => {
+          e.preventDefault();
+          setOpen((v) => !v);
+        }}
+        className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+      >
+        <ChevronDown className={`size-3.5 transition-transform ${open ? "rotate-180" : ""}`} />
+      </button>
+      {open && filtered.length > 0 && (
+        <ul className="absolute left-0 right-0 top-full z-50 mt-1 overflow-hidden rounded-lg border border-border bg-[oklch(0.14_0.01_265)] py-1 shadow-xl">
+          {filtered.map((cat) => (
+            <li key={cat}>
+              <button
+                type="button"
+                onPointerDown={(e) => {
+                  e.preventDefault();
+                  onChange(cat);
+                  setOpen(false);
+                }}
+                className="w-full px-3 py-1.5 text-left text-sm text-foreground hover:bg-foreground/[0.06]"
+              >
+                {cat}
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
 export interface ShortcutFormProps {
   /** The shortcut being edited, or undefined when adding. */
   shortcut?: ShortcutView;
   busy: boolean;
+  existingCategories?: string[];
   onSubmit: (input: ShortcutEdit & { kind: ShortcutKind; target: string }) => void;
 }
 
 /** Add/edit form: kind toggle, target/utility picker, optional name + icon + category. */
-export function ShortcutForm({ shortcut, busy, onSubmit }: ShortcutFormProps) {
+export function ShortcutForm({ shortcut, busy, existingCategories = [], onSubmit }: ShortcutFormProps) {
   const [kind, setKind] = useState<ShortcutKind>(shortcut?.kind ?? "url");
   const [target, setTarget] = useState(shortcut?.target ?? "");
   const [name, setName] = useState(shortcut?.name ?? "");
@@ -524,13 +601,10 @@ export function ShortcutForm({ shortcut, busy, onSubmit }: ShortcutFormProps) {
         <label htmlFor="sc-cat" className={labelCls}>
           Category
         </label>
-        <input
-          id="sc-cat"
+        <CategoryCombobox
           value={category}
-          onChange={(e) => setCategory(e.target.value)}
-          placeholder="General"
-          aria-label="Category"
-          className={field}
+          options={existingCategories}
+          onChange={setCategory}
         />
       </div>
 
