@@ -415,17 +415,11 @@ export function ShortcutForm({ shortcut, busy, onSubmit }: ShortcutFormProps) {
       target: trimmed,
       name: name.trim() ? name.trim() : shortcut ? null : undefined,
       icon: icon ?? (shortcut ? null : undefined),
-      // Utilities don't have favicon URLs — clear the override on save.
-      iconUrl:
-        kind === "utility"
-          ? shortcut
-            ? null
-            : undefined
-          : iconUrl.trim()
-            ? iconUrl.trim()
-            : shortcut
-              ? null
-              : undefined,
+      iconUrl: iconUrl.trim()
+        ? iconUrl.trim()
+        : shortcut
+          ? null
+          : undefined,
       // Empty category → "General" (the daemon default). Sending undefined would
       // drop the key from the PATCH body, leaving the existing value unchanged.
       category: category.trim() || "General",
@@ -435,9 +429,10 @@ export function ShortcutForm({ shortcut, busy, onSubmit }: ShortcutFormProps) {
 
   const field =
     "rounded-lg border border-border bg-foreground/[0.04] px-2.5 py-1.5 text-foreground text-sm placeholder:text-muted-foreground focus-visible:border-accent/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/30";
+  const labelCls = "text-xs font-medium text-muted-foreground";
 
   return (
-    <form onSubmit={submit} className="flex flex-col gap-2.5">
+    <form onSubmit={submit} className="flex flex-col gap-3">
       <div className="flex gap-1.5">
         {(["url", "app", "utility"] as const).map((k) => (
           <button
@@ -456,47 +451,65 @@ export function ShortcutForm({ shortcut, busy, onSubmit }: ShortcutFormProps) {
         ))}
       </div>
 
-      {kind === "utility" ? (
-        <select
-          value={target}
-          onChange={(e) => selectUtility(e.target.value)}
-          aria-label="Built-in tool"
-          className={`${field} cursor-pointer`}
-        >
-          {BUILTIN_UTILITIES.map((u) => (
-            <option key={u.id} value={u.id}>
-              {u.name} — {u.description}
-            </option>
-          ))}
-        </select>
-      ) : kind === "app" ? (
-        <AppPicker
-          value={target}
-          fieldClass={field}
-          onValueChange={(appName) => {
-            setTarget(appName);
-            if (!shortcut) setName(appName);
-          }}
-        />
-      ) : (
+      <div className="flex flex-col gap-1">
+        <span className={labelCls}>
+          {kind === "utility" ? "Built-in tool" : kind === "app" ? "App" : "URL"}
+        </span>
+        {kind === "utility" ? (
+          <select
+            value={target}
+            onChange={(e) => selectUtility(e.target.value)}
+            aria-label="Built-in tool"
+            className={`${field} cursor-pointer`}
+          >
+            {BUILTIN_UTILITIES.map((u) => (
+              <option key={u.id} value={u.id}>
+                {u.name} — {u.description}
+              </option>
+            ))}
+          </select>
+        ) : kind === "app" ? (
+          <>
+            <AppPicker
+              value={target}
+              fieldClass={field}
+              onValueChange={(appName) => {
+                setTarget(appName);
+                if (!shortcut) setName(appName);
+              }}
+            />
+            <p className="px-0.5 text-[0.65rem] text-muted-foreground/60">
+              Type to search installed apps
+            </p>
+          </>
+        ) : (
+          <input
+            ref={targetRef}
+            value={target}
+            onChange={(e) => setTarget(e.target.value)}
+            placeholder="https://example.com"
+            aria-label="URL"
+            className={field}
+          />
+        )}
+      </div>
+
+      <div className="flex flex-col gap-1">
+        <label htmlFor="sc-name" className={labelCls}>
+          Name
+        </label>
         <input
-          ref={targetRef}
-          value={target}
-          onChange={(e) => setTarget(e.target.value)}
-          placeholder="https://example.com"
-          aria-label="Target"
+          id="sc-name"
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          placeholder="Optional — auto-filled from target"
+          aria-label="Name"
           className={field}
         />
-      )}
+      </div>
 
-      <input
-        value={name}
-        onChange={(e) => setName(e.target.value)}
-        placeholder={kind === "utility" ? "Name" : "Name (optional)"}
-        aria-label={kind === "utility" ? "Name" : "Name (optional)"}
-        className={field}
-      />
-      {kind !== "utility" && (
+      <div className="flex flex-col gap-1">
+        <span className={labelCls}>Icon</span>
         <IconPicker
           icon={icon ?? undefined}
           iconUrl={iconUrl || undefined}
@@ -505,14 +518,22 @@ export function ShortcutForm({ shortcut, busy, onSubmit }: ShortcutFormProps) {
             if (v.iconUrl !== undefined) setIconUrl(v.iconUrl ?? "");
           }}
         />
-      )}
-      <input
-        value={category}
-        onChange={(e) => setCategory(e.target.value)}
-        placeholder="Category (optional)"
-        aria-label="Category (optional)"
-        className={field}
-      />
+      </div>
+
+      <div className="flex flex-col gap-1">
+        <label htmlFor="sc-cat" className={labelCls}>
+          Category
+        </label>
+        <input
+          id="sc-cat"
+          value={category}
+          onChange={(e) => setCategory(e.target.value)}
+          placeholder="General"
+          aria-label="Category"
+          className={field}
+        />
+      </div>
+
       <button
         type="button"
         onClick={() => setPinned((v) => !v)}
@@ -579,7 +600,7 @@ function AppPicker({ value, fieldClass, onValueChange }: AppPickerProps) {
           setOpen(true);
         }}
         onFocus={() => setOpen(true)}
-        placeholder="Safari"
+        placeholder="Type app name…"
         aria-label="Target app"
         aria-autocomplete="list"
         aria-expanded={open && filtered.length > 0}
