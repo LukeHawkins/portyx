@@ -15,6 +15,15 @@ bun run dev:daemon       # daemon only (Bun --watch)
 bun run lint             # Biome check (lint + format check)
 bun run lint:fix         # Biome check --write (auto-fix)
 bun run format           # Biome format --write
+# GOTCHA: `bun run lint` currently FAILS repo-wide on a clean tree. package.json
+# pins `@biomejs/biome: ^2.4.12` but the lockfile resolved 2.5.1, which reformats
+# code and changed how `// biome-ignore` comments attach (they now bind to the
+# *next* line, and element-level rules like useSemanticElements must sit above the
+# element, not the attribute). This drift is pre-existing — not yours to fix mid-
+# feature. Lint ONLY your changed files (`./node_modules/.bin/biome check --write <files>`),
+# gate commits on `bun run typecheck` + the relevant package's tests, and stage
+# files explicitly (never `git add -A` — the tree often holds parallel WIP). Real
+# fix: pin Biome to an exact version + reformat in one dedicated commit.
 bun run typecheck        # tsc --noEmit across every workspace (compilation gate)
 
 # Testing — ALWAYS use `bun run test`, not `bun test` directly.
