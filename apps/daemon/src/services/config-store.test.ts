@@ -139,3 +139,20 @@ test("read() drops malformed services/shortcuts entries but keeps the good ones"
     { id: "s1", kind: "url", target: "https://x.test", category: "Dev", pinned: false },
   ]);
 });
+
+test("concurrent mutations all land (writes are serialized)", async () => {
+  const store = new ConfigStore(dir);
+  // Fire a service pin, a shortcut add, and a settings patch concurrently. Without
+  // serialization these read-modify-write the shared cache and last-writer-wins.
+  await Promise.all([
+    store.upsertService({ port: 3000 }),
+    store.upsertService({ port: 4000 }),
+    store.addShortcut({ kind: "url", target: "https://x.test", category: "Dev", pinned: false }),
+    store.patchSettings({ theme: "light" }),
+  ]);
+
+  const config = await new ConfigStore(dir).read();
+  expect(config.services.map((s) => s.port).sort((a, b) => a - b)).toEqual([3000, 4000]);
+  expect(config.shortcuts).toHaveLength(1);
+  expect(config.settings.theme).toBe("light");
+});

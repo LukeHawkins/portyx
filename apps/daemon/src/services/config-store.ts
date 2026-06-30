@@ -10,6 +10,7 @@ import type {
   Shortcut,
   ShortcutKind,
 } from "@shared";
+import { createMutex, type Mutex } from "./mutex";
 
 /** Validated input for pinning a service — the route assembles the `ServicePin`. */
 export interface ServicePinInput {
@@ -160,6 +161,9 @@ export class ConfigStore {
   private readonly dir: string;
   private readonly file: string;
   private cache: PortyxConfig | null = null;
+  // Serializes every mutator's read-modify-write so two concurrent route calls
+  // (e.g. add a shortcut + patch settings) can't last-writer-wins the document.
+  private readonly mutate: Mutex = createMutex();
 
   constructor(dir: string = defaultConfigDir()) {
     this.dir = dir;
@@ -191,14 +195,16 @@ export class ConfigStore {
   }
 
   /** Merge a validated settings patch and persist, returning the new config. */
-  async patchSettings(patch: SettingsPatch): Promise<PortyxConfig> {
-    const current = await this.read();
-    const next: PortyxConfig = {
-      ...current,
-      settings: mergeSettings(current.settings, patch),
-    };
-    await this.write(next);
-    return next;
+  patchSettings(patch: SettingsPatch): Promise<PortyxConfig> {
+    return this.mutate(async () => {
+      const current = await this.read();
+      const next: PortyxConfig = {
+        ...current,
+        settings: mergeSettings(current.settings, patch),
+      };
+      await this.write(next);
+      return next;
+    });
   }
 
   /**
@@ -207,54 +213,62 @@ export class ConfigStore {
    * A name is only set when supplied: re-pinning without one keeps the existing
    * override rather than wiping it (clearing is `renameService(port, null)`).
    */
-  async upsertService(input: ServicePinInput): Promise<PortyxConfig> {
-    const current = await this.read();
-    const exists = current.services.some((s) => s.port === input.port);
-    const services: ServicePin[] = exists
-      ? current.services.map((s) =>
-          s.port === input.port ? { ...s, name: input.name ?? s.name } : s,
-        )
-      : [
-          ...current.services,
-          { id: randomUUID(), port: input.port, name: input.name, autoDiscovered: false },
-        ];
-    const next: PortyxConfig = { ...current, services };
-    await this.write(next);
-    return next;
+  upsertService(input: ServicePinInput): Promise<PortyxConfig> {
+    return this.mutate(async () => {
+      const current = await this.read();
+      const exists = current.services.some((s) => s.port === input.port);
+      const services: ServicePin[] = exists
+        ? current.services.map((s) =>
+            s.port === input.port ? { ...s, name: input.name ?? s.name } : s,
+          )
+        : [
+            ...current.services,
+            { id: randomUUID(), port: input.port, name: input.name, autoDiscovered: false },
+          ];
+      const next: PortyxConfig = { ...current, services };
+      await this.write(next);
+      return next;
+    });
   }
 
   /**
    * Set (or clear, with `null`) a pinned service's name override. Returns the new
    * config, or `null` if no pin exists for that port (a 404 at the route).
    */
-  async renameService(port: number, name: string | null): Promise<PortyxConfig | null> {
-    const current = await this.read();
-    if (!current.services.some((s) => s.port === port)) return null;
-    const services = current.services.map((s) =>
-      s.port === port ? { ...s, name: name ?? undefined } : s,
-    );
-    const next: PortyxConfig = { ...current, services };
-    await this.write(next);
-    return next;
+  renameService(port: number, name: string | null): Promise<PortyxConfig | null> {
+    return this.mutate(async () => {
+      const current = await this.read();
+      if (!current.services.some((s) => s.port === port)) return null;
+      const services = current.services.map((s) =>
+        s.port === port ? { ...s, name: name ?? undefined } : s,
+      );
+      const next: PortyxConfig = { ...current, services };
+      await this.write(next);
+      return next;
+    });
   }
 
   /** Remove the pin for `port`. Idempotent: a no-op (no write) if none exists. */
-  async removeService(port: number): Promise<PortyxConfig> {
-    const current = await this.read();
-    const services = current.services.filter((s) => s.port !== port);
-    if (services.length === current.services.length) return current;
-    const next: PortyxConfig = { ...current, services };
-    await this.write(next);
-    return next;
+  removeService(port: number): Promise<PortyxConfig> {
+    return this.mutate(async () => {
+      const current = await this.read();
+      const services = current.services.filter((s) => s.port !== port);
+      if (services.length === current.services.length) return current;
+      const next: PortyxConfig = { ...current, services };
+      await this.write(next);
+      return next;
+    });
   }
 
   /** Add a shortcut (server-assigned id), returning the new config and the shortcut. */
-  async addShortcut(input: ShortcutInput): Promise<{ config: PortyxConfig; shortcut: Shortcut }> {
-    const current = await this.read();
-    const shortcut: Shortcut = { id: randomUUID(), ...input };
-    const next: PortyxConfig = { ...current, shortcuts: [...current.shortcuts, shortcut] };
-    await this.write(next);
-    return { config: next, shortcut };
+  addShortcut(input: ShortcutInput): Promise<{ config: PortyxConfig; shortcut: Shortcut }> {
+    return this.mutate(async () => {
+      const current = await this.read();
+      const shortcut: Shortcut = { id: randomUUID(), ...input };
+      const next: PortyxConfig = { ...current, shortcuts: [...current.shortcuts, shortcut] };
+      await this.write(next);
+      return { config: next, shortcut };
+    });
   }
 
   /**
@@ -262,25 +276,29 @@ export class ConfigStore {
    * that override; other fields overwrite when present. Returns the new config, or
    * `null` if no shortcut has that id (a 404 at the route).
    */
-  async updateShortcut(id: string, patch: ShortcutPatch): Promise<PortyxConfig | null> {
-    const current = await this.read();
-    if (!current.shortcuts.some((s) => s.id === id)) return null;
-    const shortcuts = current.shortcuts.map((s) =>
-      s.id === id ? applyShortcutPatch(s, patch) : s,
-    );
-    const next: PortyxConfig = { ...current, shortcuts };
-    await this.write(next);
-    return next;
+  updateShortcut(id: string, patch: ShortcutPatch): Promise<PortyxConfig | null> {
+    return this.mutate(async () => {
+      const current = await this.read();
+      if (!current.shortcuts.some((s) => s.id === id)) return null;
+      const shortcuts = current.shortcuts.map((s) =>
+        s.id === id ? applyShortcutPatch(s, patch) : s,
+      );
+      const next: PortyxConfig = { ...current, shortcuts };
+      await this.write(next);
+      return next;
+    });
   }
 
   /** Remove a shortcut by id. Idempotent: a no-op (no write) if none matches. */
-  async removeShortcut(id: string): Promise<PortyxConfig> {
-    const current = await this.read();
-    const shortcuts = current.shortcuts.filter((s) => s.id !== id);
-    if (shortcuts.length === current.shortcuts.length) return current;
-    const next: PortyxConfig = { ...current, shortcuts };
-    await this.write(next);
-    return next;
+  removeShortcut(id: string): Promise<PortyxConfig> {
+    return this.mutate(async () => {
+      const current = await this.read();
+      const shortcuts = current.shortcuts.filter((s) => s.id !== id);
+      if (shortcuts.length === current.shortcuts.length) return current;
+      const next: PortyxConfig = { ...current, shortcuts };
+      await this.write(next);
+      return next;
+    });
   }
 
   /** Look up a shortcut by id (for launching) — undefined if none matches. */

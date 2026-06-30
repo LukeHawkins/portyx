@@ -3,6 +3,7 @@ import { mkdir, readFile, rename, stat, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { boundedFetch } from "./bounded-fetch";
+import { createMutex, type Mutex } from "./mutex";
 import { extractIcon, extractTitle } from "./port-probe";
 
 /**
@@ -71,7 +72,14 @@ export class ShortcutIcons {
   private readonly cacheDir: string;
   private readonly fetchImpl: typeof fetch;
   private readonly indexFile: string;
-  private index: Record<string, IndexEntry> | null = null;
+  // The in-memory index, loaded once via a cached promise so concurrent callers
+  // share a single read (and a single object) — without this, two simultaneous
+  // first-time loads each readFile the (still-absent) file and one would later
+  // overwrite the other's already-persisted entries with a fresh `{}`.
+  private indexLoad: Promise<Record<string, IndexEntry>> | null = null;
+  // Serializes index commits so two concurrent `ensure()` calls can't lost-update
+  // each other's entry (mirrors ConfigStore's write serialization).
+  private readonly mutate: Mutex = createMutex();
 
   constructor(cacheDir: string = defaultShortcutCacheDir(), fetchImpl: typeof fetch = fetch) {
     this.cacheDir = cacheDir;
@@ -84,15 +92,21 @@ export class ShortcutIcons {
     return createHash("sha1").update(url).digest("hex");
   }
 
-  /** Load the on-disk index once, falling back to empty if absent/corrupt. */
-  private async loadIndex(): Promise<Record<string, IndexEntry>> {
-    if (this.index) return this.index;
-    try {
-      this.index = JSON.parse(await readFile(this.indexFile, "utf8")) as Record<string, IndexEntry>;
-    } catch {
-      this.index = {};
+  /**
+   * Load the on-disk index once, falling back to empty if absent/corrupt. The
+   * load promise is cached so concurrent callers share one read and one object.
+   */
+  private loadIndex(): Promise<Record<string, IndexEntry>> {
+    if (!this.indexLoad) {
+      this.indexLoad = (async () => {
+        try {
+          return JSON.parse(await readFile(this.indexFile, "utf8")) as Record<string, IndexEntry>;
+        } catch {
+          return {};
+        }
+      })();
     }
-    return this.index;
+    return this.indexLoad;
   }
 
   /** Atomically persist the index (temp file + rename, like ConfigStore/WallpaperStore). */
@@ -128,13 +142,18 @@ export class ShortcutIcons {
    * empty fetch still records an entry, so a dead URL is fetched at most once.
    */
   async ensure(url: string): Promise<ResolvedMeta> {
-    const index = await this.loadIndex();
     const hash = this.hashOf(url);
+    const index = await this.loadIndex();
     if (hash in index) return this.metaFrom(url, index[hash]);
+    // Fetch outside the lock (network is slow); commit the index write under it so
+    // two concurrent ensures can't read-modify-write away each other's entry.
     const entry = await this.fetchAndCache(url, hash);
-    index[hash] = entry;
-    await this.persist(index);
-    return this.metaFrom(url, entry);
+    return this.mutate(async () => {
+      const idx = await this.loadIndex();
+      idx[hash] = entry;
+      await this.persist(idx);
+      return this.metaFrom(url, idx[hash]);
+    });
   }
 
   /** Resolve a cached favicon to a servable path + content-type, or null. */

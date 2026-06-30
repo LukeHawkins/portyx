@@ -111,3 +111,22 @@ test("the index persists to disk: a fresh instance resolves without refetching",
   expect(meta.title).toBe("Persisted");
   expect((await reread.iconFile(meta.iconHash ?? ""))?.contentType).toBe("image/png");
 });
+
+test("concurrent ensure() of different URLs both land in the index", async () => {
+  const icons = new ShortcutIcons(
+    dir,
+    fetchFrom({
+      "https://a.test": () => html("<head><title>A</title></head>"),
+      "https://b.test": () => html("<head><title>B</title></head>"),
+    }),
+  );
+
+  // Without serialized index commits, these read-modify-write the shared index
+  // concurrently and one entry can be lost.
+  await Promise.all([icons.ensure("https://a.test"), icons.ensure("https://b.test")]);
+
+  // A fresh instance reads the persisted index from disk (no in-memory cache).
+  const reread = new ShortcutIcons(dir, fetchFrom({}));
+  expect((await reread.resolve("https://a.test")).title).toBe("A");
+  expect((await reread.resolve("https://b.test")).title).toBe("B");
+});
