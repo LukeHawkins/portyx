@@ -151,7 +151,7 @@ Goal: close the gaps surfaced by the full-build review — one real correctness 
 
 - [x] **Restrict `gateway.baseUrl` to http/https** — `apps/daemon/src/routes/config-validation.ts:71` accepts any scheme that `new URL()` parses (`file:`, `javascript:`). Mirror `launchArgs` (`shortcut-launch.ts:41`): reject non-`http(s)`. Test in `config-validation.test.ts`.
 
-- [ ] **Don't follow redirects on the localhost meta/favicon probes** — `apps/daemon/src/services/port-probe.ts:155` and `shortcut-icons.ts` (`cacheIcon`) use `redirect: "follow"`; a hostile/buggy local service could redirect the daemon's fetch elsewhere (limited SSRF; the daemon is the trust boundary). Fix: `redirect: "manual"` with a small bounded hop count, or restrict the localhost probe to same-origin. Keep the meta/icon tests green.
+- [x] **Don't follow redirects on the localhost meta/favicon probes** — `apps/daemon/src/services/port-probe.ts:155` and `shortcut-icons.ts` (`cacheIcon`) use `redirect: "follow"`; a hostile/buggy local service could redirect the daemon's fetch elsewhere (limited SSRF; the daemon is the trust boundary). Fix: `redirect: "manual"` with a small bounded hop count, or restrict the localhost probe to same-origin. Keep the meta/icon tests green.
 
 - [ ] **Serialize `ConfigStore` writes (lost-update window)** — `config-store.ts` mutators do read-modify-write on a shared in-memory cache with no locking, so two concurrent route calls (add shortcut + patch settings) last-writer-wins the whole document. Rare for one user, but real. Fix: serialize mutations through a promise-chain/mutex. Same pattern guards `ShortcutIcons.persist` (`shortcut-icons.ts:98`). Test: fire two concurrent mutations, assert both land.
 

@@ -1,3 +1,4 @@
+export { type BoundedFetchOptions, boundedFetch } from "./bounded-fetch";
 export {
   ConfigStore,
   defaultConfig,

@@ -1,4 +1,5 @@
 import { connect } from "node:net";
+import { boundedFetch } from "./bounded-fetch";
 
 /**
  * The daemon's native localhost-probing primitives: what's listening (`lsof`),
@@ -159,7 +160,14 @@ export async function fetchServiceMeta(port: number, timeoutMs = 1200): Promise<
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
     const base = `http://127.0.0.1:${port}/`;
-    const res = await fetch(base, { signal: controller.signal, redirect: "follow" });
+    // Manual, same-origin-only redirects: a wedged/hostile local service must not
+    // be able to redirect the daemon's probe off loopback (limited SSRF guard).
+    const res = await boundedFetch(
+      fetch,
+      base,
+      { signal: controller.signal },
+      { sameOriginOnly: true },
+    );
     if (!(res.headers.get("content-type") ?? "").includes("text/html")) {
       // Drain the body so the socket is released, then bail — no HTML, no meta.
       await res.body?.cancel();

@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { mkdir, readFile, rename, stat, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
+import { boundedFetch } from "./bounded-fetch";
 import { extractIcon, extractTitle } from "./port-probe";
 
 /**
@@ -156,7 +157,9 @@ export class ShortcutIcons {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
     try {
-      const res = await this.fetchImpl(url, { signal: controller.signal, redirect: "follow" });
+      // Bounded redirects (cross-origin allowed — user-added URLs legitimately
+      // redirect http→https / apex→www), so a redirect loop can't hang the fetch.
+      const res = await boundedFetch(this.fetchImpl, url, { signal: controller.signal });
       if (!res.ok || !(res.headers.get("content-type") ?? "").includes("text/html")) {
         await res.body?.cancel();
         return {};
@@ -183,7 +186,7 @@ export class ShortcutIcons {
     signal: AbortSignal,
   ): Promise<IconDescriptor | null> {
     try {
-      const res = await this.fetchImpl(iconUrl, { signal, redirect: "follow" });
+      const res = await boundedFetch(this.fetchImpl, iconUrl, { signal });
       const contentType = (res.headers.get("content-type") ?? "").split(";")[0].trim();
       if (!res.ok || !contentType.startsWith("image/")) {
         await res.body?.cancel();
