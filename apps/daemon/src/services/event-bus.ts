@@ -10,18 +10,36 @@ type Listener = (event: DaemonEvent) => void;
  */
 export class EventBus {
   private readonly listeners = new Set<Listener>();
+  private readonly onActive = new Set<() => void>();
+  private readonly onIdle = new Set<() => void>();
 
   /** Register a listener; returns an unsubscribe function. */
   subscribe(listener: Listener): () => void {
+    const wasIdle = this.listeners.size === 0;
     this.listeners.add(listener);
+    // 0 → 1: a tab is now watching, so the gated poll loops should resume.
+    if (wasIdle) for (const cb of this.onActive) cb();
     return () => {
-      this.listeners.delete(listener);
+      const removed = this.listeners.delete(listener);
+      // 1 → 0: the last tab closed, so gated loops can idle (near-zero CPU).
+      if (removed && this.listeners.size === 0) for (const cb of this.onIdle) cb();
     };
   }
 
   /** Deliver an event to every current subscriber. */
   publish(event: DaemonEvent): void {
     for (const listener of this.listeners) listener(event);
+  }
+
+  /**
+   * Register lifecycle hooks fired when the subscriber count transitions across
+   * zero: `onActive` on 0 → 1 (a tab connected), `onIdle` on 1 → 0 (the last tab
+   * left). This is what gates the daemon's poll loops so they only run while a
+   * dashboard is actually open — the idle-CPU win for an always-on new-tab page.
+   */
+  onActivity(onActive: () => void, onIdle: () => void): void {
+    this.onActive.add(onActive);
+    this.onIdle.add(onIdle);
   }
 
   /** Number of active subscribers (handy for tests / diagnostics). */

@@ -1,4 +1,4 @@
-import { app, monitor, nowPlaying, shortcutMonitor, weather } from "@daemon/app";
+import { app, bus, monitor, nowPlaying, shortcutMonitor, weather } from "@daemon/app";
 
 // Bind loopback only: the daemon is the machine's native trust boundary and must
 // never be reachable from the LAN (see ARCHITECTURE.md invariants).
@@ -8,16 +8,25 @@ const hostname = "127.0.0.1";
 const defaultPort = process.env.NODE_ENV === "production" ? 5050 : 3000;
 const port = Number(process.env.DAEMON_PORT) || defaultPort;
 
-// Begin the localhost scan loop now the process is up; it pushes status changes
-// over SSE. Inert until started, so importing the app in tests spins no timers.
-monitor.start();
+// Gate the hot poll loops on whether any tab is watching. The service scan and
+// Now Playing poll run every few seconds, so for an always-on new-tab page the
+// big idle-CPU win is to pause them when no `/api/events` client is connected
+// and resume (with an immediate refresh) the moment one is — keeping the daemon
+// near-zero CPU in the common case (no tab open). See ARCHITECTURE.md.
+bus.onActivity(
+  () => {
+    monitor.start();
+    nowPlaying.start();
+  },
+  () => {
+    monitor.stop();
+    nowPlaying.stop();
+  },
+);
 
-// Begin the Now Playing poll loop; it pushes track/play-state changes over SSE.
-// Likewise inert until started, so tests spin no real `nowplaying-cli` loop.
-nowPlaying.start();
-
-// Begin the weather refresh loop; it fetches from Open-Meteo and pushes over SSE.
-// Inert until started, so tests never fire real network requests.
+// Weather stays always-on: its interval is long (15 min default), so it costs
+// almost nothing idle, and gating it would refetch on every tab open. It pushes
+// fresh conditions over SSE; inert until started, so tests fire no real requests.
 weather.start();
 
 // Resolve the saved shortcuts once and warm their favicon/title cache in the

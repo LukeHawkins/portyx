@@ -106,7 +106,12 @@ export function createApp(store: ConfigStore, bus: EventBus, options: AppOptions
 
 // Shared singletons for the running daemon (tests build their own via createApp).
 const store = new ConfigStore();
-const bus = new EventBus();
+
+/**
+ * The running daemon's event bus. Exported so the server entry can gate the poll
+ * loops on subscriber activity (start on first SSE client, stop on the last).
+ */
+export const bus = new EventBus();
 
 /**
  * The running daemon's status engine. Exported so the server entry starts its

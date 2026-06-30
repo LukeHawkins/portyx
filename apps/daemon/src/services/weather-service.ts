@@ -1,6 +1,10 @@
 import type { GeoLocation, WeatherResponse, WeatherState } from "@shared";
 import type { ConfigStore } from "./config-store";
 import type { EventBus } from "./event-bus";
+import { PollLoop } from "./poll-loop";
+
+/** Fallback refresh interval when the config doesn't specify one (15 min). */
+const DEFAULT_INTERVAL_MS = 900_000;
 
 const OPEN_METEO_BASE = "https://api.open-meteo.com/v1/forecast";
 
@@ -131,14 +135,15 @@ export class WeatherService {
 
   private snapshot: WeatherResponse | null = null;
   private lastLocationKey = "";
-  private timer: ReturnType<typeof setTimeout> | null = null;
-  private running = false;
+  private intervalMs = DEFAULT_INTERVAL_MS;
+  private readonly loop: PollLoop;
 
   constructor(store: ConfigStore, bus: EventBus, options: WeatherServiceOptions = {}) {
     this.store = store;
     this.bus = bus;
     this.fetchFn = options.fetchFn ?? defaultFetchWeather;
     this.fixedInterval = options.intervalMs;
+    this.loop = new PollLoop({ tick: () => this.refresh(), intervalMs: () => this.intervalMs });
   }
 
   /** The latest snapshot — what a freshly-connected SSE client / GET is given. */
@@ -146,32 +151,14 @@ export class WeatherService {
     return { weather: this.snapshot };
   }
 
-  /** Begin the refresh loop. Idempotent; each cycle is scheduled after the previous completes. */
+  /** Begin the refresh loop (immediate first fetch). Idempotent; cycles never overlap. */
   start(): void {
-    if (this.running) return;
-    this.running = true;
-    const tick = async () => {
-      if (!this.running) return;
-      try {
-        await this.refresh();
-      } catch {
-        // A fetch failure must never kill the loop.
-      }
-      if (!this.running) return;
-      const config = await this.store.read();
-      const intervalMs = this.fixedInterval ?? config.settings.intervals.weather;
-      this.timer = setTimeout(tick, intervalMs);
-    };
-    void tick();
+    this.loop.start();
   }
 
   /** Stop the refresh loop and release the pending timer. */
   stop(): void {
-    this.running = false;
-    if (this.timer) {
-      clearTimeout(this.timer);
-      this.timer = null;
-    }
+    this.loop.stop();
   }
 
   /**
@@ -181,6 +168,7 @@ export class WeatherService {
    */
   async refresh(): Promise<WeatherState> {
     const config = await this.store.read();
+    this.intervalMs = this.fixedInterval ?? config.settings.intervals.weather;
     const { lat, lon, label } = config.settings.location;
     const locationKey = `${lat},${lon}`;
     const locationChanged = locationKey !== this.lastLocationKey;

@@ -1,6 +1,7 @@
 import type { ServiceStatus } from "@shared";
 import type { ConfigStore } from "./config-store";
 import type { EventBus } from "./event-bus";
+import { PollLoop } from "./poll-loop";
 import {
   defaultProbes,
   type ListeningPort,
@@ -34,8 +35,7 @@ export class ServiceMonitor {
 
   private snapshot: ServiceStatus[] = [];
   private intervalMs = DEFAULT_INTERVAL_MS;
-  private timer: ReturnType<typeof setTimeout> | null = null;
-  private running = false;
+  private readonly loop: PollLoop;
   /** Per-port HTTP metadata, fetched once while online and dropped when offline. */
   private readonly metaCache = new Map<number, ServiceMeta>();
 
@@ -44,6 +44,7 @@ export class ServiceMonitor {
     this.bus = bus;
     this.probes = options.probes ?? defaultProbes;
     this.fixedInterval = options.intervalMs;
+    this.loop = new PollLoop({ tick: () => this.refresh(), intervalMs: () => this.intervalMs });
   }
 
   /** The latest snapshot — what a freshly-connected SSE client / GET is given. */
@@ -51,30 +52,14 @@ export class ServiceMonitor {
     return this.snapshot;
   }
 
-  /** Begin the scan loop. Idempotent; each cycle is scheduled after the previous completes. */
+  /** Begin the scan loop (immediate first scan). Idempotent; cycles never overlap. */
   start(): void {
-    if (this.running) return;
-    this.running = true;
-    const tick = async () => {
-      if (!this.running) return;
-      try {
-        await this.refresh();
-      } catch {
-        // A scan failure (lsof hiccup, etc.) must never kill the loop.
-      }
-      if (!this.running) return;
-      this.timer = setTimeout(tick, this.intervalMs);
-    };
-    void tick();
+    this.loop.start();
   }
 
   /** Stop the scan loop and release the pending timer. */
   stop(): void {
-    this.running = false;
-    if (this.timer) {
-      clearTimeout(this.timer);
-      this.timer = null;
-    }
+    this.loop.stop();
   }
 
   /**

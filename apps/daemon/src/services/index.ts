@@ -17,6 +17,7 @@ export {
   parseNowPlaying,
 } from "./nowplaying";
 export { NowPlayingMonitor, type NowPlayingMonitorOptions } from "./nowplaying-monitor";
+export { PollLoop, type PollLoopOptions } from "./poll-loop";
 export {
   defaultProbes,
   discoverListeningPorts,
