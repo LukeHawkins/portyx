@@ -63,8 +63,8 @@ test("renders all settings sections with a close button", () => {
   expect(screen.getByLabelText("Close settings")).toBeTruthy();
   expect(screen.getByText(/Wallpaper/i)).toBeTruthy();
   expect(screen.getByText(/Weather Location/i)).toBeTruthy();
-  expect(screen.getByText(/Refresh Intervals/i)).toBeTruthy();
-  expect(screen.getByText(/LLM Gateway/i)).toBeTruthy();
+  // Intervals + Gateway are inside the collapsed Advanced accordion.
+  expect(screen.getByText(/Advanced/i)).toBeTruthy();
 });
 
 test("location form is pre-filled from config", () => {
@@ -77,8 +77,13 @@ test("location form is pre-filled from config", () => {
   expect(lonInput.value).toBe("-0.1278");
 });
 
+function openAdvanced() {
+  fireEvent.click(screen.getByText(/Advanced/i));
+}
+
 test("intervals form shows values in seconds from config", () => {
   renderDialog();
+  openAdvanced();
   const svcInput = screen.getByLabelText<HTMLInputElement>("Services (s)");
   const npInput = screen.getByLabelText<HTMLInputElement>("Now Playing (s)");
   const wxInput = screen.getByLabelText<HTMLInputElement>("Weather (s)");
@@ -90,6 +95,7 @@ test("intervals form shows values in seconds from config", () => {
 
 test("gateway form is pre-filled from config", () => {
   renderDialog();
+  openAdvanced();
   const urlInput = screen.getByLabelText<HTMLInputElement>("Base URL");
   expect(urlInput.value).toBe("http://localhost:8787");
 });
@@ -127,6 +133,7 @@ test("location form rejects non-numeric lat — no PATCH is sent", () => {
 test("intervals form rejects below-floor values — no PATCH is sent", () => {
   fetchStub.mockClear();
   renderDialog();
+  openAdvanced();
 
   const svcInput = screen.getByLabelText<HTMLInputElement>("Services (s)");
   // 0.5s = 500ms, below the 1s floor.
@@ -144,6 +151,7 @@ test("intervals form rejects below-floor values — no PATCH is sent", () => {
 test("intervals form rejects above-ceiling hot-loop values — no PATCH is sent", () => {
   fetchStub.mockClear();
   renderDialog();
+  openAdvanced();
 
   const npInput = screen.getByLabelText<HTMLInputElement>("Now Playing (s)");
   // 600s = 10min, above the 5min (300s) ceiling for the hot loops.

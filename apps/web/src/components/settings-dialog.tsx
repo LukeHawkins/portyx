@@ -2,7 +2,7 @@ import type { PortyxConfig } from "@shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { detectLocation, fetchConfig, fetchWallpapers, patchConfig, wallpaperUrl } from "@web/lib/api";
 import { type AccentColor, useUiStore } from "@web/store/ui";
-import { Check, X } from "lucide-react";
+import { Check, ChevronDown, X } from "lucide-react";
 import { type FormEvent, useEffect, useRef, useState } from "react";
 
 /** Input field styled consistently with the rest of the dashboard. */
@@ -111,6 +111,7 @@ function WallpaperSection({
               key={name}
               type="button"
               onClick={() => !pending && onPatch({ wallpaper: name })}
+              onMouseEnter={() => { const i = new Image(); i.src = wallpaperUrl(name); }}
               className={`${thumbCls} ${selected === name ? "border-accent" : "border-border hover:border-foreground/30"}`}
               aria-label={`Select wallpaper: ${name}`}
               aria-pressed={selected === name}
@@ -130,10 +131,8 @@ function WallpaperSection({
 }
 
 /**
- * Location form — label, lat, lon. Saves on submit. Also exposes an Auto-detect
- * button that asks the daemon to resolve location from the machine's outbound IP
- * and populates the form fields with the result.
- * `SettingsDialog` is conditionally rendered so this mounts fresh on every open —
+ * Location section. A toggle picks auto (IP-based) vs manual (label + coords).
+ * `SettingsDialog` is conditionally rendered so this mounts fresh on open —
  * useState initialises directly from the current config, no useEffect needed.
  */
 function LocationSection({
@@ -147,6 +146,7 @@ function LocationSection({
 }) {
   const queryClient = useQueryClient();
   const loc = configData?.settings.location;
+  const [isAuto, setIsAuto] = useState(false);
   const [label, setLabel] = useState(loc?.label ?? "");
   const [lat, setLat] = useState(loc ? String(loc.lat) : "");
   const [lon, setLon] = useState(loc ? String(loc.lon) : "");
@@ -160,7 +160,14 @@ function LocationSection({
       setLat(String(newLoc.lat));
       setLon(String(newLoc.lon));
     },
+    onError: () => setIsAuto(false),
   });
+
+  function handleAutoToggle() {
+    const next = !isAuto;
+    setIsAuto(next);
+    if (next) detectMutation.mutate();
+  }
 
   function submit(e: FormEvent) {
     e.preventDefault();
@@ -173,67 +180,69 @@ function LocationSection({
   return (
     <div>
       <SectionLabel>Weather Location</SectionLabel>
-      <form onSubmit={submit} className="flex flex-col gap-2">
-        <div className="flex flex-col gap-1">
-          <label htmlFor="settings-location-label" className="text-muted-foreground text-xs">
-            Label
-          </label>
-          <input
-            id="settings-location-label"
-            value={label}
-            onChange={(e) => setLabel(e.target.value)}
-            placeholder="e.g. London"
-            className={inputCls}
-            required
-          />
-        </div>
-        <div className="flex gap-2">
-          <div className="flex flex-1 flex-col gap-1">
-            <label htmlFor="settings-location-lat" className="text-muted-foreground text-xs">
-              Latitude
-            </label>
-            <input
-              id="settings-location-lat"
-              value={lat}
-              onChange={(e) => setLat(e.target.value)}
-              placeholder="51.5074"
-              inputMode="decimal"
-              className={inputCls}
-              required
-            />
-          </div>
-          <div className="flex flex-1 flex-col gap-1">
-            <label htmlFor="settings-location-lon" className="text-muted-foreground text-xs">
-              Longitude
-            </label>
-            <input
-              id="settings-location-lon"
-              value={lon}
-              onChange={(e) => setLon(e.target.value)}
-              placeholder="-0.1278"
-              inputMode="decimal"
-              className={inputCls}
-              required
-            />
-          </div>
-        </div>
-        <div className="flex items-center justify-between pt-1">
-          <button
-            type="button"
-            onClick={() => detectMutation.mutate()}
-            disabled={detectMutation.isPending || pending}
-            className="text-muted-foreground/60 text-xs transition-colors hover:text-foreground disabled:opacity-40"
-          >
-            {detectMutation.isPending ? "Detecting…" : "Auto-detect from IP"}
-          </button>
-          <SaveButton pending={pending} />
-        </div>
-        {detectMutation.isError && (
-          <p className="text-destructive text-xs">
-            Could not detect location — check your connection.
+      <div className="flex flex-col gap-3">
+        <ToggleRow label="Auto-detect from IP" checked={isAuto} onToggle={handleAutoToggle} />
+        {isAuto ? (
+          <p className="px-1 text-[0.65rem] text-muted-foreground/60">
+            {detectMutation.isPending
+              ? "Detecting…"
+              : detectMutation.isError
+              ? "Detection failed — check your connection."
+              : loc
+              ? loc.label
+              : "Detecting…"}
           </p>
+        ) : (
+          <form onSubmit={submit} className="flex flex-col gap-2">
+            <div className="flex flex-col gap-1">
+              <label htmlFor="settings-location-label" className="text-muted-foreground text-xs">
+                Label
+              </label>
+              <input
+                id="settings-location-label"
+                value={label}
+                onChange={(e) => setLabel(e.target.value)}
+                placeholder="e.g. London"
+                className={inputCls}
+                required
+              />
+            </div>
+            <div className="flex gap-2">
+              <div className="flex flex-1 flex-col gap-1">
+                <label htmlFor="settings-location-lat" className="text-muted-foreground text-xs">
+                  Latitude
+                </label>
+                <input
+                  id="settings-location-lat"
+                  value={lat}
+                  onChange={(e) => setLat(e.target.value)}
+                  placeholder="51.5074"
+                  inputMode="decimal"
+                  className={inputCls}
+                  required
+                />
+              </div>
+              <div className="flex flex-1 flex-col gap-1">
+                <label htmlFor="settings-location-lon" className="text-muted-foreground text-xs">
+                  Longitude
+                </label>
+                <input
+                  id="settings-location-lon"
+                  value={lon}
+                  onChange={(e) => setLon(e.target.value)}
+                  placeholder="-0.1278"
+                  inputMode="decimal"
+                  className={inputCls}
+                  required
+                />
+              </div>
+            </div>
+            <div className="flex justify-end pt-1">
+              <SaveButton pending={pending} />
+            </div>
+          </form>
         )}
-      </form>
+      </div>
     </div>
   );
 }
@@ -385,9 +394,8 @@ function ToggleRow({
         }`}
       >
         <span
-          className={`absolute top-[2px] size-4 rounded-full bg-white shadow transition-transform ${
-            checked ? "translate-x-[18px]" : "translate-x-[2px]"
-          }`}
+          style={{ transform: checked ? "translateX(18px)" : "translateX(2px)" }}
+          className="absolute top-[2px] size-4 rounded-full bg-white shadow transition-transform"
         />
       </span>
     </button>
@@ -427,6 +435,43 @@ function EffectsSection() {
       <p className="mt-1.5 px-1 text-[0.65rem] text-muted-foreground/50">
         Ambient rotating glow and hour markers around the clock card.
       </p>
+    </div>
+  );
+}
+
+/** Collapsible wrapper around Intervals + Gateway — low-traffic settings. */
+function AdvancedSection({
+  configData,
+  onPatch,
+  pending,
+}: {
+  configData: PortyxConfig | undefined;
+  onPatch: (patch: Parameters<typeof patchConfig>[0]) => void;
+  pending: boolean;
+}) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div>
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        className="flex w-full items-center justify-between rounded-md py-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
+      >
+        <p className="font-medium text-[0.6rem] uppercase tracking-[0.18em] text-muted-foreground/80">
+          Advanced
+        </p>
+        <ChevronDown
+          aria-hidden
+          className={`size-3.5 text-muted-foreground/50 transition-transform duration-200 ${open ? "rotate-180" : ""}`}
+        />
+      </button>
+      {open && (
+        <div className="mt-4 flex flex-col gap-6">
+          <IntervalsSection configData={configData} onPatch={onPatch} pending={pending} />
+          <div className="border-t border-border" />
+          <GatewaySection configData={configData} onPatch={onPatch} pending={pending} />
+        </div>
+      )}
     </div>
   );
 }
@@ -591,15 +636,7 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
 
           <div className="border-t border-border" />
 
-          <IntervalsSection
-            configData={config.data}
-            onPatch={mutation.mutate}
-            pending={mutation.isPending}
-          />
-
-          <div className="border-t border-border" />
-
-          <GatewaySection
+          <AdvancedSection
             configData={config.data}
             onPatch={mutation.mutate}
             pending={mutation.isPending}

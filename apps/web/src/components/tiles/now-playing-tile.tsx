@@ -110,7 +110,7 @@ function Track({ track, busy, onControl }: TrackProps) {
           {track.playing ? (
             <Pause className="size-5" />
           ) : (
-            <Play className="size-5 translate-x-px" />
+            <Play className="size-5" />
           )}
         </button>
         <TransportButton label="Next" onClick={() => onControl("next")} disabled={busy}>

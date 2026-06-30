@@ -275,15 +275,23 @@
    It used to drift slowly, but on an always-on tab that forced every glass
    card's backdrop-blur to re-sample and re-blur the moving wallpaper *every
    frame* — heavy, continuous GPU compositing for motion almost nobody noticed.
-   Static lets each card's blur cache once, dropping idle GPU cost to ~zero. */
+   Static lets each card's blur cache once, dropping idle GPU cost to ~zero.
+   Fade-in on every mount (key={name} triggers a remount on wallpaper swap). */
 .wallpaper-img {
   transform: scale(1.06);
+  animation: wallpaper-fade 500ms ease forwards;
 }
 
-/* Reduce motion: kill the entrance + cross-fade, keep instant state. */
+@keyframes wallpaper-fade {
+  from { opacity: 0; }
+  to   { opacity: 1; }
+}
+
+/* Reduce motion: kill the entrance + cross-fade + wallpaper fade, keep instant state. */
 @media (prefers-reduced-motion: reduce) {
   .glass,
-  .np-fade {
+  .np-fade,
+  .wallpaper-img {
     animation: none;
   }
 }
