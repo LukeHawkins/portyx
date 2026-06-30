@@ -45,7 +45,7 @@ export function SearchBar() {
         autoComplete="off"
         autoCorrect="off"
         spellCheck={false}
-        className="h-13 w-full rounded-2xl border border-border bg-foreground/[0.04] pr-16 pl-11 text-foreground text-sm caret-accent transition-colors placeholder:text-muted-foreground focus-visible:border-accent/40 focus-visible:bg-foreground/[0.06] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
+        className="h-13 w-full rounded-full border border-border bg-foreground/[0.04] pr-16 pl-11 text-foreground text-sm caret-accent transition-colors placeholder:text-muted-foreground focus-visible:border-accent/40 focus-visible:bg-foreground/[0.06] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
       />
       <kbd className="-translate-y-1/2 pointer-events-none absolute top-1/2 right-4 rounded-md border border-border bg-foreground/[0.05] px-1.5 py-0.5 font-mono text-[0.65rem] text-muted-foreground">
         ⌘K

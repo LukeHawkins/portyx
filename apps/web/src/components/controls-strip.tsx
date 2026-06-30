@@ -32,10 +32,7 @@ export function ControlsStrip({ onSettingsOpen }: { onSettingsOpen: () => void }
     "grid size-8 place-items-center rounded-full text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50";
 
   return (
-    <div
-      className="glass fixed top-3 left-1/2 z-20 flex -translate-x-1/2 items-center gap-0.5 rounded-full px-1.5 py-1.5 opacity-70 transition-opacity hover:opacity-100 focus-within:opacity-100"
-      style={{ animation: "none" }}
-    >
+    <div className="glass flex items-center gap-0.5 rounded-full px-1.5 py-1.5 opacity-60 transition-opacity hover:opacity-100 focus-within:opacity-100" style={{ animation: "none" }}>
       <button
         type="button"
         onClick={handleThemeToggle}

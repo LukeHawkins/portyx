@@ -1,9 +1,10 @@
-import { ControlsStrip } from "@web/components/controls-strip";
 import { Dashboard } from "@web/components/dashboard";
+import { AssistantModal } from "@web/components/modals/assistant-modal";
 import { SettingsDialog } from "@web/components/settings-dialog";
 import { Wallpaper } from "@web/components/wallpaper";
 import { useApplyTheme } from "@web/hooks/use-apply-theme";
 import { useDaemonEvents } from "@web/hooks/use-daemon-events";
+import { useUiStore } from "@web/store/ui";
 import { Agentation } from "agentation";
 import { useState } from "react";
 
@@ -12,13 +13,14 @@ export function App() {
   useDaemonEvents();
 
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const { openModal, closeModal } = useUiStore();
 
   return (
     <>
       <Wallpaper />
-      <Dashboard />
-      <ControlsStrip onSettingsOpen={() => setSettingsOpen(true)} />
+      <Dashboard onSettingsOpen={() => setSettingsOpen(true)} />
       {settingsOpen && <SettingsDialog onClose={() => setSettingsOpen(false)} />}
+      {openModal === "assistant" && <AssistantModal onClose={closeModal} />}
       {import.meta.env.DEV && <Agentation />}
     </>
   );

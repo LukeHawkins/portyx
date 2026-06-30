@@ -15,10 +15,6 @@ export function ClockTile() {
 
   return (
     <div className="flex flex-1 flex-col">
-      <span className="font-medium text-[0.7rem] text-muted-foreground uppercase tracking-[0.2em] tabular-nums">
-        Local · {clock}
-      </span>
-
       <div className="flex flex-1 flex-col items-center justify-center gap-3 text-center">
         <p className="text-foreground/65 text-lg tracking-tight">
           {greetingFor(now)}, {NAME}
