@@ -35,6 +35,15 @@ tail -f ~/Library/Logs/portyx/daemon.log
 
 `ops/install.sh` builds the SPA, renders both plists into `~/Library/LaunchAgents/`, and (re)loads the agents — idempotent, safe to re-run after `git pull`. Both set `RunAtLoad` + `KeepAlive` (restart on crash) and log to `~/Library/Logs/portyx/`. The **daemon** plist sets `NODE_ENV=production`, `DAEMON_PORT=5050`, `PORTYX_WEB_DIST` (the built SPA), and `WorkingDirectory` = `apps/daemon` (so Bun resolves its tsconfig aliases). The **gateway** plist runs `ops/bin/claude-code-proxy` with `HOST=127.0.0.1`, `PORT=8787`, `CLAUDE_MODEL`, and `PROXY_API_KEY`; it is **skipped with a hint** (the daemon still installs) if the binary is unbuilt, `claude` isn't on `PATH`, or `LLM_GATEWAY_TOKEN` is unset.
 
+## Reminders permission (to-do sync)
+
+The to-do list syncs through the macOS **Reminders** app — the daemon shells out to `osascript` (DECISIONS.md), and Reminders carries to-dos to iPhone over iCloud. The first time the daemon scripts Reminders, macOS shows a **one-time Automation consent prompt** ("…wants to control Reminders"). Because the daemon runs as a **LaunchAgent in your GUI session**, it can present that prompt — approve it once. The grant is per-executable (the daemon's `bun`), so it sticks across restarts.
+
+- **Check / re-grant:** System Settings → Privacy & Security → **Automation** → enable **Reminders** under the daemon's entry (the underlying data toggle is under Privacy & Security → **Reminders**).
+- **Denial fails quietly.** Without the grant the to-do list still works locally — the daemon keeps its own cache and never crashes — it just won't sync to Reminders/iPhone until you approve. (Re-grant, then it reconciles on the next poll.)
+- To-dos persist in `~/Library/Application Support/portyx/todos.json` (next to `config.json`); v1 syncs the account's **default** Reminders list.
+- **Dev vs installed agent:** running the daemon from a terminal (`bun dev`) attaches the grant to the terminal app, not the launchd `bun` — so a dev grant and the installed-agent grant are tracked separately.
+
 ## Making it your Safari new tab
 
 1. `bash ops/install.sh` → the daemon agent comes up and serves the SPA at `http://localhost:5050` (it builds the SPA as part of install). Confirm it's up first:

@@ -1,4 +1,4 @@
-import { app, bus, monitor, nowPlaying, shortcutMonitor, store, weather } from "@daemon/app";
+import { app, bus, monitor, nowPlaying, shortcutMonitor, store, todos, weather } from "@daemon/app";
 import { detectLocationByIp } from "@daemon/services";
 
 // Bind loopback only: the daemon is the machine's native trust boundary and must
@@ -18,10 +18,12 @@ bus.onActivity(
   () => {
     monitor.start();
     nowPlaying.start();
+    todos.start();
   },
   () => {
     monitor.stop();
     nowPlaying.stop();
+    todos.stop();
   },
 );
 

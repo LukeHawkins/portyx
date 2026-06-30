@@ -6,6 +6,7 @@ import {
   nowPlayingRoutes,
   serviceRoutes,
   shortcutRoutes,
+  todoRoutes,
   wallpaperRoutes,
   weatherRoutes,
 } from "@daemon/routes";
@@ -16,6 +17,8 @@ import {
   ServiceMonitor,
   ShortcutIcons,
   ShortcutMonitor,
+  TodoStore,
+  TodoSync,
   WallpaperStore,
   WeatherService,
 } from "@daemon/services";
@@ -59,6 +62,12 @@ export interface AppOptions {
    * with a fake fetchFn (and never call `start()`, so no network calls spin).
    */
   weather?: WeatherService;
+  /**
+   * To-do sync engine. Defaults to one backed by the real `osascript`/Reminders
+   * probes and a disk `TodoStore`; tests inject one with a fake probe + a throwaway
+   * store (and never call `start()`, so no `osascript` runs).
+   */
+  todos?: TodoSync;
 }
 
 /**
@@ -74,6 +83,7 @@ export function createApp(store: ConfigStore, bus: EventBus, options: AppOptions
   const shortcutMonitor = options.shortcutMonitor ?? new ShortcutMonitor(store, bus, shortcutIcons);
   const nowPlaying = options.nowPlaying ?? new NowPlayingMonitor(store, bus);
   const weather = options.weather ?? new WeatherService(store, bus);
+  const todos = options.todos ?? new TodoSync(new TodoStore(), bus);
 
   // Dev only: the Vite dev server (5173) calls the daemon cross-origin. In prod
   // the SPA is same-origin so this never fires; either way it's locked to one origin.
@@ -81,10 +91,14 @@ export function createApp(store: ConfigStore, bus: EventBus, options: AppOptions
 
   app.route("/api/health", healthRoutes());
   app.route("/api/config", configRoutes(store, bus));
-  app.route("/api/events", eventRoutes(store, bus, monitor, shortcutMonitor, nowPlaying, weather));
+  app.route(
+    "/api/events",
+    eventRoutes(store, bus, monitor, shortcutMonitor, nowPlaying, weather, todos),
+  );
   app.route("/api/services", serviceRoutes(store, bus, monitor));
   app.route("/api/shortcuts", shortcutRoutes(store, bus, shortcutMonitor, shortcutIcons));
   app.route("/api/nowplaying", nowPlayingRoutes(nowPlaying));
+  app.route("/api/todos", todoRoutes(todos));
   app.route("/api/wallpapers", wallpaperRoutes(wallpapers));
   app.route("/api/weather", weatherRoutes(weather));
 
@@ -144,6 +158,15 @@ export const nowPlaying = new NowPlayingMonitor(store, bus);
  */
 export const weather = new WeatherService(store, bus);
 
+/**
+ * The running daemon's to-do store and Reminders sync engine. The engine is
+ * exported so the server entry can gate its poll loop on tab activity (like the
+ * other monitors) — inert until `start()`, so importing this module in tests spins
+ * no poll loop and runs no `osascript`.
+ */
+export const todoStore = new TodoStore();
+export const todos = new TodoSync(todoStore, bus);
+
 // Resolve the SPA bundle relative to this file so it's correct regardless of the
 // process working directory (launchd runs the daemon from `apps/daemon`).
 const webDist = process.env.PORTYX_WEB_DIST ?? join(import.meta.dir, "../../web/dist");
@@ -159,5 +182,6 @@ export const app = createApp(store, bus, {
   shortcutMonitor,
   nowPlaying,
   weather,
+  todos,
   webDist: process.env.NODE_ENV === "production" ? webDist : undefined,
 });

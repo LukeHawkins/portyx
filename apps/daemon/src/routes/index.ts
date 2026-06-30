@@ -12,5 +12,7 @@ export {
 export { serviceRoutes } from "./services";
 export { validateShortcutCreate, validateShortcutPatch } from "./shortcut-validation";
 export { shortcutRoutes } from "./shortcuts";
+export { validateTodoCreate, validateTodoPatch } from "./todo-validation";
+export { todoRoutes } from "./todos";
 export { wallpaperRoutes } from "./wallpapers";
 export { weatherRoutes } from "./weather";

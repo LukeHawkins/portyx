@@ -148,23 +148,35 @@ export class TodoStore {
     return (await this.read()).find((t) => t.id === id);
   }
 
-  /** Link a to-do to its Reminders item once the create synced, clearing pending/error. */
+  /**
+   * Link a to-do to its Reminders item once its create synced (clearing any
+   * `error`). Deliberately leaves `pending` set — only `markSynced` clears it, and
+   * only if no newer edit arrived during the (slow) create. Keeping `pending` here
+   * means an edit made mid-create isn't stranded: it's retried on the next sweep.
+   */
   attachReminderId(id: string, reminderId: string): Promise<TodoItem[]> {
     return this.mutate(async () => {
       const current = await this.read();
-      const todos = current.map((t) =>
-        t.id === id ? { ...t, reminderId, pending: false, error: false } : t,
-      );
+      const todos = current.map((t) => (t.id === id ? { ...t, reminderId, error: false } : t));
       await this.write(todos);
       return todos;
     });
   }
 
-  /** Mark a to-do's pending change as written-through (clear pending + error). */
-  markSynced(id: string): Promise<TodoItem[]> {
+  /**
+   * Mark a to-do's change as written-through — but only if it still holds exactly
+   * what was synced (`synced`). If a newer local edit landed during the (seconds-long)
+   * write-through, the item stays `pending` so the next sync picks up the newer
+   * value rather than stranding it behind a stale "synced" flag.
+   */
+  markSynced(id: string, synced: { title: string; completed: boolean }): Promise<TodoItem[]> {
     return this.mutate(async () => {
       const current = await this.read();
-      if (!current.some((t) => t.id === id && (t.pending || t.error))) return current;
+      const target = current.find((t) => t.id === id);
+      if (!target || target.title !== synced.title || target.completed !== synced.completed) {
+        return current;
+      }
+      if (!target.pending && !target.error) return current;
       const todos = current.map((t) => (t.id === id ? { ...t, pending: false, error: false } : t));
       await this.write(todos);
       return todos;

@@ -55,17 +55,18 @@ async function readFrames(
   return frames;
 }
 
-test("GET /api/events pushes the five snapshot frames on connect", async () => {
+test("GET /api/events pushes the six snapshot frames on connect", async () => {
   const res = await app.request("/api/events");
   expect(res.headers.get("content-type")).toContain("text/event-stream");
   if (!res.body) throw new Error("no body");
 
-  const frames = await readFrames(res.body, 5);
+  const frames = await readFrames(res.body, 6);
   expect(frames.map((f) => f.event)).toEqual([
     "config",
     "services",
     "shortcuts",
     "nowplaying",
+    "todos",
     "weather",
   ]);
   // The config frame carries the real document.
@@ -77,7 +78,7 @@ test("a bus.publish after connect is relayed to the stream", async () => {
   if (!res.body) throw new Error("no body");
 
   // Publish once the snapshot has been consumed; the relayed frame follows.
-  const framesPromise = readFrames(res.body, 6);
+  const framesPromise = readFrames(res.body, 7);
   // Give the snapshot writes a tick, then publish a services delta.
   await new Promise((r) => setTimeout(r, 10));
   bus.publish({
@@ -88,7 +89,7 @@ test("a bus.publish after connect is relayed to the stream", async () => {
   });
 
   const frames = await framesPromise;
-  const relayed = frames[5];
+  const relayed = frames[6];
   expect(relayed.event).toBe("services");
   expect(JSON.parse(relayed.data).services[0].port).toBe(9999);
 });

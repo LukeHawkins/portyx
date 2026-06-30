@@ -63,14 +63,35 @@ test("remove() drops the item, and returns null when none matched", async () => 
   expect(await store.remove(item.id)).toBeNull();
 });
 
-test("attachReminderId() links the item and clears pending/error", async () => {
+test("attachReminderId() links the item and clears error but leaves pending", async () => {
   const store = new TodoStore(dir);
   const { item } = await store.add("task");
+  await store.markError(item.id);
   const todos = await store.attachReminderId(item.id, "x-apple-reminder://r1");
   const linked = todos.find((t) => t.id === item.id);
   expect(linked?.reminderId).toBe("x-apple-reminder://r1");
-  expect(linked?.pending).toBe(false);
   expect(linked?.error).toBe(false);
+  expect(linked?.pending).toBe(true); // only markSynced clears pending
+});
+
+test("markSynced() clears the flags when the item still holds what was written", async () => {
+  const store = new TodoStore(dir);
+  const { item } = await store.add("task");
+  const todos = await store.markSynced(item.id, { title: "task", completed: false });
+  const synced = todos.find((t) => t.id === item.id);
+  expect(synced?.pending).toBe(false);
+  expect(synced?.error).toBe(false);
+});
+
+test("markSynced() leaves pending when a newer edit landed during the write-through", async () => {
+  const store = new TodoStore(dir);
+  const { item } = await store.add("task");
+  // Simulate a write-through that started for "task" but the user has since edited.
+  await store.update(item.id, { title: "task-edited" });
+  const todos = await store.markSynced(item.id, { title: "task", completed: false });
+  const item2 = todos.find((t) => t.id === item.id);
+  expect(item2?.title).toBe("task-edited");
+  expect(item2?.pending).toBe(true);
 });
 
 test("markError() flags the item but keeps it pending for retry", async () => {
@@ -103,10 +124,11 @@ test("withDefaults drops malformed persisted entries but keeps the good ones", a
 
 // --- reconcile (the two-way merge) -----------------------------------------
 
-/** Seed a store with one item already linked to `reminderId` and not pending. */
+/** Seed a store with one item fully synced to `reminderId` (linked and not pending). */
 async function seedLinked(store: TodoStore, title: string, reminderId: string) {
   const { item } = await store.add(title);
   await store.attachReminderId(item.id, reminderId);
+  await store.markSynced(item.id, { title, completed: false });
   return item.id;
 }
 

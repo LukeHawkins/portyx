@@ -190,13 +190,13 @@ Goal: replace the always-visible AssistantTile bento card with a `utility` short
 Goal: a low-friction to-do list in the top-left of the dashboard, two-way synced with the macOS **Reminders** app (and thus iPhone over iCloud). Cache-first: a local flat-JSON store is the UI's source of truth (instant adds/toggles); a background sync writes through to Reminders and polls it for external changes. The daemon reaches Reminders via injection-safe `osascript`/JXA — Reminders' scripting bridge is cold-slow (~10s) but warm-fast (~0.3s), which is *why* the UI never blocks on it (DECISIONS.md). The left rail splits in half — to-dos on top, localhost services below.
 
 - [x] Shared contract: `packages/shared/src/todos.ts` (`TodoItem`, `TodosResponse`), `todos` SSE event in `events.ts`, barrel export
-- [ ] Reminders bridge: `apps/daemon/src/services/reminders.ts` — injection-safe JXA (list/create/setCompleted/setTitle/remove) via `osascript`, user input passed as argv never interpolated; pure parse fns + spawn wrapper with timeout; tests
-- [ ] Local store: `apps/daemon/src/services/todo-store.ts` — `todos.json` (mutex + atomic write, defaults validation) mirroring `ConfigStore`; CRUD + `reconcile(pulled)` merge (Reminders authoritative for mapped items, `pending` items shielded); tests
-- [ ] Sync engine: `apps/daemon/src/services/todo-sync.ts` — optimistic local mutation → serialized async write-through → activity-gated poll/reconcile → SSE; constructed inert (no timers)
-- [ ] Routes: `apps/daemon/src/routes/todos.ts` + `todo-validation.ts` (GET/POST/PATCH/DELETE + force-refresh); wire into `app.ts`, `index.ts` (activity gate), `events.ts` (connect snapshot); tests via `app.request` with a fake Reminders probe
+- [x] Reminders bridge: `apps/daemon/src/services/reminders.ts` — injection-safe JXA (list/create/setCompleted/setTitle/remove) via `osascript`, user input passed as argv never interpolated; pure parse fns + spawn wrapper with timeout; tests
+- [x] Local store: `apps/daemon/src/services/todo-store.ts` — `todos.json` (mutex + atomic write, defaults validation) mirroring `ConfigStore`; CRUD + `reconcile(pulled)` merge (Reminders authoritative for mapped items, `pending` items shielded); tests
+- [x] Sync engine: `apps/daemon/src/services/todo-sync.ts` — optimistic local mutation → serialized async write-through → activity-gated poll/reconcile → SSE; constructed inert (no timers)
+- [x] Routes: `apps/daemon/src/routes/todos.ts` + `todo-validation.ts` (GET/POST/PATCH/DELETE + force-refresh); wire into `app.ts`, `index.ts` (activity gate), `events.ts` (connect snapshot); tests via `app.request` with a fake Reminders probe
 - [ ] Web: `api.ts` client fns, `use-daemon-events.ts` `todos` handler, `todo-tile.tsx` (low-friction add, toggle, delete, optimistic, sync affordance); tile test
 - [ ] Layout: split the left bento column into top (to-do) / bottom (services) in `dashboard.tsx` + `index.css`; DESIGN.md update
-- [ ] Docs: ARCHITECTURE (data flow + module map), DECISIONS (Reminders-sync model, cache-first, launchd TCC), DEVOPS (one-time Reminders/Automation grant for the daemon)
+- [x] Docs: ARCHITECTURE (data flow + module map), DECISIONS (Reminders-sync model, cache-first, launchd TCC), DEVOPS (one-time Reminders/Automation grant for the daemon)
 
 ---
 

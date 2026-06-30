@@ -50,6 +50,7 @@ export {
 export { LaunchError, launchArgs, launchShortcut } from "./shortcut-launch";
 export { deriveShortcutName, ShortcutMonitor } from "./shortcut-monitor";
 export { type TodoPatch, TodoStore } from "./todo-store";
+export { TodoSync, type TodoSyncOptions } from "./todo-sync";
 export {
   defaultWallpaperCacheDir,
   defaultWallpapersDir,
