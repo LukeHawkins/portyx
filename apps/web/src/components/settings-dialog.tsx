@@ -394,8 +394,8 @@ function ToggleRow({
         }`}
       >
         <span
-          style={{ transform: checked ? "translateX(18px)" : "translateX(2px)" }}
-          className="absolute top-[2px] size-4 rounded-full bg-white shadow transition-transform"
+          style={{ left: checked ? "18px" : "2px", transition: "left 150ms ease" }}
+          className="absolute top-[2px] size-4 rounded-full bg-white shadow"
         />
       </span>
     </button>
