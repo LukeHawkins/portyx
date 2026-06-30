@@ -77,7 +77,7 @@ function Track({ track, busy, onControl }: TrackProps) {
       <div className="flex flex-col gap-1.5">
         <div className="h-1 overflow-hidden rounded-full bg-foreground/[0.08]">
           <div
-            className="h-full rounded-full bg-accent transition-[width] duration-500 ease-linear"
+            className="h-full rounded-full bg-accent transition-[width] duration-1000 ease-linear"
             style={{ width: `${progress * 100}%` }}
           />
         </div>
@@ -193,10 +193,13 @@ function useInterpolatedElapsed(track: NowPlayingTrack): number {
     setAnchor({ pushKey, base: current, at: Date.now(), playing: track.playing });
   }
 
-  // While playing, re-render twice a second so the bar visibly advances.
+  // While playing, re-render once a second — the displayed `m:ss` only changes at
+  // 1 Hz, and the bar's 1s linear width transition keeps it gliding smoothly
+  // between updates, so this is the hottest idle render path at half the old cost.
+  // Paused: no interval at all (the bar is frozen), so a parked tab is fully idle.
   useEffect(() => {
     if (!track.playing) return;
-    const id = setInterval(() => setTick((t) => t + 1), 500);
+    const id = setInterval(() => setTick((t) => t + 1), 1000);
     return () => clearInterval(id);
   }, [track.playing]);
 

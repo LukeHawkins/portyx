@@ -145,7 +145,7 @@ Goal: close the gaps surfaced by the full-build review — one real correctness 
 
 - [x] **Probe IPv4 first, fall back to IPv6** — `apps/daemon/src/services/port-probe.ts:115` opens **both** `127.0.0.1` and `::1` sockets for every probed port every cycle; a v4-only service eats the full 800ms `::1` timeout (socket + armed timer) every tick. Fix: try `127.0.0.1` first and only attempt `::1` on failure (keeps the IPv6-only dev-server case working, trading a little latency on that rarer path for far less socket/timer churn). Keep the existing tests green; add one asserting v6 isn't dialed when v4 succeeds.
 
-- [ ] **(Optional) Drive the Now Playing progress bar without a 2 Hz React re-render** — `apps/web/src/components/tiles/now-playing-tile.tsx:199`. The `setTick` 500ms interval re-renders the whole tile twice a second while playing. It's correct and cleaned up, but it's the hottest idle render path. Consider a CSS-animated bar (or gate the re-render to only when the displayed `m:ss` second changes). Low priority — only if chasing the last bit of idle cost.
+- [x] **(Optional) Drive the Now Playing progress bar without a 2 Hz React re-render** — `apps/web/src/components/tiles/now-playing-tile.tsx:199`. The `setTick` 500ms interval re-renders the whole tile twice a second while playing. It's correct and cleaned up, but it's the hottest idle render path. Consider a CSS-animated bar (or gate the re-render to only when the displayed `m:ss` second changes). Low priority — only if chasing the last bit of idle cost.
 
 ### Input hardening (low risk on loopback, cheap to close)
 
