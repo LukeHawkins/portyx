@@ -20,6 +20,8 @@ export interface ShortcutView {
   name: string;
   /** Icon URL: user override → daemon-served cached favicon → absent (glyph fallback). */
   iconUrl?: string;
+  /** Structured icon: "si:<slug>" or "lucide:<Name>". Takes precedence over iconUrl. */
+  icon?: string;
 }
 
 /** The resolved shortcuts snapshot — the `/api/shortcuts` body and SSE `shortcuts` payload. */

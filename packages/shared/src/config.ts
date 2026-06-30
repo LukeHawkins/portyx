@@ -27,6 +27,8 @@ export interface Shortcut {
   name?: string;
   /** Overrides the auto-fetched favicon. */
   iconUrl?: string;
+  /** Structured icon override: "si:<slug>" for Simple Icons, "lucide:<Name>" for Lucide. Takes precedence over iconUrl. */
+  icon?: string;
   category: string;
   pinned: boolean;
 }
@@ -60,6 +62,8 @@ export interface Settings {
   location: GeoLocation;
   intervals: RefreshIntervals;
   gateway: GatewaySettings;
+  /** Scrim darkness multiplier. 1.0 = default design values; 0 = transparent; 2.0 = double. */
+  overlayOpacity: number;
 }
 
 /** The whole persisted document. */
@@ -81,4 +85,5 @@ export type SettingsPatch = Partial<{
   location: Partial<GeoLocation>;
   intervals: Partial<RefreshIntervals>;
   gateway: Partial<GatewaySettings>;
+  overlayOpacity: number;
 }>;

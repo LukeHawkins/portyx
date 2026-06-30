@@ -71,6 +71,7 @@ export class ShortcutMonitor {
     const iconUrl =
       s.iconUrl ?? (meta.iconHash ? `/api/shortcuts/icons/${meta.iconHash}` : undefined);
     if (iconUrl) view.iconUrl = iconUrl;
+    if (s.icon) view.icon = s.icon;
     return view;
   }
 

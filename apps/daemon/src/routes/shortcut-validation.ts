@@ -51,6 +51,7 @@ export function validateShortcutCreate(body: unknown): ShortcutInput {
   let target: string | undefined;
   let name: string | undefined;
   let iconUrl: string | undefined;
+  let icon: string | undefined;
   let category = DEFAULT_CATEGORY;
   let pinned = false;
 
@@ -67,6 +68,9 @@ export function validateShortcutCreate(body: unknown): ShortcutInput {
         break;
       case "iconUrl":
         iconUrl = validateNonEmpty("iconUrl", body.iconUrl);
+        break;
+      case "icon":
+        icon = validateNonEmpty("icon", body.icon);
         break;
       case "category":
         category = validateNonEmpty("category", body.category);
@@ -87,6 +91,7 @@ export function validateShortcutCreate(body: unknown): ShortcutInput {
   const input: ShortcutInput = { kind, target, category, pinned };
   if (name !== undefined) input.name = name;
   if (iconUrl !== undefined) input.iconUrl = iconUrl;
+  if (icon !== undefined) input.icon = icon;
   return input;
 }
 
@@ -120,6 +125,9 @@ export function validateShortcutPatch(body: unknown): ShortcutPatch {
         break;
       case "iconUrl":
         patch.iconUrl = body.iconUrl === null ? null : validateNonEmpty("iconUrl", body.iconUrl);
+        break;
+      case "icon":
+        patch.icon = body.icon === null ? null : validateNonEmpty("icon", body.icon);
         break;
       default:
         throw new ValidationError(`unknown shortcut field: ${key}`);

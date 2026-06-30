@@ -1,5 +1,6 @@
 import type { ShortcutKind, ShortcutsResponse, ShortcutView } from "@shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { IconPicker } from "@web/components/ui/icon-picker";
 import { GlassCard, TileHeader } from "@web/components/ui/glass-card";
 import {
   createShortcut,
@@ -9,6 +10,8 @@ import {
   type ShortcutEdit,
   updateShortcut,
 } from "@web/lib/api";
+import { LUCIDE_ICONS } from "@web/lib/lucide-icons";
+import { useSIIcon } from "@web/lib/si-icons";
 import { Check, LayoutGrid, Plus, X } from "lucide-react";
 import { type CSSProperties, type FormEvent, useEffect, useRef, useState } from "react";
 
@@ -215,10 +218,32 @@ function ShortcutItem({ shortcut, editing, busy, onLaunch, onEdit, onRemove }: S
 
 /** The favicon image, falling back to a tinted letter glyph (apps, or a failed fetch). */
 export function ShortcutIcon({ shortcut }: { shortcut: ShortcutView }) {
-  // Track *which* URL failed, not a bare flag: deriving `failed` from a match
-  // means an edited/replaced `iconUrl` auto-clears the failure (no stuck glyph)
-  // without an effect — the new URL simply doesn't equal the failed one.
+  // All hooks at top — hooks must not be called conditionally.
+  const siSlug = shortcut.icon?.startsWith("si:") ? shortcut.icon.slice(3) : null;
+  const siIcon = useSIIcon(siSlug);
+  // Track *which* URL failed so an edited iconUrl auto-clears the failure state.
   const [failedUrl, setFailedUrl] = useState<string | null>(null);
+
+  // Simple Icons — lazy-loaded, shows placeholder while the module chunk arrives.
+  if (siSlug) {
+    if (!siIcon) return <span className="size-6 rounded bg-foreground/10" />;
+    return (
+      <span
+        // biome-ignore lint/security/noDangerouslySetInnerHtml: SVGs are from the simple-icons npm package, not user input
+        dangerouslySetInnerHTML={{ __html: siIcon.svg }}
+        style={{ color: `#${siIcon.hex}` }}
+        className="size-6 [&>svg]:size-6 [&>svg]:fill-current"
+      />
+    );
+  }
+
+  // Lucide icon from curated list
+  if (shortcut.icon?.startsWith("lucide:")) {
+    const Icon = LUCIDE_ICONS[shortcut.icon.slice(7)];
+    if (Icon) return <Icon className="size-6 text-foreground/75" />;
+  }
+
+  // URL-based icon (auto-fetched favicon or manual override)
   const failed = failedUrl !== null && failedUrl === shortcut.iconUrl;
   if (shortcut.iconUrl && !failed) {
     return (
@@ -230,6 +255,8 @@ export function ShortcutIcon({ shortcut }: { shortcut: ShortcutView }) {
       />
     );
   }
+
+  // Letter glyph fallback
   const hue = hueFromString(shortcut.target);
   return (
     <span
@@ -262,6 +289,8 @@ function ShortcutForm({ shortcut, busy, onSubmit, onCancel }: ShortcutFormProps)
   const [kind, setKind] = useState<ShortcutKind>(shortcut?.kind ?? "url");
   const [target, setTarget] = useState(shortcut?.target ?? "");
   const [name, setName] = useState(shortcut?.name ?? "");
+  const [icon, setIcon] = useState<string | null>(shortcut?.icon ?? null);
+  const [iconUrl, setIconUrl] = useState(shortcut?.iconUrl ?? "");
   const [category, setCategory] = useState(shortcut?.category ?? "");
   const [pinned, setPinned] = useState(shortcut?.pinned ?? false);
   const targetRef = useRef<HTMLInputElement>(null);
@@ -280,6 +309,8 @@ function ShortcutForm({ shortcut, busy, onSubmit, onCancel }: ShortcutFormProps)
       // Empty name clears the override (null); on add an absent name lets the
       // daemon derive it. Category falls back to the daemon default when blank.
       name: name.trim() ? name.trim() : shortcut ? null : undefined,
+      icon: icon ?? (shortcut ? null : undefined),
+      iconUrl: iconUrl.trim() ? iconUrl.trim() : shortcut ? null : undefined,
       category: category.trim() || undefined,
       pinned,
     });
@@ -323,6 +354,23 @@ function ShortcutForm({ shortcut, busy, onSubmit, onCancel }: ShortcutFormProps)
         onChange={(e) => setName(e.target.value)}
         placeholder="Name (optional)"
         aria-label="Name (optional)"
+        className={field}
+      />
+      <IconPicker
+        value={icon ?? undefined}
+        onChange={(v) => {
+          setIcon(v);
+          if (v) setIconUrl(""); // clear URL override when a picker icon is chosen
+        }}
+      />
+      <input
+        value={iconUrl}
+        onChange={(e) => {
+          setIconUrl(e.target.value);
+          if (e.target.value.trim()) setIcon(null); // clear picker when URL is typed
+        }}
+        placeholder="Or paste icon URL…"
+        aria-label="Icon URL (optional)"
         className={field}
       />
       <input
@@ -374,6 +422,8 @@ function asCreate(input: ShortcutEdit & { kind: ShortcutKind; target: string }) 
     kind: input.kind,
     target: input.target,
     name: input.name ?? undefined,
+    icon: input.icon ?? undefined,
+    iconUrl: input.iconUrl ?? undefined,
     category: input.category,
     pinned: input.pinned,
   };

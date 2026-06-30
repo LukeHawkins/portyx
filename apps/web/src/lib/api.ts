@@ -97,16 +97,19 @@ export interface ShortcutCreate {
   kind: ShortcutKind;
   target: string;
   name?: string;
+  iconUrl?: string;
+  icon?: string;
   category?: string;
   pinned?: boolean;
 }
 
-/** Editable shortcut fields; `null` clears a `name`/`iconUrl` override. */
+/** Editable shortcut fields; `null` clears a `name`/`iconUrl`/`icon` override. */
 export interface ShortcutEdit {
   kind?: ShortcutKind;
   target?: string;
   name?: string | null;
   iconUrl?: string | null;
+  icon?: string | null;
   category?: string;
   pinned?: boolean;
 }

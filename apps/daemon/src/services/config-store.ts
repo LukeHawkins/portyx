@@ -24,19 +24,21 @@ export interface ShortcutInput {
   target: string;
   name?: string;
   iconUrl?: string;
+  icon?: string;
   category: string;
   pinned: boolean;
 }
 
 /**
- * Validated patch for editing a shortcut. A `null` `name`/`iconUrl` clears that
- * override (falling back to the auto-fetched value); every field is optional.
+ * Validated patch for editing a shortcut. A `null` `name`/`iconUrl`/`icon` clears
+ * that override (falling back to the auto-fetched value); every field is optional.
  */
 export type ShortcutPatch = Partial<{
   kind: ShortcutKind;
   target: string;
   name: string | null;
   iconUrl: string | null;
+  icon: string | null;
   category: string;
   pinned: boolean;
 }>;
@@ -63,8 +65,11 @@ export function defaultConfig(): PortyxConfig {
         weather: 900_000,
       },
       gateway: {
-        baseUrl: process.env.VITE_GATEWAY_URL || "https://localhost",
+        // Empty string = same-origin (SPA proxies /v1 through Vite in dev,
+        // through the daemon in prod). Override in settings if using a remote gateway.
+        baseUrl: "",
       },
+      overlayOpacity: 1,
     },
   };
 }
@@ -115,6 +120,7 @@ function isValidShortcut(v: unknown): v is Shortcut {
   if (typeof v.category !== "string" || typeof v.pinned !== "boolean") return false;
   if (v.name !== undefined && typeof v.name !== "string") return false;
   if (v.iconUrl !== undefined && typeof v.iconUrl !== "string") return false;
+  if (v.icon !== undefined && typeof v.icon !== "string") return false;
   return true;
 }
 
@@ -137,6 +143,7 @@ function withDefaults(parsed: PersistedConfig): PortyxConfig {
       location: { ...d.settings.location, ...s.location },
       intervals: { ...d.settings.intervals, ...s.intervals },
       gateway: { ...d.settings.gateway, ...s.gateway },
+      overlayOpacity: s.overlayOpacity ?? d.settings.overlayOpacity,
     },
   };
 }
@@ -149,6 +156,7 @@ function mergeSettings(current: Settings, patch: SettingsPatch): Settings {
     location: { ...current.location, ...patch.location },
     intervals: { ...current.intervals, ...patch.intervals },
     gateway: { ...current.gateway, ...patch.gateway },
+    overlayOpacity: patch.overlayOpacity ?? current.overlayOpacity,
   };
 }
 
@@ -322,6 +330,10 @@ function applyShortcutPatch(shortcut: Shortcut, patch: ShortcutPatch): Shortcut 
   if (patch.iconUrl !== undefined) {
     if (patch.iconUrl === null) delete next.iconUrl;
     else next.iconUrl = patch.iconUrl;
+  }
+  if (patch.icon !== undefined) {
+    if (patch.icon === null) delete next.icon;
+    else next.icon = patch.icon;
   }
   return next;
 }
