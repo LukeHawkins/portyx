@@ -1,3 +1,6 @@
+import { dlopen, FFIType, ptr } from "bun:ffi";
+import { spawn } from "node:child_process";
+import { closeSync, createReadStream } from "node:fs";
 import { NOW_PLAYING_COMMANDS, type NowPlayingCommand } from "@shared";
 
 /**
@@ -13,7 +16,8 @@ import { NOW_PLAYING_COMMANDS, type NowPlayingCommand } from "@shared";
  * YouTube Music). Stream emits line-delimited JSON: a full snapshot (`diff:false`)
  * then partial diffs (`diff:true`, only the changed keys), so parsing/merging
  * stays defensive and pure — apart from the shell-outs — to stay testable without
- * the binary.
+ * the binary. The stream runs on a pty (see `openPty`) so it line-buffers; piped
+ * to an ordinary pipe `media-control` block-buffers and changes arrive minutes late.
  */
 
 /** Raw media state read from `media-control`, normalised. Position fields are seconds. */
@@ -206,6 +210,48 @@ export function parseArtwork(stdout: string): NowPlayingArtwork | null {
 /** Backoff before respawning `media-control stream` if it exits while subscribed. */
 const STREAM_RESPAWN_MS = 1_000;
 
+/** `dlopen` libutil's `openpty(3)`; factored out so the memo can infer its type. */
+function dlopenOpenpty() {
+  return dlopen("/usr/lib/libutil.dylib", {
+    openpty: {
+      args: [FFIType.ptr, FFIType.ptr, FFIType.ptr, FFIType.ptr, FFIType.ptr],
+      returns: FFIType.int,
+    },
+  });
+}
+
+/**
+ * `openpty(3)` from libutil (re-exported by libSystem on macOS), loaded lazily so
+ * merely importing this module — for the pure parsers, in tests — never touches
+ * FFI. Memoised: one `dlopen` for the daemon's lifetime.
+ */
+let ptyLib: ReturnType<typeof dlopenOpenpty> | null = null;
+function loadOpenpty() {
+  if (!ptyLib) ptyLib = dlopenOpenpty();
+  return ptyLib.symbols.openpty;
+}
+
+/**
+ * Allocate a pseudo-terminal, returning its master/slave fds. We run
+ * `media-control stream` with the slave as its stdout so it sees a TTY and
+ * *line*-buffers — piped to an ordinary pipe its stdio block-buffers, so change
+ * events (a pause, a track switch) sit unflushed for minutes and Now Playing
+ * reads perpetually stale. macOS ships no `stdbuf`, and `script` needs a
+ * controlling terminal the daemon (launchd/headless) lacks, so we open the pty
+ * directly. Caller spawns onto `slaveFd`, then closes its own copy of it (so the
+ * master sees EOF when the child exits) and reads from `masterFd`.
+ */
+function openPty(): { masterFd: number; slaveFd: number } {
+  const openpty = loadOpenpty();
+  const master = new Int32Array(1);
+  const slave = new Int32Array(1);
+  // termios + winsize default to NULL — a sane raw-ish line discipline is fine;
+  // the only output mangling (\n → \r\n) is absorbed by applyStreamLine's trim.
+  const rc = openpty(ptr(master), ptr(slave), null, null, null);
+  if (rc !== 0) throw new Error(`openpty failed (rc=${rc})`);
+  return { masterFd: master[0], slaveFd: slave[0] };
+}
+
 /** Run `media-control get …`, returning stdout, or `null` if it can't be spawned. */
 async function runGet(extraArgs: readonly string[] = []): Promise<string | null> {
   try {
@@ -226,33 +272,50 @@ async function runGet(extraArgs: readonly string[] = []): Promise<string | null>
 export const defaultProbes: NowPlayingProbes = {
   stream(onState) {
     let stopped = false;
-    let proc: ReturnType<typeof Bun.spawn> | null = null;
+    let child: ReturnType<typeof spawn> | null = null;
+    let readStream: ReturnType<typeof createReadStream> | null = null;
 
     // One run of the long-lived stream. On clean/dirty exit it reschedules
     // itself (unless stopped), so a crashed `media-control` self-heals.
     const run = async () => {
       if (stopped) return;
       let acc: Record<string, unknown> = {};
+
+      // Run the stream on a pty so it line-buffers (a plain pipe block-buffers
+      // and changes arrive minutes late — see openPty).
+      let masterFd: number;
+      let slaveFd: number;
       try {
-        proc = Bun.spawn(["media-control", "stream", "--no-artwork"], {
-          stdout: "pipe",
-          stderr: "ignore",
-        });
+        ({ masterFd, slaveFd } = openPty());
       } catch {
-        // Binary missing/unspawnable → nothing playing; retry in case it appears.
+        // No pty (should never happen on macOS) → nothing to stream; retry.
         onState(null);
         if (!stopped) setTimeout(run, STREAM_RESPAWN_MS);
         return;
       }
-      const reader = (proc.stdout as ReadableStream<Uint8Array>).getReader();
+
+      // node:child_process (not Bun.spawn) so we can hand the slave fd straight
+      // to the child's stdout. A missing binary surfaces as an async `error`
+      // event, not a throw, so handle it there (and never let it crash the daemon).
+      child = spawn("media-control", ["stream", "--no-artwork"], {
+        stdio: ["ignore", slaveFd, "ignore"],
+      });
+      child.on("error", () => {
+        onState(null);
+        readStream?.destroy(); // unblock the read loop so it respawns
+      });
+      // The child now owns the slave; drop our copy so the master reads EOF when
+      // it exits, rather than hanging forever on a half-open pty.
+      closeSync(slaveFd);
+
+      readStream = createReadStream("", { fd: masterFd, autoClose: true });
       const decoder = new TextDecoder();
       let buffer = "";
       try {
-        while (true) {
-          const { done, value } = await reader.read();
-          if (done) break;
-          buffer += decoder.decode(value, { stream: true });
-          // `media-control stream` emits one JSON object per line.
+        for await (const chunk of readStream) {
+          buffer += decoder.decode(chunk as Uint8Array, { stream: true });
+          // `media-control stream` emits one JSON object per line (the pty turns
+          // each `\n` into `\r\n`; applyStreamLine's trim absorbs the `\r`).
           let nl = buffer.indexOf("\n");
           while (nl >= 0) {
             const line = buffer.slice(0, nl);
@@ -266,7 +329,8 @@ export const defaultProbes: NowPlayingProbes = {
           }
         }
       } catch {
-        // Read error → fall through and respawn.
+        // Read error (incl. the EIO/"Premature close" when the pty tears down) →
+        // fall through and respawn.
       }
       // The process ended (exit, kill, or read error). Respawn unless stopped.
       if (!stopped) setTimeout(run, STREAM_RESPAWN_MS);
@@ -275,8 +339,9 @@ export const defaultProbes: NowPlayingProbes = {
     void run();
     return () => {
       stopped = true;
+      readStream?.destroy(); // ends the read loop and closes the master fd
       try {
-        proc?.kill();
+        child?.kill();
       } catch {
         // Already gone.
       }
