@@ -1,5 +1,4 @@
 export { type BoundedFetchOptions, boundedFetch } from "./bounded-fetch";
-export { detectLocationByIp } from "./geo-detect";
 export {
   ConfigStore,
   defaultConfig,
@@ -9,6 +8,7 @@ export {
   type ShortcutPatch,
 } from "./config-store";
 export { EventBus } from "./event-bus";
+export { detectLocationByIp } from "./geo-detect";
 export { createMutex, type Mutex } from "./mutex";
 export {
   defaultProbes as defaultNowPlayingProbes,
@@ -33,6 +33,14 @@ export {
   type ServiceMeta,
   type ServiceProbes,
 } from "./port-probe";
+export {
+  defaultProbes as defaultRemindersProbes,
+  parseCreatedId,
+  parseReminderList,
+  type ReminderRecord,
+  RemindersError,
+  type RemindersProbes,
+} from "./reminders";
 export { ServiceMonitor, type ServiceMonitorOptions } from "./service-monitor";
 export {
   defaultShortcutCacheDir,
