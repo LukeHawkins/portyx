@@ -22,6 +22,7 @@
 │  /api/launch     (open -a)    │   │  │ bearer auth +     │    │
 │  /api/weather    (Open-Meteo) │   │  │ model mapping →   │    │
 │  /api/shortcuts  (favicon)    │   │  │ `claude --print`  │    │
+│  /api/apps       (readdir)    │   │  │ model mapping →   │    │
 │  /api/config     (JSON store) │   │  └───────────────────┘    │
 │  /api/wallpapers (sips cache) │   │                           │
 │  /api/events     (SSE push)   │   │                           │

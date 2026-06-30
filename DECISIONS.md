@@ -260,6 +260,14 @@ A low-friction to-do list, two-way synced with the macOS **Reminders** app (and 
 
 **Where:** `apps/daemon/src/services/config-store.ts` (`reorderShortcuts`), `apps/daemon/src/routes/shortcuts.ts` (`.put("/order", ...)`), `apps/daemon/src/routes/shortcut-validation.ts` (`validateShortcutOrder`), `apps/web/src/lib/api.ts` (`reorderShortcuts`).
 
+## Clock sweep: CSS-filter div + CSS-transform-only RAF, not canvas or SVG attribute mutation
+
+The ambient clock sweep in the centre tile (`ClockSweep` in `clock-tile.tsx`) uses a `<div>` with `filter: blur(14px)` moved by `requestAnimationFrame` that writes only `el.style.transform` each frame.
+
+**Why:** two alternatives were tried and failed. (1) CSS `filter: blur()` on an SVG element with `setAttribute` per frame leaves GPU compositing residue — "ghost" marks at old positions — because the filter's compositing layer doesn't reliably clear between frames when content changes via attribute mutation. (2) Canvas `ctx.filter = "blur()"` clips the blur result at the canvas bitmap boundary; since the hand tip sits at the card edge, the glow only spreads inward, giving half the effective blur radius. A CSS-filtered `<div>` avoids both: CSS `filter` spreads fully before being clipped by the parent's `overflow: hidden`, and `transform` changes are compositor-only so there is no repaint and no layer residue.
+
+**Rejected:** `@property` + CSS `@keyframes` conic-gradient (angular sweep looks circular regardless of card aspect ratio); canvas with `clearRect` (proper cleanup but weak edge blur); SVG attribute mutation + CSS filter (artifacts).
+
 ## Shared edit mode: ShortcutsTile ↔ PinnedTile via Zustand
 
 `shortcutsEditing: boolean` lives in `useUiStore` (`apps/web/src/store/ui.ts`), not as local state in `ShortcutsTile`. Both tiles read the same flag, so activating edit mode in the Shortcuts rail simultaneously puts the Pinned tile into its DnD/unpin mode.
@@ -274,4 +282,8 @@ Drag-to-reorder in `ShortcutsTile` and `PinnedTile` uses `draggable`, `onDragSta
 
 **Cross-category drop (ShortcutsTile only):** if `fromItem.category !== targetCategory`, calls `updateShortcut(fromId, { category: targetCategory })` instead of reorder — the item moves category and floats to the end of its new group.
 
-**Rejected:** `@dnd-kit` or similar library (dependency overhead for a two-tile feature; native API is sufficient given the simple flat-list layout).
+**Cross-tile drag (PinnedTile → ShortcutsTile):** dragging a pinned item into the shortcuts rail unpins it and assigns it to the drop target's category. The mechanism is a `draggingPinnedId: string | null` field in `useUiStore` (`apps/web/src/store/ui.ts`). `PinnedTile` sets it on `onDragStart` and clears it on `onDragEnd`; `ShortcutsTile.handleDrop` uses it as a fallback when `dragId.current` is null (i.e. the drag originated elsewhere). If `fromItem.pinned`, the handler calls `updateShortcut(fromId, { pinned: false, category: targetCategory })` and then clears the store flag.
+
+**Edit-click for pinned items:** clicking a pinned item in edit mode opens the full `ShortcutForm` modal directly inside `PinnedTile` (not delegated to ShortcutsTile). `PinnedTile` owns its own `form: string | null` local state and renders a `FormModal` + `ShortcutForm` fragment below its `GlassCard`. `ShortcutForm` and `ShortcutFormProps` are exported from `shortcuts-tile.tsx` for this reuse.
+
+**Rejected:** `@dnd-kit` or similar library (dependency overhead for a two-tile feature; native API is sufficient given the simple flat-list layout); `dataTransfer.setData` for cross-tile drag (would require threading the event through the `ShortcutItem` → `ShortcutGroup` → `ShortcutsTile` callback chain; the store is cleaner given Zustand is already in play).
