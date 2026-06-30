@@ -1,26 +1,47 @@
-import { useMutation, useQuery } from "@tanstack/react-query";
+import type { ShortcutsResponse } from "@shared";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ShortcutIcon } from "@web/components/tiles/shortcuts-tile";
 import { GlassCard, TileHeader } from "@web/components/ui/glass-card";
-import { fetchShortcuts, launchShortcut } from "@web/lib/api";
+import { fetchShortcuts, launchShortcut, reorderShortcuts, updateShortcut } from "@web/lib/api";
 import { useUiStore } from "@web/store/ui";
-import { Pin } from "lucide-react";
-import type { CSSProperties } from "react";
+import { Pin, X } from "lucide-react";
+import { type CSSProperties, useRef, useState } from "react";
 
 /**
  * The pinned quick-launch strip (centre column, DESIGN.md §8): a single row of
  * the shortcuts flagged `pinned`, icon-only for fast launch. Reads the same
- * SSE-fed `shortcuts` cache as the rail and launches on click (the daemon runs
- * `open`); pinning itself happens in the Shortcuts rail's edit mode.
+ * SSE-fed `shortcuts` cache as the rail. In edit mode (shared via UI store with
+ * ShortcutsTile) each item shows an unpin badge and is drag-reorderable.
  */
 export function PinnedTile({ style }: { style?: CSSProperties }) {
+  const queryClient = useQueryClient();
   const query = useQuery({ queryKey: ["shortcuts"], queryFn: fetchShortcuts });
-  const pinned = (query.data?.shortcuts ?? []).filter((s) => s.pinned);
-  const launch = useMutation({ mutationFn: (id: string) => launchShortcut(id) });
+  const allShortcuts = query.data?.shortcuts ?? [];
+  const pinned = allShortcuts.filter((s) => s.pinned);
+  const editing = useUiStore((s) => s.shortcutsEditing);
   const openModalById = useUiStore((s) => s.openModalById);
+
+  const launch = useMutation({ mutationFn: (id: string) => launchShortcut(id) });
+  const edit = useMutation({
+    mutationFn: (action: () => Promise<ShortcutsResponse>) => action(),
+    onSuccess: (data) => queryClient.setQueryData<ShortcutsResponse>(["shortcuts"], data),
+  });
+
+  const dragId = useRef<string | null>(null);
+  const [dragOverId, setDragOverId] = useState<string | null>(null);
+
+  function handleDrop(targetId: string) {
+    const fromId = dragId.current;
+    if (!fromId || fromId === targetId) { setDragOverId(null); return; }
+    const newIds = reorderIds(allShortcuts.map((s) => s.id), fromId, targetId);
+    edit.mutate(() => reorderShortcuts(newIds));
+    dragId.current = null;
+    setDragOverId(null);
+  }
 
   return (
     <GlassCard className="flex flex-col gap-4 p-6" style={style}>
-      <TileHeader label="Pinned" icon={<Pin className="size-3.5" />} trailing="Quick launch" />
+      <TileHeader label="Quick Launch" icon={<Pin className="size-3.5" />} />
       {pinned.length === 0 ? (
         <p className="py-2 text-muted-foreground/70 text-sm">
           Pin a shortcut in the rail for quick launch
@@ -28,20 +49,59 @@ export function PinnedTile({ style }: { style?: CSSProperties }) {
       ) : (
         <div className="flex flex-wrap gap-3">
           {pinned.map((s) => (
-            <button
+            <div
               key={s.id}
-              type="button"
-              onClick={() => s.kind === "utility" ? openModalById(s.target) : launch.mutate(s.id)}
-              disabled={launch.isPending}
-              aria-label={`Launch ${s.name}`}
-              title={s.name}
-              className="grid size-11 place-items-center rounded-xl border border-border bg-foreground/[0.04] transition-all hover:-translate-y-0.5 hover:border-accent/30 hover:bg-foreground/[0.07] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40 disabled:opacity-50"
+              className="relative"
+              draggable={editing}
+              onDragStart={() => { dragId.current = s.id; }}
+              onDragOver={(e) => { if (editing) { e.preventDefault(); setDragOverId(s.id); } }}
+              onDragLeave={() => setDragOverId(null)}
+              onDrop={(e) => { e.preventDefault(); handleDrop(s.id); }}
+              onDragEnd={() => { dragId.current = null; setDragOverId(null); }}
             >
-              <ShortcutIcon shortcut={s} />
-            </button>
+              <button
+                type="button"
+                onClick={() => {
+                  if (editing) return;
+                  if (s.kind === "utility") openModalById(s.target);
+                  else launch.mutate(s.id);
+                }}
+                disabled={editing ? false : launch.isPending || edit.isPending}
+                aria-label={`Launch ${s.name}`}
+                title={s.name}
+                className={`grid size-11 place-items-center rounded-xl border bg-foreground/[0.04] transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40 disabled:opacity-50 ${
+                  dragOverId === s.id
+                    ? "border-accent/60 ring-2 ring-accent/40"
+                    : `border-border ${editing ? "cursor-grab" : "hover:-translate-y-0.5 hover:border-accent/30 hover:bg-foreground/[0.07]"}`
+                }`}
+              >
+                <ShortcutIcon shortcut={s} />
+              </button>
+              {editing && (
+                <button
+                  type="button"
+                  onClick={() => edit.mutate(() => updateShortcut(s.id, { pinned: false }))}
+                  disabled={edit.isPending}
+                  aria-label={`Unpin ${s.name}`}
+                  className="-right-1 -top-1 absolute grid size-5 place-items-center rounded-full border border-border bg-background text-muted-foreground shadow-sm transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
+                >
+                  <X className="size-3" />
+                </button>
+              )}
+            </div>
           ))}
         </div>
       )}
     </GlassCard>
   );
+}
+
+function reorderIds(ids: string[], fromId: string, toId: string): string[] {
+  const fromIdx = ids.indexOf(fromId);
+  const toIdx = ids.indexOf(toId);
+  if (fromIdx === -1 || toIdx === -1 || fromIdx === toIdx) return ids;
+  const result = [...ids];
+  result.splice(fromIdx, 1);
+  result.splice(toIdx, 0, fromId);
+  return result;
 }

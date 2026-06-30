@@ -1,3 +1,4 @@
+export type { AppEntry, AppsResponse } from "./apps";
 export type {
   GatewaySettings,
   GeoLocation,

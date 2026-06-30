@@ -3,9 +3,14 @@ import type { ShortcutsResponse, ShortcutView } from "@shared";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { ShortcutIcon, ShortcutsTile } from "@web/components/tiles/shortcuts-tile";
+import { useUiStore } from "@web/store/ui";
 
 // RTL's auto-cleanup doesn't fire under bun:test (see services-tile.test.tsx).
-afterEach(cleanup);
+// Also reset shared Zustand UI state so tests don't bleed into each other.
+afterEach(() => {
+  useUiStore.setState({ shortcutsEditing: false });
+  cleanup();
+});
 
 function renderWith(shortcuts: ShortcutsResponse["shortcuts"]) {
   const queryClient = new QueryClient({
@@ -61,7 +66,7 @@ test("Edit toggle reveals add + per-tile remove and switches tiles to edit", () 
   // Not editing: no add button, tiles launch.
   expect(screen.queryByLabelText("Add a shortcut")).toBeNull();
 
-  fireEvent.click(screen.getByText("Edit"));
+  fireEvent.click(screen.getByLabelText("Edit shortcuts"));
 
   // Editing: add appears, the tile now edits + offers remove.
   expect(screen.getByLabelText("Add a shortcut")).toBeTruthy();
@@ -71,7 +76,7 @@ test("Edit toggle reveals add + per-tile remove and switches tiles to edit", () 
 
 test("the add form exposes kind toggle and target field", () => {
   renderWith([]);
-  fireEvent.click(screen.getByText("Edit"));
+  fireEvent.click(screen.getByLabelText("Edit shortcuts"));
   fireEvent.click(screen.getByLabelText("Add a shortcut"));
 
   expect(screen.getByLabelText("Target")).toBeTruthy();

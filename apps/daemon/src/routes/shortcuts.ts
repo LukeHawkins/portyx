@@ -10,7 +10,7 @@ import type { ShortcutsResponse } from "@shared";
 import type { Context } from "hono";
 import { Hono } from "hono";
 import { errorResponse, jsonBody } from "./route-helpers";
-import { validateShortcutCreate, validateShortcutPatch } from "./shortcut-validation";
+import { validateShortcutCreate, validateShortcutOrder, validateShortcutPatch } from "./shortcut-validation";
 
 /**
  * `/api/shortcuts` — the resolved snapshot (GET) plus shortcut CRUD, a launch
@@ -72,6 +72,16 @@ export function shortcutRoutes(
           return c.json({ error: err.message, code: "launch_failed" }, 400);
         }
         throw err;
+      }
+    })
+    .put("/order", async (c) => {
+      try {
+        const ids = validateShortcutOrder(await jsonBody(c));
+        const config = await store.reorderShortcuts(ids);
+        bus.publish({ type: "config", data: config });
+        return await refreshAndRespond(c, 200);
+      } catch (err) {
+        return errorResponse(c, err);
       }
     })
     .patch("/:id", async (c) => {

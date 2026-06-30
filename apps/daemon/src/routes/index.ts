@@ -1,3 +1,4 @@
+export { appRoutes } from "./apps";
 export { configRoutes } from "./config";
 export { ValidationError, validateSettingsPatch } from "./config-validation";
 export { eventRoutes } from "./events";
@@ -10,7 +11,7 @@ export {
   validateServiceRename,
 } from "./service-validation";
 export { serviceRoutes } from "./services";
-export { validateShortcutCreate, validateShortcutPatch } from "./shortcut-validation";
+export { validateShortcutCreate, validateShortcutOrder, validateShortcutPatch } from "./shortcut-validation";
 export { shortcutRoutes } from "./shortcuts";
 export { validateTodoCreate, validateTodoPatch } from "./todo-validation";
 export { todoRoutes } from "./todos";

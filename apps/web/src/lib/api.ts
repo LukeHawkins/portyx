@@ -1,4 +1,5 @@
 import type {
+  AppsResponse,
   HealthResponse,
   NowPlayingCommand,
   NowPlayingState,
@@ -11,6 +12,13 @@ import type {
   WallpaperListResponse,
   WeatherState,
 } from "@shared";
+
+/** Fetch the list of installed .app bundles on this Mac (for the app picker). */
+export async function fetchApps(): Promise<AppsResponse> {
+  const res = await fetch("/api/apps");
+  if (!res.ok) throw new Error(`Apps fetch failed: ${res.status}`);
+  return (await res.json()) as AppsResponse;
+}
 
 /**
  * Fetch daemon health. Always uses a relative `/api` path: Vite proxies it to
@@ -134,6 +142,17 @@ export async function updateShortcut(id: string, patch: ShortcutEdit): Promise<S
     body: JSON.stringify(patch),
   });
   if (!res.ok) return throwApiError(res, "Edit shortcut failed");
+  return (await res.json()) as ShortcutsResponse;
+}
+
+/** Reorder shortcuts by sending a full ordered list of IDs. */
+export async function reorderShortcuts(ids: string[]): Promise<ShortcutsResponse> {
+  const res = await fetch("/api/shortcuts/order", {
+    method: "PUT",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ ids }),
+  });
+  if (!res.ok) return throwApiError(res, "Reorder failed");
   return (await res.json()) as ShortcutsResponse;
 }
 

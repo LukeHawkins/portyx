@@ -1,5 +1,6 @@
 import type { TodoItem, TodosResponse } from "@shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { FormModal } from "@web/components/ui/form-modal";
 import { GlassCard, TileHeader } from "@web/components/ui/glass-card";
 import { createTodo, fetchTodos, removeTodo, updateTodo } from "@web/lib/api";
 import { Check, ListTodo, Loader2, Plus, X } from "lucide-react";
@@ -18,6 +19,7 @@ import { type CSSProperties, type FormEvent, useState } from "react";
 export function TodoTile({ style }: { style?: CSSProperties }) {
   const queryClient = useQueryClient();
   const query = useQuery({ queryKey: ["todos"], queryFn: fetchTodos });
+  const [addOpen, setAddOpen] = useState(false);
 
   // Show only open items (oldest → newest). Completing one marks it done in Reminders
   // and it drops out; the daemon also stops syncing completed reminders, but filter
@@ -34,43 +36,61 @@ export function TodoTile({ style }: { style?: CSSProperties }) {
   });
 
   return (
-    <GlassCard className="flex min-h-0 flex-col gap-4 p-6" style={style}>
-      <TileHeader
-        label="To Do"
-        icon={<ListTodo className="size-3.5" />}
-        trailing={items.length > 0 ? `${items.length} open` : "all clear"}
-      />
+    <>
+      <GlassCard className="flex min-h-0 flex-col gap-4 p-6" style={style}>
+        <TileHeader
+          label="To Do"
+          icon={<ListTodo className="size-3.5" />}
+          trailing={
+            <button
+              type="button"
+              onClick={() => setAddOpen(true)}
+              aria-label="Add to-do"
+              className="grid size-5 place-items-center rounded-md text-muted-foreground/80 transition-colors hover:bg-foreground/[0.06] hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
+            >
+              <Plus className="size-3.5" />
+            </button>
+          }
+        />
 
-      <AddTodo
-        busy={mutation.isPending}
-        onAdd={(title) => mutation.mutate(() => createTodo(title))}
-      />
+        <div className="-mr-2 flex min-h-0 flex-1 flex-col overflow-y-auto pr-2">
+          {query.isError ? (
+            <Empty text="Daemon offline — retrying" />
+          ) : query.isLoading ? (
+            <Skeleton />
+          ) : items.length === 0 ? (
+            <Empty text="Nothing to do" />
+          ) : (
+            items.map((todo) => (
+              <TodoRow
+                key={todo.id}
+                todo={todo}
+                busy={mutation.isPending}
+                onComplete={() => mutation.mutate(() => updateTodo(todo.id, { completed: true }))}
+                onRemove={() => mutation.mutate(() => removeTodo(todo.id))}
+              />
+            ))
+          )}
+        </div>
+      </GlassCard>
 
-      <div className="-mr-2 flex min-h-0 flex-1 flex-col overflow-y-auto pr-2">
-        {query.isError ? (
-          <Empty text="Daemon offline — retrying" />
-        ) : query.isLoading ? (
-          <Skeleton />
-        ) : items.length === 0 ? (
-          <Empty text="Nothing to do — add one" />
-        ) : (
-          items.map((todo) => (
-            <TodoRow
-              key={todo.id}
-              todo={todo}
-              busy={mutation.isPending}
-              onComplete={() => mutation.mutate(() => updateTodo(todo.id, { completed: true }))}
-              onRemove={() => mutation.mutate(() => removeTodo(todo.id))}
-            />
-          ))
-        )}
-      </div>
-    </GlassCard>
+      {addOpen && (
+        <FormModal title="New To-Do" onClose={() => setAddOpen(false)}>
+          <AddTodoForm
+            busy={mutation.isPending}
+            onAdd={(title) => {
+              mutation.mutate(() => createTodo(title));
+              setAddOpen(false);
+            }}
+          />
+        </FormModal>
+      )}
+    </>
   );
 }
 
-/** Always-visible add field: type a to-do and press Enter (the lowest-friction path). */
-function AddTodo({ busy, onAdd }: { busy: boolean; onAdd: (title: string) => void }) {
+/** Add form rendered inside the modal — input + explicit submit button. */
+function AddTodoForm({ busy, onAdd }: { busy: boolean; onAdd: (title: string) => void }) {
   const [value, setValue] = useState("");
 
   function submit(event: FormEvent) {
@@ -78,23 +98,27 @@ function AddTodo({ busy, onAdd }: { busy: boolean; onAdd: (title: string) => voi
     const trimmed = value.trim();
     if (!trimmed) return;
     onAdd(trimmed);
-    setValue("");
   }
 
   return (
-    <form
-      onSubmit={submit}
-      className="flex items-center gap-2.5 border-border border-b pb-3 transition-colors focus-within:border-accent/40"
-    >
-      <Plus className="size-3.5 shrink-0 text-muted-foreground/70" />
+    <form onSubmit={submit} className="flex flex-col gap-3">
       <input
+        // biome-ignore lint/a11y/noAutofocus: modal input — focus is expected
+        autoFocus
         value={value}
         onChange={(e) => setValue(e.target.value)}
         disabled={busy}
-        placeholder="Add a to-do"
-        aria-label="Add a to-do"
-        className="min-w-0 flex-1 bg-transparent text-foreground text-sm placeholder:text-muted-foreground/70 focus-visible:outline-none"
+        placeholder="What needs doing?"
+        aria-label="To-do title"
+        className="rounded-lg border border-border bg-foreground/[0.04] px-2.5 py-1.5 text-foreground text-sm placeholder:text-muted-foreground focus-visible:border-accent/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/30"
       />
+      <button
+        type="submit"
+        disabled={busy || !value.trim()}
+        className="rounded-lg bg-accent/90 px-3 py-2 font-medium text-accent-foreground text-sm transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50 disabled:opacity-50"
+      >
+        Add
+      </button>
     </form>
   );
 }

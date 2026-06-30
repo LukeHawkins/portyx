@@ -25,24 +25,22 @@ function todo(partial: Partial<TodoItem> & { title: string; id: string }): TodoI
   return { completed: false, createdAt: 0, ...partial };
 }
 
-test("renders the add field and an open count, hiding completed items", () => {
+test("renders the add button and hides completed items", () => {
   renderWith([
     todo({ id: "a", title: "Buy milk", createdAt: 1 }),
     todo({ id: "b", title: "Call dentist", createdAt: 2, completed: true }),
   ]);
 
-  expect(screen.getByLabelText("Add a to-do")).toBeTruthy();
+  expect(screen.getByLabelText("Add to-do")).toBeTruthy();
   expect(screen.getByText("Buy milk")).toBeTruthy();
-  // Completed items are not shown — only the open one counts.
+  // Completed items are not shown.
   expect(screen.queryByText("Call dentist")).toBeNull();
-  expect(screen.getByText("1 open")).toBeTruthy();
 });
 
 test("completed items are hidden, falling back to the empty state", () => {
   renderWith([todo({ id: "a", title: "done", completed: true })]);
   expect(screen.queryByText("done")).toBeNull();
   expect(screen.getByText(/Nothing to do/)).toBeTruthy();
-  expect(screen.getByText("all clear")).toBeTruthy();
 });
 
 test("an open item offers to be completed", () => {

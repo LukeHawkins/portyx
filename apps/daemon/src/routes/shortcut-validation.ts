@@ -138,3 +138,15 @@ export function validateShortcutPatch(body: unknown): ShortcutPatch {
   if (Object.keys(patch).length === 0) throw new ValidationError("patch must change a field");
   return patch;
 }
+
+/** Validate a `PUT /api/shortcuts/order` body: `{ ids: string[] }`. */
+export function validateShortcutOrder(body: unknown): string[] {
+  if (!isObject(body)) throw new ValidationError("body must be a JSON object");
+  const { ids } = body as Record<string, unknown>;
+  if (!Array.isArray(ids)) throw new ValidationError("ids must be an array");
+  for (const id of ids) {
+    if (typeof id !== "string" || id.length === 0)
+      throw new ValidationError("each id must be a non-empty string");
+  }
+  return ids as string[];
+}

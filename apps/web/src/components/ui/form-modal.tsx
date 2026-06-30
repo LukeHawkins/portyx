@@ -33,7 +33,7 @@ export function FormModal({ title, onClose, children, maxWidth = "max-w-sm" }: F
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: modal backdrop — Escape also closes
     <div
-      className={`fixed inset-0 z-30 flex items-start justify-center overflow-y-auto p-4 pt-[10vh]`}
+      className="fixed inset-0 z-30 flex items-center justify-center p-4"
       style={{ background: "oklch(0.05 0.01 265 / 0.7)" }}
       onClick={(e) => e.target === e.currentTarget && onClose()}
       onKeyDown={(e) => e.key === "Enter" && e.target === e.currentTarget && onClose()}

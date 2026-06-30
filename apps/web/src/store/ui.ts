@@ -29,6 +29,9 @@ interface UiState {
   /** Whether shortcut tiles show their text label below the icon. Persists to localStorage. */
   showShortcutLabels: boolean;
   setShowShortcutLabels: (v: boolean) => void;
+  /** Whether the Shortcuts rail (and Pinned tile) are in edit mode. */
+  shortcutsEditing: boolean;
+  setShortcutsEditing: (v: boolean) => void;
 }
 
 /**
@@ -65,4 +68,6 @@ export const useUiStore = create<UiState>((set) => ({
     if (typeof localStorage !== "undefined") localStorage.setItem(LABELS_KEY, String(v));
     set({ showShortcutLabels: v });
   },
+  shortcutsEditing: false,
+  setShortcutsEditing: (v) => set({ shortcutsEditing: v }),
 }));

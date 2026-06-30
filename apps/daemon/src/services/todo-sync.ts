@@ -137,7 +137,11 @@ export class TodoSync {
         await this.probes.setCompleted(item.reminderId, completed);
         await this.probes.setTitle(item.reminderId, title);
       }
-      this.publish(await this.store.markSynced(id, { title, completed }));
+      const synced = await this.store.markSynced(id, { title, completed });
+      this.publish(synced);
+      // If a concurrent edit landed mid-sync, markSynced conservatively leaves
+      // pending set. Re-queue immediately so the edit syncs without waiting 60 s.
+      if (synced.some((t) => t.id === id && t.pending)) this.queueSync(id);
     } catch {
       this.publish(await this.store.markError(id));
     }

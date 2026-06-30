@@ -309,6 +309,26 @@ export class ConfigStore {
     });
   }
 
+  /**
+   * Reorder shortcuts to match the given `ids` array. IDs present in the array
+   * are placed first in that order; any shortcuts not mentioned follow in their
+   * current relative order. Skips the write when the order is already correct.
+   */
+  reorderShortcuts(ids: string[]): Promise<PortyxConfig> {
+    return this.mutate(async () => {
+      const current = await this.read();
+      const byId = new Map(current.shortcuts.map((s) => [s.id, s]));
+      const mentioned = new Set(ids.filter((id) => byId.has(id)));
+      const head = ids.filter((id) => byId.has(id)).map((id) => byId.get(id)!);
+      const tail = current.shortcuts.filter((s) => !mentioned.has(s.id));
+      const shortcuts = [...head, ...tail];
+      if (shortcuts.every((s, i) => s.id === current.shortcuts[i]?.id)) return current;
+      const next: PortyxConfig = { ...current, shortcuts };
+      await this.write(next);
+      return next;
+    });
+  }
+
   /** Look up a shortcut by id (for launching) — undefined if none matches. */
   async findShortcut(id: string): Promise<Shortcut | undefined> {
     const current = await this.read();

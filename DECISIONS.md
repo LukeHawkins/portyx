@@ -180,6 +180,10 @@ The dashboard has a top-centre glass pill (`ControlsStrip`) with a theme toggle 
 
 **Optimistic-pause bar fix.** Because pushes are debounced, the cached `elapsed` goes stale during playback; an optimistic play/pause must **not** re-baseline the bar from it (that rewinds the bar). `useInterpolatedElapsed` snaps to the daemon's position only on a genuine new push, and freezes/resumes at the live interpolated position on a bare play-state toggle.
 
+**Signature reset on `start()`:** `start()` resets `this.signature = ""` before starting the loop. Without this, a tab reconnecting while the same track is still playing would see a signature match on the first poll and emit nothing — leaving the client anchored to the stale `elapsed` from the on-connect snapshot. The reset guarantees a publish on the first poll regardless, keeping the bar in sync.
+
+**next/previous short-poll loop:** After a `next`/`previous` command, macOS updates MediaRemote asynchronously (can take 1–3 s after `media-control next-track` exits). `control()` immediately calls `refresh()`, then loops up to 4 × 600 ms retries (each refresh costs ~1–1.5 s for `media-control get`), stopping as soon as the signature changes. A single `setTimeout` retry is not enough because the retry fires before the first refresh has completed.
+
 **Rejected:** pushing every poll incl. elapsed (busy channel); base64 artwork over SSE (payload bloat); a non-optimistic play button (slow if the player lags reporting `playbackRate`).
 
 ## Weather location: daemon-side IP geolocation, not browser Geolocation API

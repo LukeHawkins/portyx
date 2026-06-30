@@ -1,5 +1,6 @@
 import { join } from "node:path";
 import {
+  appRoutes,
   configRoutes,
   eventRoutes,
   healthRoutes,
@@ -89,6 +90,7 @@ export function createApp(store: ConfigStore, bus: EventBus, options: AppOptions
   // the SPA is same-origin so this never fires; either way it's locked to one origin.
   app.use("/api/*", cors({ origin: DEV_WEB_ORIGIN }));
 
+  app.route("/api/apps", appRoutes());
   app.route("/api/health", healthRoutes());
   app.route("/api/config", configRoutes(store, bus));
   app.route(

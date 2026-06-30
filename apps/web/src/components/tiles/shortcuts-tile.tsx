@@ -1,13 +1,15 @@
 import type { ShortcutKind, ShortcutsResponse, ShortcutView } from "@shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { IconPicker, type IconPickerValue } from "@web/components/ui/icon-picker";
 import { FormModal } from "@web/components/ui/form-modal";
 import { GlassCard, TileHeader } from "@web/components/ui/glass-card";
+import { IconPicker, type IconPickerValue } from "@web/components/ui/icon-picker";
 import {
   createShortcut,
+  fetchApps,
   fetchShortcuts,
   launchShortcut,
   removeShortcut,
+  reorderShortcuts,
   type ShortcutEdit,
   updateShortcut,
 } from "@web/lib/api";
@@ -15,7 +17,7 @@ import { LUCIDE_ICONS } from "@web/lib/lucide-icons";
 import { useSIIcon } from "@web/lib/si-icons";
 import { BUILTIN_UTILITIES, findUtility } from "@web/lib/utilities";
 import { useUiStore } from "@web/store/ui";
-import { Check, LayoutGrid, Plus, X } from "lucide-react";
+import { Check, LayoutGrid, MoreHorizontal, Plus, X } from "lucide-react";
 import { type CSSProperties, type FormEvent, useEffect, useRef, useState } from "react";
 
 /**
@@ -39,9 +41,13 @@ export function ShortcutsTile({ style }: { style?: CSSProperties }) {
   });
   const launch = useMutation({ mutationFn: (id: string) => launchShortcut(id) });
 
-  const [editing, setEditing] = useState(false);
+  const editing = useUiStore((s) => s.shortcutsEditing);
+  const setEditing = useUiStore((s) => s.setShortcutsEditing);
   // Which form is open: "add" for a new shortcut, a shortcut id to edit, or null.
   const [form, setForm] = useState<"add" | string | null>(null);
+  // Drag-and-drop state (edit mode only).
+  const dragId = useRef<string | null>(null);
+  const [dragOverId, setDragOverId] = useState<string | null>(null);
 
   // Pinned shortcuts appear in the Pinned tile above; hide them from the rail.
   const groups = groupByCategory(shortcuts.filter((s) => !s.pinned));
@@ -50,6 +56,20 @@ export function ShortcutsTile({ style }: { style?: CSSProperties }) {
 
   function closeForm() {
     setForm(null);
+  }
+
+  function handleDrop(targetId: string, targetCategory: string) {
+    const fromId = dragId.current;
+    if (!fromId || fromId === targetId) { setDragOverId(null); return; }
+    const fromItem = shortcuts.find((s) => s.id === fromId);
+    if (!fromItem) { setDragOverId(null); return; }
+    if (fromItem.category === targetCategory) {
+      mutation.mutate(() => reorderShortcuts(computeReorder(shortcuts.map((s) => s.id), fromId, targetId)));
+    } else {
+      mutation.mutate(() => updateShortcut(fromId, { category: targetCategory }));
+    }
+    dragId.current = null;
+    setDragOverId(null);
   }
 
   const modalTitle = editTarget ? `Edit ${editTarget.name}` : "Add Shortcut";
@@ -75,13 +95,14 @@ export function ShortcutsTile({ style }: { style?: CSSProperties }) {
               <button
                 type="button"
                 onClick={() => {
-                  setEditing((v) => !v);
+                  setEditing(!editing);
                   closeForm();
                 }}
                 aria-pressed={editing}
-                className="rounded-md font-medium text-[0.68rem] uppercase tracking-[0.18em] transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
+                aria-label={editing ? "Done editing" : "Edit shortcuts"}
+                className="grid size-5 place-items-center rounded-md text-muted-foreground/80 transition-colors hover:bg-foreground/[0.06] hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
               >
-                {editing ? "Done" : "Edit"}
+                {editing ? <Check className="size-3.5" /> : <MoreHorizontal className="size-3.5" />}
               </button>
             </span>
           }
@@ -102,12 +123,18 @@ export function ShortcutsTile({ style }: { style?: CSSProperties }) {
                 items={items}
                 editing={editing}
                 busy={launch.isPending}
+                dragOverId={dragOverId}
                 onLaunch={(id, kind, target) => {
-              if (kind === "utility") openModalById(target);
-              else launch.mutate(id);
-            }}
+                  if (kind === "utility") openModalById(target);
+                  else launch.mutate(id);
+                }}
                 onEdit={(id) => setForm(id)}
                 onRemove={(id) => mutation.mutate(() => removeShortcut(id))}
+                onDragStart={(id) => { dragId.current = id; }}
+                onDragOver={(id) => setDragOverId(id)}
+                onDragLeave={() => setDragOverId(null)}
+                onDrop={(targetId) => handleDrop(targetId, category)}
+                onDragEnd={() => { dragId.current = null; setDragOverId(null); }}
               />
             ))
           )}
@@ -122,9 +149,7 @@ export function ShortcutsTile({ style }: { style?: CSSProperties }) {
             busy={mutation.isPending}
             onSubmit={(input) => {
               mutation.mutate(() =>
-                editTarget
-                  ? updateShortcut(editTarget.id, input)
-                  : createShortcut(asCreate(input)),
+                editTarget ? updateShortcut(editTarget.id, input) : createShortcut(asCreate(input)),
               );
               closeForm();
             }}
@@ -151,36 +176,44 @@ interface ShortcutGroupProps {
   items: ShortcutView[];
   editing: boolean;
   busy: boolean;
+  dragOverId: string | null;
   onLaunch: (id: string, kind: ShortcutView["kind"], target: string) => void;
   onEdit: (id: string) => void;
   onRemove: (id: string) => void;
+  onDragStart: (id: string) => void;
+  onDragOver: (id: string) => void;
+  onDragLeave: () => void;
+  onDrop: (targetId: string) => void;
+  onDragEnd: () => void;
 }
 
 /** A category section: small-caps label + a grid of shortcut tiles. */
 function ShortcutGroup({
-  label,
-  items,
-  editing,
-  busy,
-  onLaunch,
-  onEdit,
-  onRemove,
+  label, items, editing, busy, dragOverId,
+  onLaunch, onEdit, onRemove,
+  onDragStart, onDragOver, onDragLeave, onDrop, onDragEnd,
 }: ShortcutGroupProps) {
   return (
     <div className="flex flex-col gap-3">
       <span className="font-medium text-[0.68rem] text-muted-foreground/80 uppercase tracking-[0.18em]">
         {label}
       </span>
-      <div className="grid grid-cols-4 gap-3">
+      <div className="grid grid-cols-5 gap-3">
         {items.map((s) => (
           <ShortcutItem
             key={s.id}
             shortcut={s}
             editing={editing}
             busy={busy}
+            isDragOver={dragOverId === s.id}
             onLaunch={() => onLaunch(s.id, s.kind, s.target)}
             onEdit={() => onEdit(s.id)}
             onRemove={() => onRemove(s.id)}
+            onDragStart={() => onDragStart(s.id)}
+            onDragOver={() => onDragOver(s.id)}
+            onDragLeave={onDragLeave}
+            onDrop={() => onDrop(s.id)}
+            onDragEnd={onDragEnd}
           />
         ))}
       </div>
@@ -192,22 +225,36 @@ interface ShortcutItemProps {
   shortcut: ShortcutView;
   editing: boolean;
   busy: boolean;
+  isDragOver: boolean;
   onLaunch: () => void;
   onEdit: () => void;
   onRemove: () => void;
+  onDragStart: () => void;
+  onDragOver: () => void;
+  onDragLeave: () => void;
+  onDrop: () => void;
+  onDragEnd: () => void;
 }
 
 /** One launch tile: a brand icon + label. Launches on click; edits when editing. */
-function ShortcutItem({ shortcut, editing, busy, onLaunch, onEdit, onRemove }: ShortcutItemProps) {
+function ShortcutItem({ shortcut, editing, busy, isDragOver, onLaunch, onEdit, onRemove, onDragStart, onDragOver, onDragLeave, onDrop, onDragEnd }: ShortcutItemProps) {
   const showLabels = useUiStore((s) => s.showShortcutLabels);
   return (
-    <div className="group relative flex flex-col items-center gap-1.5">
+    <div
+      className="group relative flex flex-col items-center gap-1.5"
+      draggable={editing}
+      onDragStart={onDragStart}
+      onDragOver={(e) => { e.preventDefault(); onDragOver(); }}
+      onDragLeave={onDragLeave}
+      onDrop={(e) => { e.preventDefault(); onDrop(); }}
+      onDragEnd={onDragEnd}
+    >
       <button
         type="button"
         onClick={editing ? onEdit : onLaunch}
         disabled={busy && !editing}
         aria-label={editing ? `Edit ${shortcut.name}` : `Launch ${shortcut.name}`}
-        className="grid size-12 place-items-center rounded-xl border border-border bg-foreground/[0.04] transition-all hover:-translate-y-0.5 hover:border-accent/30 hover:bg-foreground/[0.07] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40 disabled:opacity-50"
+        className={`grid size-12 place-items-center rounded-xl border bg-foreground/[0.04] transition-all hover:-translate-y-0.5 hover:bg-foreground/[0.07] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40 disabled:opacity-50 ${isDragOver ? "border-accent/60 ring-2 ring-accent/40" : "border-border hover:border-accent/30"}`}
       >
         <ShortcutIcon shortcut={shortcut} />
       </button>
@@ -288,6 +335,17 @@ export function ShortcutIcon({ shortcut }: { shortcut: ShortcutView }) {
 }
 
 /** Stable hue [0,360) derived from a string, for the letter-glyph fallback tile. */
+/** Move `fromId` to `toId`'s position in an array of IDs (for DnD reorder). */
+function computeReorder(ids: string[], fromId: string, toId: string): string[] {
+  const fromIdx = ids.indexOf(fromId);
+  const toIdx = ids.indexOf(toId);
+  if (fromIdx === -1 || toIdx === -1 || fromIdx === toIdx) return ids;
+  const result = [...ids];
+  result.splice(fromIdx, 1);
+  result.splice(toIdx, 0, fromId);
+  return result;
+}
+
 function hueFromString(value: string): number {
   let hash = 0;
   for (let i = 0; i < value.length; i++) hash = (hash * 31 + value.charCodeAt(i)) % 360;
@@ -313,7 +371,7 @@ function ShortcutForm({ shortcut, busy, onSubmit }: ShortcutFormProps) {
   const targetRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    if (kind !== "utility") targetRef.current?.focus();
+    if (kind !== "utility" && kind !== "app") targetRef.current?.focus();
   }, [kind]);
 
   function switchKind(k: ShortcutKind) {
@@ -406,12 +464,21 @@ function ShortcutForm({ shortcut, busy, onSubmit }: ShortcutFormProps) {
             </option>
           ))}
         </select>
+      ) : kind === "app" ? (
+        <AppPicker
+          value={target}
+          fieldClass={field}
+          onValueChange={(appName) => {
+            setTarget(appName);
+            if (!shortcut) setName(appName);
+          }}
+        />
       ) : (
         <input
           ref={targetRef}
           value={target}
           onChange={(e) => setTarget(e.target.value)}
-          placeholder={kind === "url" ? "https://example.com" : "Safari"}
+          placeholder="https://example.com"
           aria-label="Target"
           className={field}
         />
@@ -468,6 +535,74 @@ function ShortcutForm({ shortcut, busy, onSubmit }: ShortcutFormProps) {
   );
 }
 
+interface AppPickerProps {
+  value: string;
+  fieldClass: string;
+  onValueChange: (name: string) => void;
+}
+
+/** Searchable combobox for picking an installed macOS app. */
+function AppPicker({ value, fieldClass, onValueChange }: AppPickerProps) {
+  const [query, setQuery] = useState(value);
+  const [open, setOpen] = useState(false);
+  const containerRef = useRef<HTMLDivElement>(null);
+
+  const appsQuery = useQuery({ queryKey: ["apps"], queryFn: fetchApps, staleTime: Infinity });
+  const apps = appsQuery.data?.apps ?? [];
+  const q = query.toLowerCase();
+  const filtered = (q ? apps.filter((a) => a.name.toLowerCase().includes(q)) : apps).slice(0, 9);
+
+  useEffect(() => {
+    setQuery(value);
+  }, [value]);
+
+  useEffect(() => {
+    function onPointerDown(e: PointerEvent) {
+      if (!containerRef.current?.contains(e.target as Node)) setOpen(false);
+    }
+    document.addEventListener("pointerdown", onPointerDown);
+    return () => document.removeEventListener("pointerdown", onPointerDown);
+  }, []);
+
+  return (
+    <div ref={containerRef} className="relative">
+      <input
+        value={query}
+        onChange={(e) => {
+          setQuery(e.target.value);
+          onValueChange(e.target.value);
+          setOpen(true);
+        }}
+        onFocus={() => setOpen(true)}
+        placeholder="Safari"
+        aria-label="Target app"
+        aria-autocomplete="list"
+        aria-expanded={open && filtered.length > 0}
+        className={fieldClass}
+      />
+      {open && filtered.length > 0 && (
+        <div className="absolute top-full left-0 right-0 z-40 mt-1 max-h-52 overflow-y-auto rounded-lg border border-border bg-background/95 shadow-lg backdrop-blur-sm">
+          {filtered.map((app) => (
+            <button
+              key={app.path}
+              type="button"
+              onPointerDown={(e) => {
+                e.preventDefault();
+                setQuery(app.name);
+                onValueChange(app.name);
+                setOpen(false);
+              }}
+              className="flex w-full items-center px-3 py-2 text-left text-sm text-foreground transition-colors hover:bg-foreground/[0.06] focus-visible:outline-none focus-visible:bg-foreground/[0.06]"
+            >
+              {app.name}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 /** Narrow a submitted form value to the create payload (drops `null` name/icon clears). */
 function asCreate(input: ShortcutEdit & { kind: ShortcutKind; target: string }) {
   return {
@@ -491,8 +626,8 @@ function Skeleton() {
   return (
     <div className="flex flex-col gap-3">
       <span className="h-2.5 w-20 rounded bg-foreground/[0.07]" />
-      <div className="grid grid-cols-4 gap-3">
-        {[0, 1, 2, 3].map((n) => (
+      <div className="grid grid-cols-5 gap-3">
+        {[0, 1, 2, 3, 4].map((n) => (
           <div key={n} className="flex flex-col items-center gap-1.5">
             <span className="size-12 rounded-xl bg-foreground/[0.05]" />
             <span className="h-2 w-10 rounded bg-foreground/[0.04]" />
