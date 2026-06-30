@@ -8,7 +8,7 @@ export { validateNowPlayingCommand } from "./nowplaying-validation";
 export {
   validatePort,
   validateServiceCreate,
-  validateServiceRename,
+  validateServicePatch,
 } from "./service-validation";
 export { serviceRoutes } from "./services";
 export { validateShortcutCreate, validateShortcutOrder, validateShortcutPatch } from "./shortcut-validation";

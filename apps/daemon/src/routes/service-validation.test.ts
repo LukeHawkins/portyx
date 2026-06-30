@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { ValidationError } from "./config-validation";
-import { validatePort, validateServiceCreate, validateServiceRename } from "./service-validation";
+import { validatePort, validateServiceCreate, validateServicePatch } from "./service-validation";
 
 test("validatePort accepts in-range integers (incl. numeric strings from URL params)", () => {
   expect(validatePort(3000)).toBe(3000);
@@ -32,10 +32,17 @@ test("validateServiceCreate rejects a missing port, empty name, and unknown fiel
   expect(() => validateServiceCreate("nope")).toThrow(/JSON object/);
 });
 
-test("validateServiceRename accepts a name or null, rejects empties and unknown fields", () => {
-  expect(validateServiceRename({ name: "  New  " })).toBe("New");
-  expect(validateServiceRename({ name: null })).toBeNull();
-  expect(() => validateServiceRename({ name: "" })).toThrow(/non-empty/);
-  expect(() => validateServiceRename({})).toThrow(/'name' field/);
-  expect(() => validateServiceRename({ name: "x", extra: 1 })).toThrow(/unknown service field/);
+test("validateServicePatch accepts name, group, or both; rejects unknown fields and empty body", () => {
+  expect(validateServicePatch({ name: "  New  " })).toEqual({ name: "New" });
+  expect(validateServicePatch({ name: null })).toEqual({ name: null });
+  expect(validateServicePatch({ group: "Portyx" })).toEqual({ group: "Portyx" });
+  expect(validateServicePatch({ group: null })).toEqual({ group: null });
+  expect(validateServicePatch({ name: "Dev", group: "Portyx" })).toEqual({
+    name: "Dev",
+    group: "Portyx",
+  });
+  expect(() => validateServicePatch({ name: "" })).toThrow(/non-empty/);
+  expect(() => validateServicePatch({ group: "" })).toThrow(/non-empty/);
+  expect(() => validateServicePatch({})).toThrow(/at least one of/);
+  expect(() => validateServicePatch({ name: "x", extra: 1 })).toThrow(/unknown service field/);
 });

@@ -2,15 +2,22 @@ import type { ServiceStatus, ServicesResponse } from "@shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { FormModal } from "@web/components/ui/form-modal";
 import { GlassCard, TileHeader } from "@web/components/ui/glass-card";
-import { fetchServices, pinService, renameService, unpinService } from "@web/lib/api";
-import { Check, Pencil, Pin, PinOff, Plus, Server, X } from "lucide-react";
+import {
+  fetchServices,
+  groupService,
+  pinService,
+  renameService,
+  unpinService,
+} from "@web/lib/api";
+import { Check, ChevronRight, Folder, Pencil, Pin, PinOff, Plus, Server } from "lucide-react";
 import { type CSSProperties, type FormEvent, useEffect, useRef, useState } from "react";
 
 /**
  * The localhost services rail (left column): a live, scannable list of what's
  * listening on this Mac, pushed over SSE (DESIGN.md §8). Each row is a status
  * dot · name · `:port` · ONLINE/OFFLINE; offline rows are dimmed, not hidden.
- * Hover reveals pin / rename / unpin; the header `+` pins a service by port.
+ * Hover reveals pin / rename / group / unpin; the header `+` pins a service by port.
+ * Services sharing a `group` are collapsed into an accordion, hidden by default.
  */
 export function ServicesTile({ style }: { style?: CSSProperties }) {
   const queryClient = useQueryClient();
@@ -18,14 +25,44 @@ export function ServicesTile({ style }: { style?: CSSProperties }) {
   const services = query.data?.services ?? [];
   const online = services.filter((s) => s.online).length;
 
-  // SSE reconciles every tab, but apply the mutation's own response immediately
-  // so the acting tab feels instant rather than waiting for the round-trip echo.
   const mutation = useMutation({
     mutationFn: (action: () => Promise<ServicesResponse>) => action(),
     onSuccess: (data) => queryClient.setQueryData<ServicesResponse>(["services"], data),
   });
 
   const [adding, setAdding] = useState(false);
+  // Groups that the user has manually opened. All groups start collapsed.
+  const [openGroups, setOpenGroups] = useState<Set<string>>(new Set());
+
+  function toggleGroup(name: string) {
+    setOpenGroups((prev) => {
+      const next = new Set(prev);
+      if (next.has(name)) next.delete(name);
+      else next.add(name);
+      return next;
+    });
+  }
+
+  const rowProps = (service: ServiceStatus) => ({
+    service,
+    busy: mutation.isPending,
+    onPin: () => mutation.mutate(() => pinService(service.port)),
+    onUnpin: () => mutation.mutate(() => unpinService(service.port)),
+    onRename: (name: string | null) => mutation.mutate(() => renameService(service.port, name)),
+    onGroup: (group: string | null) => mutation.mutate(() => groupService(service.port, group)),
+  });
+
+  // Partition into ungrouped and named groups, preserving the sorted order from the daemon.
+  const ungrouped: ServiceStatus[] = [];
+  const groups = new Map<string, ServiceStatus[]>();
+  for (const s of services) {
+    if (s.group) {
+      if (!groups.has(s.group)) groups.set(s.group, []);
+      groups.get(s.group)!.push(s);
+    } else {
+      ungrouped.push(s);
+    }
+  }
 
   return (
     <>
@@ -58,16 +95,21 @@ export function ServicesTile({ style }: { style?: CSSProperties }) {
           ) : services.length === 0 ? (
             <Empty text="Nothing listening — start something on localhost" />
           ) : (
-            services.map((service) => (
-              <ServiceRow
-                key={service.port}
-                service={service}
-                busy={mutation.isPending}
-                onPin={() => mutation.mutate(() => pinService(service.port))}
-                onUnpin={() => mutation.mutate(() => unpinService(service.port))}
-                onRename={(name) => mutation.mutate(() => renameService(service.port, name))}
-              />
-            ))
+            <>
+              {ungrouped.map((service) => (
+                <ServiceRow key={service.port} {...rowProps(service)} />
+              ))}
+              {[...groups.entries()].map(([name, members]) => (
+                <ServiceGroup
+                  key={name}
+                  name={name}
+                  members={members}
+                  open={openGroups.has(name)}
+                  onToggle={() => toggleGroup(name)}
+                  rowProps={rowProps}
+                />
+              ))}
+            </>
           )}
         </div>
       </GlassCard>
@@ -86,51 +128,108 @@ export function ServicesTile({ style }: { style?: CSSProperties }) {
   );
 }
 
+/** A collapsible group of services — collapsed by default. */
+function ServiceGroup({
+  name,
+  members,
+  open,
+  onToggle,
+  rowProps,
+}: {
+  name: string;
+  members: ServiceStatus[];
+  open: boolean;
+  onToggle: () => void;
+  rowProps: (s: ServiceStatus) => ServiceRowProps;
+}) {
+  const onlineCount = members.filter((s) => s.online).length;
+  return (
+    <div>
+      <button
+        type="button"
+        onClick={onToggle}
+        aria-expanded={open}
+        className="group/group flex w-full items-center gap-2.5 border-border border-b py-3 text-left last:border-b-0 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
+      >
+        <ChevronRight
+          className={`size-3 shrink-0 text-muted-foreground/60 transition-transform duration-150 ${open ? "rotate-90" : ""}`}
+        />
+        <Folder className="size-3.5 shrink-0 text-muted-foreground/60" />
+        <span className="truncate text-muted-foreground text-sm">{name}</span>
+        <span className="ml-auto font-mono text-muted-foreground/50 text-xs">
+          {onlineCount}/{members.length}
+        </span>
+      </button>
+      {open &&
+        members.map((service) => (
+          <div key={service.port} className="pl-5">
+            <ServiceRow {...rowProps(service)} />
+          </div>
+        ))}
+    </div>
+  );
+}
+
 interface ServiceRowProps {
   service: ServiceStatus;
   busy: boolean;
   onPin: () => void;
   onUnpin: () => void;
-  onRename: (name: string) => void;
+  onRename: (name: string | null) => void;
+  onGroup: (group: string | null) => void;
 }
 
-function ServiceRow({ service, busy, onPin, onUnpin, onRename }: ServiceRowProps) {
-  const [editing, setEditing] = useState(false);
-  const [draft, setDraft] = useState(service.name);
+type EditMode = "name" | "group" | null;
+
+function ServiceRow({ service, busy, onPin, onUnpin, onRename, onGroup }: ServiceRowProps) {
+  const [mode, setMode] = useState<EditMode>(null);
+  const [draft, setDraft] = useState("");
   const inputRef = useRef<HTMLInputElement>(null);
 
-  // Focus the rename field as it appears, without the disallowed autoFocus attr.
   useEffect(() => {
-    if (editing) inputRef.current?.focus();
-  }, [editing]);
+    if (mode) inputRef.current?.focus();
+  }, [mode]);
+
+  function enterEdit(m: EditMode) {
+    setDraft(m === "name" ? (service.name ?? "") : (service.group ?? ""));
+    setMode(m);
+  }
 
   function commit(event: FormEvent) {
     event.preventDefault();
     const trimmed = draft.trim();
-    if (trimmed && trimmed !== service.name) onRename(trimmed);
-    setEditing(false);
+    if (mode === "name") {
+      if (trimmed && trimmed !== service.name) onRename(trimmed);
+    } else if (mode === "group") {
+      const next = trimmed || null;
+      if (next !== (service.group ?? null)) onGroup(next);
+    }
+    setMode(null);
   }
 
   return (
     <div className="group flex items-center gap-3 border-border border-b py-3 last:border-b-0">
       <StatusDot online={service.online} />
 
-      {editing ? (
+      {mode ? (
         <form onSubmit={commit} className="flex flex-1 items-center gap-2">
           <input
             ref={inputRef}
             value={draft}
             onChange={(e) => setDraft(e.target.value)}
-            onBlur={() => setEditing(false)}
-            onKeyDown={(e) => e.key === "Escape" && setEditing(false)}
-            aria-label={`Rename service on port ${service.port}`}
-            className="min-w-0 flex-1 rounded-md border border-accent/40 bg-foreground/[0.06] px-2 py-1 text-foreground text-sm focus-visible:outline-none"
+            onBlur={() => setMode(null)}
+            onKeyDown={(e) => e.key === "Escape" && setMode(null)}
+            placeholder={mode === "group" ? "Group name (empty to clear)" : undefined}
+            aria-label={
+              mode === "name"
+                ? `Rename service on port ${service.port}`
+                : `Set group for port ${service.port}`
+            }
+            className="min-w-0 flex-1 rounded-md border border-accent/40 bg-foreground/[0.06] px-2 py-1 text-foreground text-sm placeholder:text-muted-foreground/50 focus-visible:outline-none"
           />
           <button
             type="submit"
-            aria-label="Save name"
-            // Prevent the input's blur (which cancels editing) from firing first
-            // and unmounting the form before this submit can land.
+            aria-label="Save"
             onMouseDown={(e) => e.preventDefault()}
             className="grid size-6 place-items-center rounded-md text-muted-foreground hover:text-accent"
           >
@@ -153,10 +252,8 @@ function ServiceRow({ service, busy, onPin, onUnpin, onRename }: ServiceRowProps
               busy={busy}
               onPin={onPin}
               onUnpin={onUnpin}
-              onEdit={() => {
-                setDraft(service.name);
-                setEditing(true);
-              }}
+              onEdit={() => enterEdit("name")}
+              onEditGroup={() => enterEdit("group")}
             />
             <span
               className={`w-14 text-right font-medium text-[0.6rem] uppercase tracking-[0.16em] ${service.online ? "text-accent" : "text-muted-foreground/60"}`}
@@ -170,24 +267,26 @@ function ServiceRow({ service, busy, onPin, onUnpin, onRename }: ServiceRowProps
   );
 }
 
-/** Hover-revealed per-row controls: pin / rename / unpin. */
+/** Hover-revealed per-row controls: pin / rename / group / unpin. */
 function RowActions({
   pinned,
   busy,
   onPin,
   onUnpin,
   onEdit,
+  onEditGroup,
 }: {
   pinned: boolean;
   busy: boolean;
   onPin: () => void;
   onUnpin: () => void;
   onEdit: () => void;
+  onEditGroup: () => void;
 }) {
   const iconButton =
     "grid size-6 place-items-center rounded-md text-muted-foreground/70 transition-colors hover:bg-foreground/[0.06] hover:text-foreground focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40 disabled:opacity-40";
   return (
-    <span className="flex items-center gap-1 opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100">
+    <span className="flex items-center gap-1 opacity-0 transition-opacity group-hover:opacity-100 has-[:focus-visible]:opacity-100">
       {pinned ? (
         <>
           <button
@@ -198,6 +297,15 @@ function RowActions({
             className={iconButton}
           >
             <Pencil className="size-3" />
+          </button>
+          <button
+            type="button"
+            onClick={onEditGroup}
+            disabled={busy}
+            aria-label="Set group"
+            className={iconButton}
+          >
+            <Folder className="size-3" />
           </button>
           <button
             type="button"
@@ -244,7 +352,6 @@ function AddServiceForm({ onSubmit }: { onSubmit: (port: number, name?: string) 
   const [name, setName] = useState("");
   const portRef = useRef<HTMLInputElement>(null);
 
-  // The form is revealed on demand, so focus the port field as it mounts.
   useEffect(() => {
     portRef.current?.focus();
   }, []);

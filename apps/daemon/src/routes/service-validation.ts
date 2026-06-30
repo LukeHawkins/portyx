@@ -1,4 +1,4 @@
-import type { ServicePinInput } from "@daemon/services";
+import type { ServicePatchInput, ServicePinInput } from "@daemon/services";
 import { ValidationError } from "./config-validation";
 
 function isObject(v: unknown): v is Record<string, unknown> {
@@ -22,9 +22,17 @@ function validateName(value: unknown): string {
   return value.trim();
 }
 
+/** Validate an optional group name: a non-empty string, trimmed, when present. */
+function validateGroup(value: unknown): string {
+  if (typeof value !== "string" || value.trim() === "") {
+    throw new ValidationError("group must be a non-empty string");
+  }
+  return value.trim();
+}
+
 /**
- * Validate a `POST /api/services` body: a port to pin, plus an optional name
- * override. Strict — unknown keys are rejected so a typo'd field 400s.
+ * Validate a `POST /api/services` body: a port to pin, plus optional name and group
+ * overrides. Strict — unknown keys are rejected so a typo'd field 400s.
  */
 export function validateServiceCreate(body: unknown): ServicePinInput {
   if (!isObject(body)) throw new ValidationError("body must be a JSON object");
@@ -36,6 +44,8 @@ export function validateServiceCreate(body: unknown): ServicePinInput {
       hasPort = true;
     } else if (key === "name") {
       input.name = validateName(body.name);
+    } else if (key === "group") {
+      input.group = validateGroup(body.group);
     } else {
       throw new ValidationError(`unknown service field: ${key}`);
     }
@@ -45,15 +55,20 @@ export function validateServiceCreate(body: unknown): ServicePinInput {
 }
 
 /**
- * Validate a `PATCH /api/services/:port` body: the name override to set, or
- * `null` to clear it and fall back to the auto-detected name.
+ * Validate a `PATCH /api/services/:port` body: name and/or group overrides (each
+ * may be set to `null` to clear the override). At least one field must be present.
  */
-export function validateServiceRename(body: unknown): string | null {
-  if (!isObject(body) || !("name" in body)) {
-    throw new ValidationError("body must be an object with a 'name' field");
-  }
+export function validateServicePatch(body: unknown): ServicePatchInput {
+  if (!isObject(body)) throw new ValidationError("body must be a JSON object");
+  const allowed = new Set(["name", "group"]);
   for (const key of Object.keys(body)) {
-    if (key !== "name") throw new ValidationError(`unknown service field: ${key}`);
+    if (!allowed.has(key)) throw new ValidationError(`unknown service field: ${key}`);
   }
-  return body.name === null ? null : validateName(body.name);
+  if (!("name" in body) && !("group" in body)) {
+    throw new ValidationError("body must include at least one of: name, group");
+  }
+  const patch: ServicePatchInput = {};
+  if ("name" in body) patch.name = body.name === null ? null : validateName(body.name);
+  if ("group" in body) patch.group = body.group === null ? null : validateGroup(body.group);
+  return patch;
 }

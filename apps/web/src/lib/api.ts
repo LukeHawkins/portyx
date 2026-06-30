@@ -87,6 +87,20 @@ export async function renameService(port: number, name: string | null): Promise<
   return (await res.json()) as ServicesResponse;
 }
 
+/** Set (or clear, with `null`) a pinned service's display group. */
+export async function groupService(
+  port: number,
+  group: string | null,
+): Promise<ServicesResponse> {
+  const res = await fetch(`/api/services/${port}`, {
+    method: "PATCH",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ group }),
+  });
+  if (!res.ok) return throwApiError(res, "Group failed");
+  return (await res.json()) as ServicesResponse;
+}
+
 /** Unpin a service by port. */
 export async function unpinService(port: number): Promise<ServicesResponse> {
   const res = await fetch(`/api/services/${port}`, { method: "DELETE" });

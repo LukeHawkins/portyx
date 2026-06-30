@@ -16,6 +16,13 @@ import { createMutex, type Mutex } from "./mutex";
 export interface ServicePinInput {
   port: number;
   name?: string;
+  group?: string;
+}
+
+/** Validated patch for an existing pin — at least one field will be present. */
+export interface ServicePatchInput {
+  name?: string | null;
+  group?: string | null;
 }
 
 /** Validated input for adding a shortcut — the route assembles the `Shortcut` (id). */
@@ -109,6 +116,7 @@ function isValidServicePin(v: unknown): v is ServicePin {
   if (typeof v.autoDiscovered !== "boolean") return false;
   if (v.name !== undefined && typeof v.name !== "string") return false;
   if (v.icon !== undefined && typeof v.icon !== "string") return false;
+  if (v.group !== undefined && typeof v.group !== "string") return false;
   return true;
 }
 
@@ -219,7 +227,7 @@ export class ConfigStore {
    * Pin a service by port (or update the name override if a pin for that port
    * already exists — port is a service's identity, so pins are unique per port).
    * A name is only set when supplied: re-pinning without one keeps the existing
-   * override rather than wiping it (clearing is `renameService(port, null)`).
+   * override rather than wiping it (clearing is `patchService(port, { name: null })`).
    */
   upsertService(input: ServicePinInput): Promise<PortyxConfig> {
     return this.mutate(async () => {
@@ -227,11 +235,23 @@ export class ConfigStore {
       const exists = current.services.some((s) => s.port === input.port);
       const services: ServicePin[] = exists
         ? current.services.map((s) =>
-            s.port === input.port ? { ...s, name: input.name ?? s.name } : s,
+            s.port === input.port
+              ? {
+                  ...s,
+                  name: input.name ?? s.name,
+                  ...(input.group !== undefined ? { group: input.group || undefined } : {}),
+                }
+              : s,
           )
         : [
             ...current.services,
-            { id: randomUUID(), port: input.port, name: input.name, autoDiscovered: false },
+            {
+              id: randomUUID(),
+              port: input.port,
+              name: input.name,
+              group: input.group,
+              autoDiscovered: false,
+            },
           ];
       const next: PortyxConfig = { ...current, services };
       await this.write(next);
@@ -240,16 +260,20 @@ export class ConfigStore {
   }
 
   /**
-   * Set (or clear, with `null`) a pinned service's name override. Returns the new
-   * config, or `null` if no pin exists for that port (a 404 at the route).
+   * Apply a patch to a pinned service's name and/or group. Returns the new config,
+   * or `null` if no pin exists for that port (a 404 at the route).
    */
-  renameService(port: number, name: string | null): Promise<PortyxConfig | null> {
+  patchService(port: number, patch: ServicePatchInput): Promise<PortyxConfig | null> {
     return this.mutate(async () => {
       const current = await this.read();
       if (!current.services.some((s) => s.port === port)) return null;
-      const services = current.services.map((s) =>
-        s.port === port ? { ...s, name: name ?? undefined } : s,
-      );
+      const services = current.services.map((s) => {
+        if (s.port !== port) return s;
+        const next = { ...s };
+        if ("name" in patch) next.name = patch.name ?? undefined;
+        if ("group" in patch) next.group = patch.group ?? undefined;
+        return next;
+      });
       const next: PortyxConfig = { ...current, services };
       await this.write(next);
       return next;

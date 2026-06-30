@@ -1,7 +1,7 @@
 import {
   validatePort,
   validateServiceCreate,
-  validateServiceRename,
+  validateServicePatch,
 } from "@daemon/routes/service-validation";
 import type { ConfigStore, EventBus, ServiceMonitor } from "@daemon/services";
 import type { ServicesResponse } from "@shared";
@@ -37,8 +37,8 @@ export function serviceRoutes(store: ConfigStore, bus: EventBus, monitor: Servic
     .patch("/:port", async (c) => {
       try {
         const port = validatePort(c.req.param("port"));
-        const name = validateServiceRename(await jsonBody(c));
-        const config = await store.renameService(port, name);
+        const patch = validateServicePatch(await jsonBody(c));
+        const config = await store.patchService(port, patch);
         if (!config) {
           return c.json({ error: "no pinned service on that port", code: "not_found" }, 404);
         }

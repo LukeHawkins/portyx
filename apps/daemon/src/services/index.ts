@@ -3,6 +3,7 @@ export {
   ConfigStore,
   defaultConfig,
   defaultConfigDir,
+  type ServicePatchInput,
   type ServicePinInput,
   type ShortcutInput,
   type ShortcutPatch,

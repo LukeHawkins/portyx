@@ -13,6 +13,8 @@ export interface ServicePin {
   port: number;
   autoDiscovered: boolean;
   icon?: string;
+  /** Optional display group — services sharing a group name are shown in an accordion. */
+  group?: string;
 }
 
 export type ShortcutKind = "url" | "app" | "utility";

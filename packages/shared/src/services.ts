@@ -19,6 +19,8 @@ export interface ServiceStatus {
   autoDiscovered: boolean;
   /** Best-effort favicon URL on the service's own origin, when one was found. */
   icon?: string;
+  /** Display group inherited from the service's pin — used to collapse related services. */
+  group?: string;
 }
 
 /** The live services snapshot — the `/api/services` body and the SSE `services` payload. */

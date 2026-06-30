@@ -102,6 +102,7 @@ export class ServiceMonitor {
         };
         const icon = pin?.icon ?? meta?.icon;
         if (icon) status.icon = icon;
+        if (pin?.group) status.group = pin.group;
         return status;
       })
       // Pinned services lead, then by port — a stable order so the diff is meaningful.

@@ -92,17 +92,21 @@ test("upsertService preserves an existing name when re-pinned without one", asyn
   expect(config.services[0].name).toBe("Dev");
 });
 
-test("renameService sets and clears the override, and 404-signals an unknown port", async () => {
+test("patchService sets and clears name/group overrides, and 404-signals an unknown port", async () => {
   const store = new ConfigStore(dir);
   await store.upsertService({ port: 3000, name: "Dev" });
 
-  const renamed = await store.renameService(3000, "Renamed");
+  const renamed = await store.patchService(3000, { name: "Renamed" });
   expect(renamed?.services[0].name).toBe("Renamed");
 
-  const cleared = await store.renameService(3000, null);
-  expect(cleared?.services[0].name).toBeUndefined();
+  const grouped = await store.patchService(3000, { group: "Portyx" });
+  expect(grouped?.services[0].group).toBe("Portyx");
 
-  expect(await store.renameService(9999, "x")).toBeNull();
+  const cleared = await store.patchService(3000, { name: null, group: null });
+  expect(cleared?.services[0].name).toBeUndefined();
+  expect(cleared?.services[0].group).toBeUndefined();
+
+  expect(await store.patchService(9999, { name: "x" })).toBeNull();
 });
 
 test("removeService drops the pin and is a no-op for an unknown port", async () => {
