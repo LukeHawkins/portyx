@@ -34,6 +34,16 @@ reload_agent() {
 echo "› Building the SPA…"
 ( cd "$REPO_ROOT" && "$BUN" run build )
 
+# Read WALLPAPERS_DIR from env, else from .env.local.
+WALLPAPERS_DIR="${WALLPAPERS_DIR:-}"
+if [[ -z "$WALLPAPERS_DIR" && -f "$ENV_FILE" ]]; then
+  WALLPAPERS_DIR="$(grep -E '^[[:space:]]*WALLPAPERS_DIR=' "$ENV_FILE" | tail -1 \
+    | sed -E 's/^[[:space:]]*WALLPAPERS_DIR=//; s/[[:space:]]+#.*$//; s/^"(.*)"$/\1/; s/^'\''(.*)'\''$/\1/' || true)"
+fi
+if [[ -z "$WALLPAPERS_DIR" ]]; then
+  echo "warning: WALLPAPERS_DIR not set — wallpapers will be unavailable in production." >&2
+fi
+
 DAEMON_LABEL="eu.lukehawkins.portyx.daemon"
 DAEMON_DST="$LAUNCH_AGENTS/$DAEMON_LABEL.plist"
 echo "› Rendering daemon plist → $DAEMON_DST"
@@ -41,6 +51,7 @@ sed -e "s|__BUN__|$BUN|g" \
     -e "s|__BUN_DIR__|$BUN_DIR|g" \
     -e "s|__WORKDIR__|$REPO_ROOT|g" \
     -e "s|__HOME__|$HOME|g" \
+    -e "s|__WALLPAPERS_DIR__|$WALLPAPERS_DIR|g" \
     "$REPO_ROOT/ops/launchd/$DAEMON_LABEL.plist" > "$DAEMON_DST"
 reload_agent "$DAEMON_DST"
 echo "✓ $DAEMON_LABEL — serving http://localhost:5050"

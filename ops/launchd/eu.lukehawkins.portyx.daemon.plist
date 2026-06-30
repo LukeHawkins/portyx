@@ -1,9 +1,10 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <!--
-  Template — placeholders (__BUN__, __BUN_DIR__, __WORKDIR__, __HOME__) are
-  substituted by ops/install.sh into ~/Library/LaunchAgents/. Do not edit the
-  installed copy directly; re-run the installer instead.
+  Template — placeholders (__BUN__, __BUN_DIR__, __WORKDIR__, __HOME__,
+  __WALLPAPERS_DIR__) are substituted by ops/install.sh into
+  ~/Library/LaunchAgents/. Do not edit the installed copy directly; re-run
+  the installer instead.
 -->
 <plist version="1.0">
 <dict>
@@ -29,6 +30,8 @@
     <string>5050</string>
     <key>PORTYX_WEB_DIST</key>
     <string>__WORKDIR__/apps/web/dist</string>
+    <key>WALLPAPERS_DIR</key>
+    <string>__WALLPAPERS_DIR__</string>
     <key>PATH</key>
     <string>__BUN_DIR__:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
   </dict>
