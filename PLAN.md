@@ -123,6 +123,50 @@ Goal: wire the dashboard to the Phase 2 gateway. *(Opus.)*
 - [x] Ask-bar / assistant tile: prompt → streamed response, model selector (opus/sonnet/haiku), graceful gateway-down state
 - [x] Tests: client request shaping, stream parsing, error/empty states
 
+## Phase 10 — Hardening & performance pass
+
+Goal: close the gaps surfaced by the full-build review — one real correctness bug, the idle-CPU wins that make the daemon truly near-zero when no tab is open, input hardening, and the test gaps. *(Opus — most of this is the subtle SSE/poll-loop and native-input surface; the QueryClient and validation bits are Sonnet-trivial if splitting.)*
+
+> Every box: fix it, add/extend a co-located test that would have caught it, keep docs in sync (`ARCHITECTURE.md` / `DECISIONS.md` for the polling-gate and write-serialization design), commit per task. `bun run test` + `bun run typecheck` + `bun run lint` green before each commit.
+
+### Correctness
+
+- [x] **Serialize SSE writes per stream** — `apps/daemon/src/routes/events.ts:50`. The bus listener does fire-and-forget `void stream.writeSSE().catch()` while the heartbeat loop separately `await`s `writeSSE` on the *same* writer; two monitors publishing in the same tick (e.g. `services` + `nowplaying`) overlap writes on one writer and can corrupt SSE framing — and the `.catch(()=>{})` hides it. Fix: funnel **all** writes for a stream (initial snapshots, bus events, heartbeat) through a single serialized promise chain (a per-stream write queue), so writes can never interleave. Also call `unsubscribe()` on the first write failure, not only via `onAbort` (`events.ts:51`), so a wedged-but-not-aborted client stops accumulating `publish()` work. Test: drive two near-simultaneous `bus.publish` calls into a fake stream and assert frames are whole and ordered.
+
+- [ ] **Shape-validate persisted `services`/`shortcuts`, not just the outer array** — `apps/daemon/src/services/config-store.ts` `withDefaults` (~`:93`). Today only `Array.isArray` is checked, so a hand-edited/drifted `config.json` with `services: [null]` or a shortcut missing `id`/`kind`/`target` yields `undefined` fields that every monitor then iterates (`service-monitor.ts:91`, `shortcut-monitor.ts`). Fix: validate each element's shape in `withDefaults` and **drop** malformed entries (don't throw — the daemon must still boot). Test: load a config with one good + one malformed entry per array, assert only the good ones survive.
+
+### Performance (the idle-CPU wins)
+
+- [ ] **Gate the poll loops on SSE subscriber count** — biggest real-world win. All three monitors (`service-monitor`, `nowplaying-monitor`, `weather-service`) currently scan every ~5s 24/7 even when no browser tab is open (the common case for a new-tab page). `EventBus` already exposes `.size` (`event-bus.ts:28`). Fix: when subscribers drop to 0, pause the service + now-playing loops (weather can keep its long interval or also pause); on first `subscribe()` kick an immediate refresh and resume. Wire `EventBus` to notify on first-subscribe / last-unsubscribe (e.g. callbacks or a tiny emitter) rather than monitors polling `.size`. Land this **together with** the PollLoop refactor below — that's its natural home. Document the gate in `ARCHITECTURE.md`. Test: subscribe → assert loop ticks; unsubscribe last → assert it goes idle; re-subscribe → assert immediate refresh.
+
+- [ ] **Fix the web `QueryClient` defaults** — `apps/web/src/main.tsx:7` is a bare `new QueryClient()`, so `refetchOnWindowFocus: true` + `staleTime: 0` refires all six queries against the daemon on **every refocus** of the always-open tab, even though SSE already owns freshness. Fix: `new QueryClient({ defaultOptions: { queries: { staleTime: Infinity, refetchOnWindowFocus: false, retry: <sane> } } })`. The initial `queryFn` stays the cold-load seed; SSE deltas drive updates via `setQueryData`. Verify tiles still cold-load and still live-update over SSE.
+
+- [ ] **Clamp configurable intervals to a ceiling** — `apps/daemon/src/routes/config-validation.ts:57` only enforces `>= 250ms`. A `PATCH {"intervals":{"services":250}}` makes the daemon scan 4×/s forever. Fix: raise the floor to ~1000ms and add a per-key ceiling (e.g. `services`/`nowPlaying` ≤ a few minutes, `weather` ≤ ~6h); reject or clamp out-of-range. Extend `config-validation.test.ts` with below-floor and above-ceiling cases.
+
+- [ ] **Probe IPv4 first, fall back to IPv6** — `apps/daemon/src/services/port-probe.ts:115` opens **both** `127.0.0.1` and `::1` sockets for every probed port every cycle; a v4-only service eats the full 800ms `::1` timeout (socket + armed timer) every tick. Fix: try `127.0.0.1` first and only attempt `::1` on failure (keeps the IPv6-only dev-server case working, trading a little latency on that rarer path for far less socket/timer churn). Keep the existing tests green; add one asserting v6 isn't dialed when v4 succeeds.
+
+- [ ] **(Optional) Drive the Now Playing progress bar without a 2 Hz React re-render** — `apps/web/src/components/tiles/now-playing-tile.tsx:199`. The `setTick` 500ms interval re-renders the whole tile twice a second while playing. It's correct and cleaned up, but it's the hottest idle render path. Consider a CSS-animated bar (or gate the re-render to only when the displayed `m:ss` second changes). Low priority — only if chasing the last bit of idle cost.
+
+### Input hardening (low risk on loopback, cheap to close)
+
+- [ ] **Restrict `gateway.baseUrl` to http/https** — `apps/daemon/src/routes/config-validation.ts:71` accepts any scheme that `new URL()` parses (`file:`, `javascript:`). Mirror `launchArgs` (`shortcut-launch.ts:41`): reject non-`http(s)`. Test in `config-validation.test.ts`.
+
+- [ ] **Don't follow redirects on the localhost meta/favicon probes** — `apps/daemon/src/services/port-probe.ts:155` and `shortcut-icons.ts` (`cacheIcon`) use `redirect: "follow"`; a hostile/buggy local service could redirect the daemon's fetch elsewhere (limited SSRF; the daemon is the trust boundary). Fix: `redirect: "manual"` with a small bounded hop count, or restrict the localhost probe to same-origin. Keep the meta/icon tests green.
+
+- [ ] **Serialize `ConfigStore` writes (lost-update window)** — `config-store.ts` mutators do read-modify-write on a shared in-memory cache with no locking, so two concurrent route calls (add shortcut + patch settings) last-writer-wins the whole document. Rare for one user, but real. Fix: serialize mutations through a promise-chain/mutex. Same pattern guards `ShortcutIcons.persist` (`shortcut-icons.ts:98`). Test: fire two concurrent mutations, assert both land.
+
+### Refactor
+
+- [ ] **Extract a shared `PollLoop` helper** — `ServiceMonitor`, `NowPlayingMonitor`, and `WeatherService` each reimplement the identical self-scheduling `start()/stop()/tick()` loop (re-check `running` after await, clear timer on stop). DRY into one small helper (`apps/daemon/src/services/poll-loop.ts`) and make it the home for the subscriber-gating from the perf section. Keep behaviour identical; the three monitors' existing tests should pass unchanged. Co-locate a `poll-loop.test.ts` (idempotent start, no overlap, clean stop, no leaked timer).
+
+### Tests (close the gaps the review found)
+
+- [ ] **Test `use-daemon-events.ts`** — the SSE hook is the heart of the live channel and currently has no test. While there, **guard each per-event `JSON.parse`** (`use-daemon-events.ts` listeners) in try/catch so one malformed `data` frame can't throw in the handler and silently drop the delta; add `source.onerror` to track connection state for an offline indicator. Test: feed good + malformed frames via a fake `EventSource`, assert good deltas apply and a bad frame is swallowed.
+
+- [ ] **Reset image-error state when the source URL changes** — `apps/web/src/components/tiles/shortcuts-tile.tsx` `ShortcutIcon`: after a load failure the fallback glyph sticks even if `iconUrl` is later edited (no remount key, unlike Now Playing's keyed artwork). Fix: key the `img`/component on `shortcut.iconUrl` or reset `failed` in an effect on URL change. Add a test.
+
+- [ ] **Add a route test for `wallpapers.ts`** (currently untested) — at minimum the happy path + the `basename` path-traversal rejection (`wallpaper-store.ts:81`), so that guard is locked down by a test.
+
 ---
 
 ## Later / post-MVP
