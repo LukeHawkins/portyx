@@ -360,6 +360,40 @@ function GatewaySection({
   );
 }
 
+/** A reusable toggle row used in settings sections. */
+function ToggleRow({
+  label,
+  checked,
+  onToggle,
+}: {
+  label: string;
+  checked: boolean;
+  onToggle: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onToggle}
+      aria-pressed={checked}
+      className="flex w-full items-center justify-between rounded-lg px-1 py-1 text-sm transition-colors hover:bg-foreground/[0.04] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
+    >
+      <span className="text-foreground/80">{label}</span>
+      <span
+        aria-hidden
+        className={`relative h-5 w-9 shrink-0 rounded-full transition-colors ${
+          checked ? "bg-accent/80" : "bg-foreground/20"
+        }`}
+      >
+        <span
+          className={`absolute top-0.5 size-4 rounded-full bg-white shadow transition-transform ${
+            checked ? "translate-x-4" : "translate-x-0.5"
+          }`}
+        />
+      </span>
+    </button>
+  );
+}
+
 /** Shortcuts display preferences — stored in localStorage, no daemon round-trip needed. */
 function ShortcutsSection() {
   const showLabels = useUiStore((s) => s.showShortcutLabels);
@@ -368,26 +402,31 @@ function ShortcutsSection() {
   return (
     <div>
       <SectionLabel>Shortcuts</SectionLabel>
-      <button
-        type="button"
-        onClick={() => setShowLabels(!showLabels)}
-        aria-pressed={showLabels}
-        className="flex w-full items-center justify-between rounded-lg px-1 py-1 text-sm transition-colors hover:bg-foreground/[0.04] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
-      >
-        <span className="text-foreground/80">Show icon labels</span>
-        <span
-          aria-hidden
-          className={`relative h-5 w-9 shrink-0 rounded-full transition-colors ${
-            showLabels ? "bg-accent/80" : "bg-foreground/20"
-          }`}
-        >
-          <span
-            className={`absolute top-0.5 size-4 rounded-full bg-white shadow transition-transform ${
-              showLabels ? "translate-x-4" : "translate-x-0.5"
-            }`}
-          />
-        </span>
-      </button>
+      <ToggleRow
+        label="Show icon labels"
+        checked={showLabels}
+        onToggle={() => setShowLabels(!showLabels)}
+      />
+    </div>
+  );
+}
+
+/** Visual effects — stored in localStorage, no daemon round-trip needed. */
+function EffectsSection() {
+  const showSweep = useUiStore((s) => s.showClockSweep);
+  const setSweep = useUiStore((s) => s.setShowClockSweep);
+
+  return (
+    <div>
+      <SectionLabel>Effects</SectionLabel>
+      <ToggleRow
+        label="Clock sweep"
+        checked={showSweep}
+        onToggle={() => setSweep(!showSweep)}
+      />
+      <p className="mt-1.5 px-1 text-[0.65rem] text-muted-foreground/50">
+        Ambient rotating glow and hour markers around the clock card.
+      </p>
     </div>
   );
 }
@@ -497,6 +536,10 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
           <div className="border-t border-border" />
 
           <ShortcutsSection />
+
+          <div className="border-t border-border" />
+
+          <EffectsSection />
 
           {mutation.isError && (
             <p className="text-destructive text-sm">

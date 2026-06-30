@@ -1,6 +1,6 @@
 import { ControlsStrip } from "@web/components/controls-strip";
 import { SearchBar } from "@web/components/search-bar";
-import { ClockTile } from "@web/components/tiles/clock-tile";
+import { ClockSweep, ClockTile } from "@web/components/tiles/clock-tile";
 import { NowPlayingTile } from "@web/components/tiles/now-playing-tile";
 import { PinnedTile } from "@web/components/tiles/pinned-tile";
 import { ServicesTile } from "@web/components/tiles/services-tile";
@@ -30,6 +30,7 @@ export function Dashboard({ onSettingsOpen }: { onSettingsOpen: () => void }) {
         <PinnedTile style={stagger(1)} />
 
         <GlassCard className="relative flex flex-col gap-6 p-8" style={stagger(2)}>
+          <ClockSweep />
           <div className="absolute top-4 right-4 z-10">
             <ControlsStrip onSettingsOpen={onSettingsOpen} />
           </div>
