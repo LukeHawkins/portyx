@@ -28,7 +28,7 @@ Quick reference for every technology choice and *why* it was made for Portyx. Ad
 |---|---|---|
 | **Hono on Bun** | Ultralight, Bun-native, TS-first (~14KB). Right size for a localhost API that must idle cheaply. | Express — heavier, not Bun-native |
 | **Flat JSON store on disk** | The only state is pinned services, shortcuts, and settings — kilobytes. A JSON file is the leanest durable option and trivially editable/inspectable. | **Postgres/Docker** — absurd here (we're native macOS, not the Pi). **`bun:sqlite`** — the upgrade path if the data ever grows relational/concurrent |
-| **macOS shell-outs** (`lsof`, `open`, `nowplaying-cli`) | The native capabilities (listening-port discovery, launching apps, media state/control) are only reachable through OS tools. The daemon is the single place that touches them. | A native Swift helper — more power, far more build cost; revisit only if shell-outs prove insufficient |
+| **macOS shell-outs** (`lsof`, `open`, `media-control`) | The native capabilities (listening-port discovery, launching apps, media state/control) are only reachable through OS tools. The daemon is the single place that touches them. `media-control` (not `nowplaying-cli`) reads Now Playing because macOS 15.4 added entitlement checks to the private MediaRemote framework that lock unentitled CLIs out — `media-control` reaches it via an entitled system binary, so `get` keeps working on 15.4+. | A native Swift helper — more power, far more build cost; revisit only if shell-outs prove insufficient. `nowplaying-cli` — broken on macOS 15.4+ |
 
 ## LLM gateway (separate always-on service)
 

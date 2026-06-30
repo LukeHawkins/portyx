@@ -8,7 +8,7 @@ function isObject(v: unknown): v is Record<string, unknown> {
 /**
  * Validate a `POST /api/nowplaying/control` body: `{ command }` where command is
  * one of the known transport verbs. Strict — an unknown key or verb 400s, so an
- * arbitrary string never reaches the `nowplaying-cli` shell-out.
+ * arbitrary string never reaches the `media-control` shell-out.
  */
 export function validateNowPlayingCommand(body: unknown): NowPlayingCommand {
   if (!isObject(body) || !("command" in body)) {

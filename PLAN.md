@@ -90,9 +90,9 @@ Goal: custom launches — open URLs *or* native apps, fully customisable. *(Sonn
 
 ## Phase 6 — Now Playing
 
-Goal: native macOS media on the dashboard with transport controls. *(Opus — defensive parsing of `nowplaying-cli`.)*
+Goal: native macOS media on the dashboard with transport controls. *(Opus — defensive parsing of `media-control` JSON.)*
 
-- [x] Daemon: `nowplaying-cli` wrapper — current title/artist/album/artwork; play/pause/next/previous; empty-state handling
+- [x] Daemon: `media-control` wrapper (was `nowplaying-cli`, swapped after it broke on macOS 15.4+) — current title/artist/album/artwork; play/pause/next/previous; empty-state handling
 - [x] `/api/nowplaying` GET + control POST; push track changes over SSE
 - [x] Frontend Now Playing tile: artwork, metadata, transport controls, smooth cross-fade on track change
 - [x] Tests: parser against sample outputs incl. nothing-playing

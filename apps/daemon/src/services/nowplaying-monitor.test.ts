@@ -25,7 +25,7 @@ afterEach(async () => {
   await rm(dir, { recursive: true, force: true });
 });
 
-/** A scriptable fake native surface — no `nowplaying-cli`, no spawn. */
+/** A scriptable fake native surface — no `media-control`, no spawn. */
 function fakeProbes(opts: {
   state?: () => NowPlayingRaw | null;
   artwork?: () => NowPlayingArtwork | null;

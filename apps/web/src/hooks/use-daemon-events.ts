@@ -19,7 +19,7 @@ import { useEffect } from "react";
  * The connection is held **only while the tab is visible**. The daemon stops
  * every monitor once its last SSE client disconnects, so closing the stream when
  * this new-tab page is backgrounded is what actually idles the server — it stops
- * spawning `lsof`/`nowplaying-cli` for a tab nobody is looking at. Re-showing the
+ * spawning `lsof`/`media-control` for a tab nobody is looking at. Re-showing the
  * tab reconnects, and the daemon re-emits full current state on connect.
  */
 export function useDaemonEvents(): void {

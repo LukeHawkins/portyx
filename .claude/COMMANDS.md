@@ -45,14 +45,14 @@ bash ops/install.sh      # build + install/reload the launchd agents (see DEVOPS
 | `lsof` | discovering listening localhost ports | built-in |
 | `open` / `open -a` | launching URLs and native apps (shortcuts) | built-in |
 | `sips` | downscaling wallpapers to web-optimised JPEGs (cached) | built-in |
-| `nowplaying-cli` | reading + controlling Now Playing | `brew install nowplaying-cli` |
+| `media-control` | reading + controlling Now Playing | `brew install media-control` |
 | `caddy` | TLS + reverse proxy for the LLM gateway | `brew install caddy` |
 
 ## Gotchas
 
 - **Daemon is localhost-only.** Don't bind it to `0.0.0.0`; native capabilities (app launch, port scan) must never be remotely reachable. Network exposure is the LLM gateway's job, via Caddy.
 - **`VITE_*` are build-time.** Changing one needs a rebuild, not a restart (Vite inlines them).
-- **`nowplaying-cli` output is undocumented/loose** — parse defensively; it can return empty when nothing is playing.
+- **`media-control` is used, not `nowplaying-cli`.** `nowplaying-cli` broke on macOS 15.4+ (Apple added MediaRemote entitlement checks that lock unentitled CLIs out, so `get` returns nothing). `media-control` reaches MediaRemote via an entitled system binary and works on 15.4+. Its `get` output is a single JSON object — parse defensively; it can be empty (`{}`) or absent when nothing is playing.
 - **Tests run per-package, never from root.** `bun run test` = `bun run --filter '*' test`; each app has `test: bun test`. Bun resolves the path aliases only when run inside the package dir, and each workspace `tsconfig.json` needs `baseUrl: "."` + `ignoreDeprecations: "6.0"` for that to work. A root-level `bun test apps packages` will fail with `Cannot find module '@web/...'`.
 - **React component tests need the happy-dom preload** declared in `apps/web/bunfig.toml` (`[test] preload = ["./src/test-setup.ts"]`) — it's web-local, not in the root `bunfig.toml`. Without it, `document is not defined`.
 - **IPv6 `localhost` gotcha.** The daemon binds `127.0.0.1` only, so anything connecting to it (the Vite proxy, curl checks) must use the IPv4 literal `127.0.0.1`, not `localhost` — macOS can resolve `localhost` to `::1` first and miss the daemon.
@@ -69,7 +69,7 @@ bash ops/install.sh      # build + install/reload the launchd agents (see DEVOPS
     --screenshot=shot.png "http://127.0.0.1:5055/"
   pkill -f "apps/daemon/src/index.ts"
   ```
-  `--virtual-time-budget` lets fetches + entrance animations settle; pre-warming the wallpaper avoids a blank background while `sips` runs. `--headless=new` renders `backdrop-filter` (the glass blur) correctly. **Gotcha:** the SPA opens a persistent `/api/events` SSE stream, so `--virtual-time-budget` never "settles" and Chrome can hang without writing the PNG. Pass `--user-data-dir=<throwaway>` (a running Chrome with the default profile also blocks `--headless=new`), and note that `timeout` isn't on macOS (use `gtimeout` or just background + poll). To screenshot a tile that needs live native data the daemon can't produce here (e.g. Now Playing without `nowplaying-cli`), drop a throwaway script **inside `apps/daemon/src/`** (so `@daemon/*` aliases resolve — they only resolve within the package dir) that builds `createApp` with a fake-probe monitor, and delete it after.
+  `--virtual-time-budget` lets fetches + entrance animations settle; pre-warming the wallpaper avoids a blank background while `sips` runs. `--headless=new` renders `backdrop-filter` (the glass blur) correctly. **Gotcha:** the SPA opens a persistent `/api/events` SSE stream, so `--virtual-time-budget` never "settles" and Chrome can hang without writing the PNG. Pass `--user-data-dir=<throwaway>` (a running Chrome with the default profile also blocks `--headless=new`), and note that `timeout` isn't on macOS (use `gtimeout` or just background + poll). To screenshot a tile that needs live native data the daemon can't produce here (e.g. Now Playing without `media-control`), drop a throwaway script **inside `apps/daemon/src/`** (so `@daemon/*` aliases resolve — they only resolve within the package dir) that builds `createApp` with a fake-probe monitor, and delete it after.
 - **React Testing Library auto-cleanup doesn't fire under `bun test`.** Component test files must `import { cleanup } from "@testing-library/react"` and call `afterEach(cleanup)` themselves, or renders accumulate in the shared happy-dom and queries like `getByLabelText` match leftovers from earlier tests. Putting `afterEach(cleanup)` in the `test-setup.ts` preload instead **breaks** it (`document` goes undefined mid-test) — keep cleanup local to each rendering test file.
 - **happy-dom has no `EventSource`.** Hooks that open SSE must guard `if (typeof EventSource === "undefined") return;` (see `apps/web/src/hooks/use-daemon-events.ts`) or component tests that mount them throw `EventSource is not defined`.
 - **`Bun.serve(...).port` is typed `number | undefined`.** Narrow it (`if (port === undefined) throw …`) before passing to a `number` param in tests, or `tsc` fails.

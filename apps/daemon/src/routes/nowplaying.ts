@@ -8,7 +8,7 @@ import { errorResponse, jsonBody } from "./route-helpers";
 /**
  * `/api/nowplaying` — the current track (GET), its artwork bytes (GET), and
  * transport control (POST). State is read + pushed by `NowPlayingMonitor`; the
- * control verb is validated at the edge, then passed through to `nowplaying-cli`,
+ * control verb is validated at the edge, then passed through to `media-control`,
  * after which the monitor refreshes so the new play state pushes over SSE.
  */
 export function nowPlayingRoutes(monitor: NowPlayingMonitor): Hono {

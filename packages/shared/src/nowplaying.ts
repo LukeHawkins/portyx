@@ -1,6 +1,6 @@
 /**
- * Now Playing contract. The daemon reads macOS media state via `nowplaying-cli`
- * (parsed defensively — its output is loose and can be empty) and pushes the
+ * Now Playing contract. The daemon reads macOS media state via `media-control`
+ * (parsed defensively — its JSON can be empty when idle) and pushes the
  * current track to the SPA over SSE, the same way services/shortcuts flow. The
  * browser never reads or controls media itself; transport commands are a POST
  * back to the daemon (see ARCHITECTURE.md).
@@ -28,7 +28,7 @@ export interface NowPlayingState {
   track: NowPlayingTrack | null;
 }
 
-/** Transport verbs the daemon will pass through to `nowplaying-cli`. */
+/** Transport verbs the daemon will pass through to `media-control`. */
 export const NOW_PLAYING_COMMANDS = [
   "play",
   "pause",

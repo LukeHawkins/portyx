@@ -156,7 +156,7 @@ export async function fetchNowPlaying(): Promise<NowPlayingState> {
   return (await res.json()) as NowPlayingState;
 }
 
-/** Issue a transport command (the daemon runs `nowplaying-cli`); SSE pushes the new state. */
+/** Issue a transport command (the daemon runs `media-control`); SSE pushes the new state. */
 export async function controlNowPlaying(command: NowPlayingCommand): Promise<void> {
   const res = await fetch("/api/nowplaying/control", {
     method: "POST",

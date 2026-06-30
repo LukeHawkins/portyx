@@ -2,15 +2,18 @@ import { NOW_PLAYING_COMMANDS, type NowPlayingCommand } from "@shared";
 
 /**
  * The daemon's native Now Playing primitives: read current media state and
- * artwork from `nowplaying-cli`, and pass transport commands through to it
- * (CLAUDE.md: the daemon is the only native surface). `nowplaying-cli`'s output
- * is undocumented and loose — it prints the literal `null` for absent fields and
- * can return nothing at all when no media is active — so the parsing here is
- * deliberately defensive and lives apart from the shell-outs to stay testable
- * without the binary (mirrors `port-probe.ts`).
+ * artwork from `media-control`, and pass transport commands through to it
+ * (CLAUDE.md: the daemon is the only native surface). We use `media-control`
+ * rather than `nowplaying-cli` because macOS 15.4 added entitlement checks to
+ * the private MediaRemote framework that lock unentitled CLIs out — `get`
+ * returns nothing on 15.4+. `media-control` reaches MediaRemote through an
+ * entitled system binary, so it keeps working (incl. browser media like
+ * YouTube Music). Its output is a single JSON object, but it can still be empty
+ * (`{}`) or absent when nothing is playing, so parsing stays defensive and
+ * lives apart from the shell-outs to stay testable without the binary.
  */
 
-/** Raw media state read from `nowplaying-cli`, normalised. Position fields are seconds. */
+/** Raw media state read from `media-control`, normalised. Position fields are seconds. */
 export interface NowPlayingRaw {
   title: string;
   artist?: string;
@@ -19,7 +22,7 @@ export interface NowPlayingRaw {
   duration?: number;
   /** Playback position in seconds, when reported. */
   elapsed?: number;
-  /** Whether playback is advancing (playbackRate > 0). */
+  /** Whether playback is advancing. */
   playing: boolean;
 }
 
@@ -31,7 +34,7 @@ export interface NowPlayingArtwork {
 
 /**
  * The native surface the monitor depends on. Defaulted to the real
- * `nowplaying-cli`-backed implementation below; tests inject fakes so the
+ * `media-control`-backed implementation below; tests inject fakes so the
  * monitor runs without the binary, the media system, or any spawn.
  */
 export interface NowPlayingProbes {
@@ -43,64 +46,91 @@ export interface NowPlayingProbes {
   control(command: NowPlayingCommand): Promise<void>;
 }
 
-/** Properties requested from `nowplaying-cli get`, in the order they're parsed. */
-const GET_FIELDS = ["title", "artist", "album", "duration", "elapsedTime", "playbackRate"] as const;
-
 /** Thrown when a transport command isn't one we recognise; mapped to a 400 at the route. */
 export class NowPlayingError extends Error {}
 
-/** A `nowplaying-cli` field is "absent" when blank or the literal string `null`. */
-function field(value: string | undefined): string | undefined {
-  const trimmed = value?.trim();
-  return trimmed && trimmed !== "null" ? trimmed : undefined;
+/**
+ * Maps our transport contract (`NOW_PLAYING_COMMANDS`) to `media-control`'s verb
+ * names. Kept here so the allowlist and the spawn argument stay in lockstep.
+ */
+const CONTROL_VERBS: Record<NowPlayingCommand, string> = {
+  play: "play",
+  pause: "pause",
+  togglePlayPause: "toggle-play-pause",
+  next: "next-track",
+  previous: "previous-track",
+};
+
+/** A string field is "absent" when missing or blank; `media-control` emits `""` for unknowns. */
+function stringField(value: unknown): string | undefined {
+  if (typeof value !== "string") return undefined;
+  const trimmed = value.trim();
+  return trimmed.length > 0 ? trimmed : undefined;
 }
 
-/** Parse a numeric field; ignore anything non-finite (e.g. `null`, garbage). */
-function numberField(value: string | undefined): number | undefined {
-  const raw = field(value);
-  if (raw === undefined) return undefined;
-  const n = Number(raw);
-  return Number.isFinite(n) ? n : undefined;
+/** A numeric field; ignore anything non-finite (e.g. missing, garbage). */
+function numberField(value: unknown): number | undefined {
+  if (typeof value !== "number") return undefined;
+  return Number.isFinite(value) ? value : undefined;
+}
+
+/** Parse a `media-control get` payload into a plain object, or `null` if it isn't one. */
+function parsePayload(stdout: string): Record<string, unknown> | null {
+  const trimmed = stdout.trim();
+  if (trimmed.length === 0) return null;
+  try {
+    const parsed = JSON.parse(trimmed);
+    return parsed !== null && typeof parsed === "object"
+      ? (parsed as Record<string, unknown>)
+      : null;
+  } catch {
+    return null;
+  }
 }
 
 /**
- * Parse the stdout of `nowplaying-cli get title artist album duration
- * elapsedTime playbackRate` (one value per line, in that order) into normalised
- * state — or `null` when nothing meaningful is playing (no title). Pure: the
- * shell-out lives in `defaultProbes.read`, so the loose parsing stays testable.
+ * Parse the stdout of `media-control get` (a single JSON object) into normalised
+ * state — or `null` when nothing meaningful is playing (no title, or an empty
+ * `{}`). Pure: the shell-out lives in `defaultProbes.read`, so the loose parsing
+ * stays testable without the binary.
  */
 export function parseNowPlaying(stdout: string): NowPlayingRaw | null {
-  const lines = stdout.split("\n");
-  const title = field(lines[GET_FIELDS.indexOf("title")]);
+  const payload = parsePayload(stdout);
+  if (payload === null) return null;
+
+  const title = stringField(payload.title);
   // No title means no track the dashboard can show — treat as nothing playing.
   if (title === undefined) return null;
 
-  const rate = numberField(lines[GET_FIELDS.indexOf("playbackRate")]);
+  // Prefer the explicit `playing` boolean; fall back to playbackRate > 0 when
+  // it's absent (ambiguous → default to not-playing, so the play button shows).
+  const rate = numberField(payload.playbackRate);
   const raw: NowPlayingRaw = {
     title,
-    // Absent playbackRate is ambiguous; default to not-playing so the play
-    // button (not pause) is offered rather than implying motion we can't confirm.
-    playing: rate !== undefined && rate > 0,
+    playing:
+      typeof payload.playing === "boolean" ? payload.playing : rate !== undefined && rate > 0,
   };
-  const artist = field(lines[GET_FIELDS.indexOf("artist")]);
+  const artist = stringField(payload.artist);
   if (artist) raw.artist = artist;
-  const album = field(lines[GET_FIELDS.indexOf("album")]);
+  const album = stringField(payload.album);
   if (album) raw.album = album;
-  const duration = numberField(lines[GET_FIELDS.indexOf("duration")]);
+  const duration = numberField(payload.duration);
   if (duration !== undefined && duration > 0) raw.duration = duration;
-  const elapsed = numberField(lines[GET_FIELDS.indexOf("elapsedTime")]);
+  const elapsed = numberField(payload.elapsedTime);
   if (elapsed !== undefined && elapsed >= 0) raw.elapsed = elapsed;
   return raw;
 }
 
 /**
- * Parse the stdout of `nowplaying-cli get artworkData artworkMIMEType` (base64
- * bytes on the first line, MIME type on the second) into artwork, or `null`
- * when there's none. Pure, like `parseNowPlaying`.
+ * Parse the stdout of `media-control get` into artwork from its `artworkData`
+ * (base64) and `artworkMimeType` keys, or `null` when there's none. Pure, like
+ * `parseNowPlaying`.
  */
 export function parseArtwork(stdout: string): NowPlayingArtwork | null {
-  const lines = stdout.split("\n");
-  const base64 = field(lines[0]);
+  const payload = parsePayload(stdout);
+  if (payload === null) return null;
+
+  const base64 = stringField(payload.artworkData);
   if (base64 === undefined) return null;
   let data: Buffer;
   try {
@@ -109,13 +139,13 @@ export function parseArtwork(stdout: string): NowPlayingArtwork | null {
     return null;
   }
   if (data.length === 0) return null;
-  return { data, contentType: field(lines[1]) ?? "image/jpeg" };
+  return { data, contentType: stringField(payload.artworkMimeType) ?? "image/jpeg" };
 }
 
-/** Run `nowplaying-cli get …`, returning stdout, or `null` if it can't be spawned. */
-async function runGet(fields: readonly string[]): Promise<string | null> {
+/** Run `media-control get …`, returning stdout, or `null` if it can't be spawned. */
+async function runGet(extraArgs: readonly string[] = []): Promise<string | null> {
   try {
-    const proc = Bun.spawn(["nowplaying-cli", "get", ...fields], {
+    const proc = Bun.spawn(["media-control", "get", ...extraArgs], {
       stdout: "pipe",
       stderr: "ignore",
     });
@@ -128,22 +158,25 @@ async function runGet(fields: readonly string[]): Promise<string | null> {
   }
 }
 
-/** The real `nowplaying-cli`-backed surface used by the running daemon. */
+/** The real `media-control`-backed surface used by the running daemon. */
 export const defaultProbes: NowPlayingProbes = {
   async read() {
-    const stdout = await runGet(GET_FIELDS);
+    // `--no-artwork` skips the few-hundred-KB base64 blob the SPA doesn't need
+    // here — the artwork bytes are fetched separately, once per track.
+    const stdout = await runGet(["--no-artwork"]);
     return stdout === null ? null : parseNowPlaying(stdout);
   },
   async artwork() {
-    const stdout = await runGet(["artworkData", "artworkMIMEType"]);
+    const stdout = await runGet();
     return stdout === null ? null : parseArtwork(stdout);
   },
   async control(command) {
     // Untrusted input from the route: only ever spawn a known verb.
-    if (!NOW_PLAYING_COMMANDS.includes(command)) {
+    const verb = CONTROL_VERBS[command];
+    if (!NOW_PLAYING_COMMANDS.includes(command) || verb === undefined) {
       throw new NowPlayingError(`unknown command: ${command}`);
     }
-    const proc = Bun.spawn(["nowplaying-cli", command], { stdout: "ignore", stderr: "ignore" });
+    const proc = Bun.spawn(["media-control", verb], { stdout: "ignore", stderr: "ignore" });
     await proc.exited;
   },
 };

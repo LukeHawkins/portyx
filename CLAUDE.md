@@ -64,5 +64,5 @@ The Rust `claude-code-proxy` + Caddy is a **separate** always-on service, not pa
 - **The daemon is the trust boundary.** It binds to **localhost only**. Anything native (launching apps, scanning ports, reading Now Playing) lives there, never in the browser, and must treat its inputs as untrusted.
 - **One concern per file**, explicit barrel exports, flat over deep, co-located tests. See [`.claude/AI_WORKFLOW.md`](.claude/AI_WORKFLOW.md).
 - **Read before you write.** Always read a file before modifying it, and read what a step depends on before implementing it.
-- **macOS-specific by design.** Native bits shell out to macOS tools (`lsof`, `open`, `nowplaying-cli`). This is not portable, and that's fine.
+- **macOS-specific by design.** Native bits shell out to macOS tools (`lsof`, `open`, `media-control`). This is not portable, and that's fine.
 - `temp/` (if present) is reference material only — read from it, never modify it.

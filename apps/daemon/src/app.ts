@@ -50,7 +50,7 @@ export interface AppOptions {
   /** Shortcut resolver. Defaults to one over `shortcutIcons`; tests may inject. */
   shortcutMonitor?: ShortcutMonitor;
   /**
-   * Now Playing engine. Defaults to one backed by the real `nowplaying-cli`
+   * Now Playing engine. Defaults to one backed by the real `media-control`
    * probes; tests inject one with fakes (and never call `start()`).
    */
   nowPlaying?: NowPlayingMonitor;
@@ -132,7 +132,7 @@ export const shortcutMonitor = new ShortcutMonitor(store, bus, shortcutIcons);
 
 /**
  * The running daemon's Now Playing engine. Exported so the server entry starts
- * its poll loop after binding — inert until then (no `nowplaying-cli` calls at
+ * its poll loop after binding — inert until then (no `media-control` calls at
  * construction), so importing this module in tests spins no real poll loop.
  */
 export const nowPlaying = new NowPlayingMonitor(store, bus);

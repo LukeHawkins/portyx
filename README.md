@@ -11,7 +11,7 @@ The browser can't scan ports, read native media, or launch apps — so a small *
 ### Prerequisites
 
 - [Bun](https://bun.sh/)
-- macOS tools: `brew install caddy nowplaying-cli`
+- macOS tools: `brew install caddy media-control`
 - Claude Code CLI (logged in) — for the LLM gateway
 
 ### Setup

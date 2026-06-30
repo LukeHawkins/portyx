@@ -15,7 +15,7 @@ Ports are the convention in [`.claude/COMMANDS.md`](.claude/COMMANDS.md). The da
 ## Prerequisites (one-time)
 
 ```bash
-brew install caddy nowplaying-cli         # Caddy (TLS/proxy), media state/control
+brew install caddy media-control          # Caddy (TLS/proxy), media state/control (MediaRemote-entitled; works on macOS 15.4+)
 # Claude Code CLI must be installed and logged in (the proxy shells out to `claude`).
 # Build the LLM gateway from source (Rust) — see "LLM gateway" below.
 ```
