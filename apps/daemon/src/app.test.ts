@@ -6,7 +6,7 @@ import { ConfigStore, EventBus, WallpaperStore } from "@daemon/services";
 import type { DaemonEvent, HealthResponse, PortyxConfig, WallpaperListResponse } from "@shared";
 import { app, createApp } from "./app";
 
-const DEV_ORIGIN = "http://localhost:5173";
+const DEV_ORIGIN = "http://localhost:37293";
 
 test("GET /api/health returns an ok health payload", async () => {
   const res = await app.request("/api/health");

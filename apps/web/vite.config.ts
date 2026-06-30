@@ -17,7 +17,7 @@ export default defineConfig({
     },
   },
   server: {
-    port: 5173,
+    port: 37293,
     // The SPA only ever talks to the daemon over relative `/api`. In dev this
     // proxy forwards to the daemon; in prod the daemon serves the SPA so it's
     // same-origin. Either way the client code stays origin-agnostic.
@@ -25,7 +25,13 @@ export default defineConfig({
       "/api": {
         // IPv4 literal, not `localhost`: the daemon binds 127.0.0.1 only, and
         // `localhost` can resolve to IPv6 (::1) first on macOS, which would miss it.
-        target: "http://127.0.0.1:3000",
+        target: "http://127.0.0.1:37291",
+        changeOrigin: true,
+      },
+      // Proxy LLM gateway requests same-origin so the browser never crosses ports
+      // (cross-origin fetch to :8787 would need CORS, which claude-code-proxy lacks).
+      "/v1": {
+        target: "http://127.0.0.1:8787",
         changeOrigin: true,
       },
     },

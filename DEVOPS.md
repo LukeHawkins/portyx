@@ -6,11 +6,11 @@ How Portyx is hosted and kept always-on. The target is **this Mac**, with the da
 
 | Process | What | How it runs | Binds |
 |---|---|---|---|
-| **daemon** | `apps/daemon` (Bun/Hono) — native I/O, config, weather, serves the built SPA | launchd user agent | `http://localhost:5050` |
+| **daemon** | `apps/daemon` (Bun/Hono) — native I/O, config, weather, serves the built SPA | launchd user agent | `http://localhost:37292` |
 | **claude-code-proxy** | Rust OpenAI-compatible gateway over Claude Code | launchd user agent | `http://localhost:8787` (localhost only) |
 | **Caddy** | TLS + reverse proxy in front of the gateway | launchd / `brew services` | `:443` → proxy |
 
-Ports are the convention in [`.claude/COMMANDS.md`](.claude/COMMANDS.md). The daemon serves the SPA and the API on the **same** port in production (5050); in dev, Vite runs on 5173 and proxies `/api` to the daemon on 3000.
+Ports are the convention in [`.claude/COMMANDS.md`](.claude/COMMANDS.md). The daemon serves the SPA and the API on the **same** port in production (37292); in dev, Vite runs on 37293 and proxies `/api` to the daemon on 37291. Vite also proxies `/v1` → `:8787` so the assistant tile can call the gateway same-origin (claude-code-proxy doesn't support CORS).
 
 ## Prerequisites (one-time)
 
@@ -65,7 +65,7 @@ bash ops/install.sh                # 4. install/reload the launchd agent on :878
 ```
 
 - **Build**: `bash ops/build-gateway.sh` — clones the pinned tag (`claude-code-proxy-v0.4.0`) of `i-am-logger/claude-code-proxy`, `cargo build --release`, drops the single binary into `ops/bin/` (gitignored; needs the Rust toolchain). Licence: **CC BY-NC-SA 4.0 — non-commercial** (see `DECISIONS.md`); the dashboard only talks HTTP to it and does not inherit the licence.
-- **Config / secrets**: the bearer token is `LLM_GATEWAY_TOKEN` in `.env.local` (never committed; a strong random value). `ops/install.sh` reads it and injects it into the rendered gateway plist as the proxy's `PROXY_API_KEY` (the installed plist is `chmod 600`). Default model is `CLAUDE_MODEL` (defaults to `sonnet`); per-request `opus`/`sonnet`/`haiku` in the `model` field still wins. The proxy binds `127.0.0.1:8787` only.
+- **Config / secrets**: the bearer token is `LLM_GATEWAY_TOKEN` in `.env.local` (never committed; a strong random value — generated with `openssl rand -hex 24`). `ops/install.sh` reads it and injects it into the rendered gateway plist as the proxy's `PROXY_API_KEY` (the installed plist is `chmod 600`). Default model is `CLAUDE_MODEL` (defaults to `sonnet`); per-request `opus`/`sonnet`/`haiku` in the `model` field still wins. The proxy binds `127.0.0.1:8787` only. The SPA sends the token via `VITE_GATEWAY_TOKEN` (build-time, same value). **Note:** `VITE_GATEWAY_URL` is intentionally left empty in `.env.local` — the SPA sends requests to relative `/v1/...` paths, which the Vite dev proxy (and eventually a daemon proxy for prod) forwards to `:8787`. Do not set it to `http://localhost:8787`; that triggers a cross-origin request that will fail (no CORS).
 - **Verify**: `bash ops/verify-gateway.sh` exercises health, auth rejection, a non-streaming completion, and an SSE stream against a throwaway instance. Against the running agent, hit it directly:
   ```bash
   curl -s http://localhost:8787/v1/chat/completions \
