@@ -43,7 +43,8 @@ export function ShortcutsTile({ style }: { style?: CSSProperties }) {
   // Which form is open: "add" for a new shortcut, a shortcut id to edit, or null.
   const [form, setForm] = useState<"add" | string | null>(null);
 
-  const groups = groupByCategory(shortcuts);
+  // Pinned shortcuts appear in the Pinned tile above; hide them from the rail.
+  const groups = groupByCategory(shortcuts.filter((s) => !s.pinned));
   const editTarget =
     typeof form === "string" && form !== "add" ? shortcuts.find((s) => s.id === form) : undefined;
 
@@ -359,7 +360,9 @@ function ShortcutForm({ shortcut, busy, onSubmit }: ShortcutFormProps) {
             : shortcut
               ? null
               : undefined,
-      category: category.trim() || undefined,
+      // Empty category → "General" (the daemon default). Sending undefined would
+      // drop the key from the PATCH body, leaving the existing value unchanged.
+      category: category.trim() || "General",
       pinned,
     });
   }

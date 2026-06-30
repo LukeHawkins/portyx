@@ -32,13 +32,13 @@ test("renders shortcuts grouped by category, each launchable", () => {
     { id: "b", kind: "app", target: "Slack", category: "Work", pinned: true, name: "Slack" },
   ]);
 
-  // Category labels (small-caps, but text content is the raw label).
+  // Unpinned shortcut appears in the rail with its category label.
   expect(screen.getByText("Development")).toBeTruthy();
-  expect(screen.getByText("Work")).toBeTruthy();
-
-  // Each tile launches on click (not in edit mode).
   expect(screen.getByLabelText("Launch GitHub")).toBeTruthy();
-  expect(screen.getByLabelText("Launch Slack")).toBeTruthy();
+
+  // Pinned shortcut is hidden from the rail (it lives in the Pinned tile instead).
+  expect(screen.queryByText("Work")).toBeNull();
+  expect(screen.queryByLabelText("Launch Slack")).toBeNull();
 });
 
 test("shows the empty state when there are no shortcuts", () => {
