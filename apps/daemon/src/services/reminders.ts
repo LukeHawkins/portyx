@@ -32,7 +32,7 @@ export interface ReminderRecord {
  * routes run without the binary, the Reminders app, or any spawn.
  */
 export interface RemindersProbes {
-  /** Every reminder in the target list (the default list when `listName` is omitted). */
+  /** Every *incomplete* reminder in the target list (the default list when omitted). */
   list(listName?: string): Promise<ReminderRecord[]>;
   /** Create a reminder; resolves to its new Reminders id. */
   create(title: string, listName?: string): Promise<string>;
@@ -59,13 +59,15 @@ function run(argv) {
   const listFor = (name) => (name ? R.lists.byName(name) : R.defaultList());
 
   if (op === "list") {
-    const rems = listFor(argv[1]).reminders;
+    // Only *incomplete* reminders: a completed to-do leaves the active list, and a
+    // long-lived Reminders account can hold thousands of done items we shouldn't drag
+    // around. Reminders filters server-side via whose(), so we never read the rest.
+    const rems = listFor(argv[1]).reminders.whose({ completed: false });
     const ids = rems.id();
     const names = rems.name();
-    const done = rems.completed();
     const out = [];
     for (let i = 0; i < ids.length; i++) {
-      out.push({ id: ids[i], title: names[i], completed: done[i] === true });
+      out.push({ id: ids[i], title: names[i], completed: false });
     }
     return JSON.stringify(out);
   }

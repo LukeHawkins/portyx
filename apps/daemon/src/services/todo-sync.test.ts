@@ -25,13 +25,15 @@ class FakeReminders implements RemindersProbes {
     return id;
   }
 
-  records(): ReminderRecord[] {
+  /** Every reminder, completed or not — for test assertions. */
+  all(): ReminderRecord[] {
     return [...this.items].map(([id, v]) => ({ id, title: v.title, completed: v.completed }));
   }
 
   async list(): Promise<ReminderRecord[]> {
     this.calls.list++;
-    return this.records();
+    // Mirror the real bridge: only incomplete reminders are pulled.
+    return this.all().filter((r) => !r.completed);
   }
   async create(title: string): Promise<string> {
     this.calls.create++;
@@ -82,7 +84,7 @@ test("add() writes the new to-do through to Reminders and links it", async () =>
   await sync.refresh();
 
   expect(fake.calls.create).toBe(1);
-  expect(fake.records().some((r) => r.title === "Buy milk")).toBe(true);
+  expect(fake.all().some((r) => r.title === "Buy milk")).toBe(true);
 
   const item = (await store.read()).find((t) => t.title === "Buy milk");
   expect(item?.reminderId).toBeDefined();
@@ -90,18 +92,19 @@ test("add() writes the new to-do through to Reminders and links it", async () =>
   expect(item?.error).toBe(false);
 });
 
-test("update() writes a completion toggle through to Reminders", async () => {
+test("completing an item marks it done in Reminders and drops it from the active list", async () => {
   await sync.add("task");
   await sync.refresh();
-  const id = (await store.read()).find((t) => t.title === "task")?.id as string;
+  const before = (await store.read()).find((t) => t.title === "task");
+  const reminderId = before?.reminderId as string;
 
-  await sync.update(id, { completed: true });
+  await sync.update(before?.id as string, { completed: true });
   await sync.refresh();
 
-  const item = (await store.read()).find((t) => t.id === id);
-  expect(item?.completed).toBe(true);
-  const remote = fake.records().find((r) => r.id === item?.reminderId);
-  expect(remote?.completed).toBe(true);
+  // Marked done remotely (kept in Reminders, just completed)…
+  expect(fake.all().find((r) => r.id === reminderId)?.completed).toBe(true);
+  // …and the incomplete-only pull drops it from the local active list.
+  expect((await store.read()).some((t) => t.id === before?.id)).toBe(false);
 });
 
 test("update() writes a rename through to Reminders", async () => {
@@ -112,7 +115,7 @@ test("update() writes a rename through to Reminders", async () => {
   await sync.update(id, { title: "new" });
   await sync.refresh();
 
-  const remote = fake.records().find((r) => r.title === "new");
+  const remote = fake.all().find((r) => r.title === "new");
   expect(remote).toBeDefined();
 });
 
@@ -125,7 +128,7 @@ test("remove() deletes from Reminders and locally", async () => {
   await sync.refresh();
 
   expect(fake.calls.remove).toBe(1);
-  expect(fake.records().some((r) => r.id === item?.reminderId)).toBe(false);
+  expect(fake.all().some((r) => r.id === item?.reminderId)).toBe(false);
   expect((await store.read()).some((t) => t.id === item?.id)).toBe(false);
 });
 
@@ -149,7 +152,7 @@ test("a failed write-through flags the item (error, still pending) and creates n
   expect(item?.error).toBe(true);
   expect(item?.pending).toBe(true);
   expect(item?.reminderId).toBeUndefined();
-  expect(fake.records().some((r) => r.title === "doomed")).toBe(false);
+  expect(fake.all().some((r) => r.title === "doomed")).toBe(false);
 });
 
 test("snapshot() reflects the persisted store without any poll", async () => {

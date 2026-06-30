@@ -8,17 +8,23 @@ import { type CSSProperties, type FormEvent, useState } from "react";
 /**
  * The to-do rail (top of the left column): a low-friction list synced with Apple
  * Reminders (and so with iPhone over iCloud — DECISIONS.md). Type-and-Enter to add;
- * click the circle to complete; hover to delete. Open items lead; completed sink to
- * the bottom and dim/strike. A faint spinner marks an item still syncing to
- * Reminders; a small amber dot marks one whose last sync failed (it retries on its
- * own). Fed live over SSE — every change lands in the daemon's local cache instantly
- * and writes through to Reminders in the background, so the list never stalls.
+ * click the circle to complete (it's marked done in Reminders and leaves the list);
+ * hover to delete. Only open items are shown — the daemon syncs incomplete reminders
+ * only. A faint spinner marks an item still syncing to Reminders; a small amber dot
+ * marks one whose last sync failed (it retries on its own). Fed live over SSE — every
+ * change lands in the daemon's local cache instantly and writes through to Reminders
+ * in the background, so the list never stalls.
  */
 export function TodoTile({ style }: { style?: CSSProperties }) {
   const queryClient = useQueryClient();
   const query = useQuery({ queryKey: ["todos"], queryFn: fetchTodos });
-  const todos = query.data?.todos ?? [];
-  const open = todos.filter((t) => !t.completed).length;
+
+  // Show only open items (oldest → newest). Completing one marks it done in Reminders
+  // and it drops out; the daemon also stops syncing completed reminders, but filter
+  // here too so an optimistic toggle disappears instantly.
+  const items = (query.data?.todos ?? [])
+    .filter((t) => !t.completed)
+    .sort((a, b) => a.createdAt - b.createdAt);
 
   // SSE reconciles every tab, but apply the mutation's own response immediately
   // so the acting tab feels instant rather than waiting for the round-trip echo.
@@ -27,17 +33,12 @@ export function TodoTile({ style }: { style?: CSSProperties }) {
     onSuccess: (data) => queryClient.setQueryData<TodosResponse>(["todos"], data),
   });
 
-  // Open items first (oldest → newest), completed ones sink to the bottom.
-  const ordered = [...todos].sort((a, b) =>
-    a.completed === b.completed ? a.createdAt - b.createdAt : a.completed ? 1 : -1,
-  );
-
   return (
     <GlassCard className="flex min-h-0 flex-col gap-4 p-6" style={style}>
       <TileHeader
         label="To Do"
         icon={<ListTodo className="size-3.5" />}
-        trailing={open > 0 ? `${open} open` : "all clear"}
+        trailing={items.length > 0 ? `${items.length} open` : "all clear"}
       />
 
       <AddTodo
@@ -50,17 +51,15 @@ export function TodoTile({ style }: { style?: CSSProperties }) {
           <Empty text="Daemon offline — retrying" />
         ) : query.isLoading ? (
           <Skeleton />
-        ) : todos.length === 0 ? (
+        ) : items.length === 0 ? (
           <Empty text="Nothing to do — add one" />
         ) : (
-          ordered.map((todo) => (
+          items.map((todo) => (
             <TodoRow
               key={todo.id}
               todo={todo}
               busy={mutation.isPending}
-              onToggle={() =>
-                mutation.mutate(() => updateTodo(todo.id, { completed: !todo.completed }))
-              }
+              onComplete={() => mutation.mutate(() => updateTodo(todo.id, { completed: true }))}
               onRemove={() => mutation.mutate(() => removeTodo(todo.id))}
             />
           ))
@@ -103,21 +102,25 @@ function AddTodo({ busy, onAdd }: { busy: boolean; onAdd: (title: string) => voi
 interface TodoRowProps {
   todo: TodoItem;
   busy: boolean;
-  onToggle: () => void;
+  onComplete: () => void;
   onRemove: () => void;
 }
 
-function TodoRow({ todo, busy, onToggle, onRemove }: TodoRowProps) {
+function TodoRow({ todo, busy, onComplete, onRemove }: TodoRowProps) {
   return (
     <div className="group flex items-center gap-3 border-border border-b py-2.5 last:border-b-0">
-      <Checkbox completed={todo.completed} busy={busy} onToggle={onToggle} />
-
-      <span
-        className={`min-w-0 flex-1 truncate text-sm ${
-          todo.completed ? "text-muted-foreground line-through" : "text-foreground"
-        }`}
-        title={todo.title}
+      {/* Empty ring that previews a check on hover; clicking marks the to-do done. */}
+      <button
+        type="button"
+        onClick={onComplete}
+        disabled={busy}
+        aria-label="Mark as done"
+        className="grid size-[1.05rem] shrink-0 place-items-center rounded-full border border-muted-foreground/40 text-transparent transition-colors hover:border-accent hover:text-accent/50 focus-visible:text-accent/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40 disabled:opacity-50"
       >
+        <Check className="size-3" strokeWidth={3} aria-hidden />
+      </button>
+
+      <span className="min-w-0 flex-1 truncate text-foreground text-sm" title={todo.title}>
         {todo.title}
       </span>
 
@@ -133,34 +136,6 @@ function TodoRow({ todo, busy, onToggle, onRemove }: TodoRowProps) {
         <X className="size-3" />
       </button>
     </div>
-  );
-}
-
-/** The accent-lit completion circle (fills with a check when done), or an empty ring. */
-function Checkbox({
-  completed,
-  busy,
-  onToggle,
-}: {
-  completed: boolean;
-  busy: boolean;
-  onToggle: () => void;
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onToggle}
-      disabled={busy}
-      aria-pressed={completed}
-      aria-label={completed ? "Mark as not done" : "Mark as done"}
-      className={
-        completed
-          ? "grid size-[1.05rem] shrink-0 place-items-center rounded-full bg-accent text-accent-foreground shadow-[0_0_8px_-1px_var(--accent)] transition-colors disabled:opacity-50"
-          : "grid size-[1.05rem] shrink-0 place-items-center rounded-full border border-muted-foreground/40 text-transparent transition-colors hover:border-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40 disabled:opacity-50"
-      }
-    >
-      <Check className="size-3" strokeWidth={3} aria-hidden />
-    </button>
   );
 }
 

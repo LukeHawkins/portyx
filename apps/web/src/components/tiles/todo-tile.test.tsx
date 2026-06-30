@@ -25,7 +25,7 @@ function todo(partial: Partial<TodoItem> & { title: string; id: string }): TodoI
   return { completed: false, createdAt: 0, ...partial };
 }
 
-test("renders the add field and an open count", () => {
+test("renders the add field and an open count, hiding completed items", () => {
   renderWith([
     todo({ id: "a", title: "Buy milk", createdAt: 1 }),
     todo({ id: "b", title: "Call dentist", createdAt: 2, completed: true }),
@@ -33,26 +33,22 @@ test("renders the add field and an open count", () => {
 
   expect(screen.getByLabelText("Add a to-do")).toBeTruthy();
   expect(screen.getByText("Buy milk")).toBeTruthy();
-  expect(screen.getByText("Call dentist")).toBeTruthy();
-  // One of two is still open.
+  // Completed items are not shown — only the open one counts.
+  expect(screen.queryByText("Call dentist")).toBeNull();
   expect(screen.getByText("1 open")).toBeTruthy();
 });
 
-test("a completed item is struck through and offers to be reopened", () => {
+test("completed items are hidden, falling back to the empty state", () => {
   renderWith([todo({ id: "a", title: "done", completed: true })]);
-  expect(screen.getByText("done").className).toContain("line-through");
-  expect(screen.getByLabelText("Mark as not done")).toBeTruthy();
+  expect(screen.queryByText("done")).toBeNull();
+  expect(screen.getByText(/Nothing to do/)).toBeTruthy();
+  expect(screen.getByText("all clear")).toBeTruthy();
 });
 
 test("an open item offers to be completed", () => {
   renderWith([todo({ id: "a", title: "open" })]);
   expect(screen.getByLabelText("Mark as done")).toBeTruthy();
   expect(screen.queryByText("all clear")).toBeNull(); // there's still an open item
-});
-
-test("shows the all-clear affordance when nothing is open", () => {
-  renderWith([todo({ id: "a", title: "done", completed: true })]);
-  expect(screen.getByText("all clear")).toBeTruthy();
 });
 
 test("surfaces sync state: a spinner while pending, an amber dot on error", () => {
