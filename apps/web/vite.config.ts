@@ -1,10 +1,14 @@
+import { readFileSync } from "node:fs";
 import { fileURLToPath, URL } from "node:url";
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
 
+const { version } = JSON.parse(readFileSync("./package.json", "utf-8")) as { version: string };
+
 export default defineConfig({
   plugins: [react(), tailwindcss()],
+  define: { __APP_VERSION__: JSON.stringify(version) },
   // The single `.env.local` lives at the monorepo root (see DEVOPS.md), not in
   // apps/web — point Vite there so `VITE_*` vars (gateway URL/token) inline at
   // build. Without this the prod bundle ships an empty token and the assistant

@@ -86,7 +86,7 @@ export function PinnedTile({ style }: { style?: CSSProperties }) {
                   className={`grid size-11 place-items-center rounded-xl border bg-foreground/[0.04] transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40 disabled:opacity-50 ${
                     dragOverId === s.id
                       ? "border-accent/60 ring-2 ring-accent/40"
-                      : `border-border ${editing ? "cursor-grab hover:-translate-y-0.5 hover:border-accent/30 hover:bg-foreground/[0.07]" : "hover:-translate-y-0.5 hover:border-accent/30 hover:bg-foreground/[0.07]"}`
+                      : `border-border ${editing ? "cursor-grab hover:border-accent/30 hover:bg-foreground/[0.07]" : "hover:border-accent/30 hover:bg-foreground/[0.07]"}`
                   }`}
                 >
                   <ShortcutIcon shortcut={s} />

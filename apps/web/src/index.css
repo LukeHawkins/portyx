@@ -30,8 +30,10 @@
   --muted: oklch(0.3 0.014 265);
   --muted-foreground: oklch(0.72 0.012 265);
 
-  --accent: oklch(0.8 0.12 192);
-  --accent-foreground: oklch(0.18 0.03 210);
+  /* Monochrome default — white-on-dark for a calm, neutral look.
+     Users can override via the Settings accent-colour picker. */
+  --accent: oklch(0.96 0.004 265);
+  --accent-foreground: oklch(0.15 0.012 265);
 
   --destructive: oklch(0.68 0.17 25);
 
@@ -66,8 +68,9 @@
   --muted: oklch(0.9 0.01 265);
   --muted-foreground: oklch(0.46 0.02 265);
 
-  --accent: oklch(0.6 0.13 192);
-  --accent-foreground: oklch(0.98 0.01 200);
+  /* Monochrome: near-black on light background. */
+  --accent: oklch(0.22 0.02 265);
+  --accent-foreground: oklch(0.95 0.006 265);
 
   --glass-fill: oklch(1 0 0 / 0.55);
   --glass-border: oklch(0.2 0.02 265 / 0.1);

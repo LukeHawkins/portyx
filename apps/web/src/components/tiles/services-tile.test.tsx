@@ -34,7 +34,7 @@ test("renders rows with name, port, status, and an online count", () => {
   expect(screen.getByText(":3000")).toBeTruthy();
 
   // One of two services is online.
-  expect(screen.getByText(/1\s*\/\s*2 online/)).toBeTruthy();
+  expect(screen.getByText(/1\s*\/\s*2/)).toBeTruthy();
   expect(screen.getByText("Online")).toBeTruthy();
   expect(screen.getByText("Offline")).toBeTruthy();
 });

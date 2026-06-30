@@ -19,6 +19,7 @@ import { BUILTIN_UTILITIES, findUtility } from "@web/lib/utilities";
 import { useUiStore } from "@web/store/ui";
 import { Check, ChevronDown, LayoutGrid, MoreHorizontal, Plus, X } from "lucide-react";
 import { type CSSProperties, type FormEvent, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 
 /**
  * The shortcuts rail (right column, DESIGN.md §8): custom launches grouped under
@@ -245,6 +246,26 @@ interface ShortcutItemProps {
 /** One launch tile: a brand icon + label. Launches on click; edits when editing. */
 function ShortcutItem({ shortcut, editing, busy, isDragOver, onLaunch, onEdit, onRemove, onDragStart, onDragOver, onDragLeave, onDrop, onDragEnd }: ShortcutItemProps) {
   const showLabels = useUiStore((s) => s.showShortcutLabels);
+  const btnRef = useRef<HTMLButtonElement>(null);
+  const timerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const [tooltipPos, setTooltipPos] = useState<{ x: number; y: number } | null>(null);
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: timer cleanup only needs to fire on unmount
+  useEffect(() => () => clearTimeout(timerRef.current), []);
+
+  function handleMouseEnter() {
+    if (showLabels || editing) return;
+    timerRef.current = setTimeout(() => {
+      const rect = btnRef.current?.getBoundingClientRect();
+      if (rect) setTooltipPos({ x: rect.left + rect.width / 2, y: rect.top });
+    }, 2000);
+  }
+
+  function handleMouseLeave() {
+    clearTimeout(timerRef.current);
+    setTooltipPos(null);
+  }
+
   return (
     <div
       className="group relative flex flex-col items-center gap-1.5"
@@ -256,11 +277,14 @@ function ShortcutItem({ shortcut, editing, busy, isDragOver, onLaunch, onEdit, o
       onDragEnd={onDragEnd}
     >
       <button
+        ref={btnRef}
         type="button"
         onClick={editing ? onEdit : onLaunch}
         disabled={busy && !editing}
         aria-label={editing ? `Edit ${shortcut.name}` : `Launch ${shortcut.name}`}
-        className={`grid size-12 place-items-center rounded-xl border bg-foreground/[0.04] transition-all hover:-translate-y-0.5 hover:bg-foreground/[0.07] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40 disabled:opacity-50 ${isDragOver ? "border-accent/60 ring-2 ring-accent/40" : "border-border hover:border-accent/30"}`}
+        onMouseEnter={handleMouseEnter}
+        onMouseLeave={handleMouseLeave}
+        className={`grid size-12 place-items-center rounded-xl border bg-foreground/[0.04] transition-all hover:bg-foreground/[0.07] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40 disabled:opacity-50 ${isDragOver ? "border-accent/60 ring-2 ring-accent/40" : "border-border hover:border-accent/30"}`}
       >
         <ShortcutIcon shortcut={shortcut} />
       </button>
@@ -282,6 +306,22 @@ function ShortcutItem({ shortcut, editing, busy, isDragOver, onLaunch, onEdit, o
         >
           <X className="size-3" />
         </button>
+      )}
+      {tooltipPos && createPortal(
+        <div
+          style={{
+            position: "fixed",
+            left: tooltipPos.x,
+            top: tooltipPos.y - 8,
+            transform: "translate(-50%, -100%)",
+            zIndex: 9999,
+            pointerEvents: "none",
+          }}
+          className="rounded-md border border-border bg-background/95 px-2 py-1 text-[0.7rem] text-foreground shadow-lg backdrop-blur-sm"
+        >
+          {shortcut.name}
+        </div>,
+        document.body,
       )}
     </div>
   );
@@ -356,6 +396,79 @@ function hueFromString(value: string): number {
   let hash = 0;
   for (let i = 0; i < value.length; i++) hash = (hash * 31 + value.charCodeAt(i)) % 360;
   return hash;
+}
+
+/** shadcn-style select: a styled trigger button + dropdown list. */
+function SelectField({
+  value,
+  options,
+  onChange,
+  ariaLabel,
+  fieldClass,
+}: {
+  value: string;
+  options: Array<{ value: string; label: string }>;
+  onChange: (v: string) => void;
+  ariaLabel: string;
+  fieldClass: string;
+}) {
+  const [open, setOpen] = useState(false);
+  const containerRef = useRef<HTMLDivElement>(null);
+  const selected = options.find((o) => o.value === value);
+
+  useEffect(() => {
+    function onPointerDown(e: PointerEvent) {
+      if (!containerRef.current?.contains(e.target as Node)) setOpen(false);
+    }
+    document.addEventListener("pointerdown", onPointerDown);
+    return () => document.removeEventListener("pointerdown", onPointerDown);
+  }, []);
+
+  return (
+    <div ref={containerRef} className="relative">
+      <button
+        type="button"
+        aria-label={ariaLabel}
+        aria-expanded={open}
+        aria-haspopup="listbox"
+        onClick={() => setOpen((v) => !v)}
+        className={`${fieldClass} flex w-full cursor-pointer items-center justify-between gap-2`}
+      >
+        <span className="truncate">{selected?.label ?? "Select…"}</span>
+        <ChevronDown
+          aria-hidden
+          className={`size-3.5 shrink-0 text-muted-foreground transition-transform ${open ? "rotate-180" : ""}`}
+        />
+      </button>
+      {open && (
+        <ul
+          role="listbox"
+          className="absolute left-0 right-0 top-full z-50 mt-1 max-h-52 overflow-y-auto rounded-lg border border-border bg-[oklch(0.14_0.01_265)] py-1 shadow-xl"
+        >
+          {options.map((o) => (
+            <li key={o.value} role="option" aria-selected={value === o.value}>
+              <button
+                type="button"
+                onPointerDown={(e) => {
+                  e.preventDefault();
+                  onChange(o.value);
+                  setOpen(false);
+                }}
+                className={`flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm transition-colors hover:bg-foreground/[0.06] ${
+                  value === o.value ? "text-foreground" : "text-foreground/70"
+                }`}
+              >
+                <span className="size-3.5 shrink-0">
+                  {value === o.value && <Check className="size-3.5 text-accent" />}
+                </span>
+                {o.label}
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
 }
 
 /** Combobox for category: dropdown of existing groups + free-type to create new. */
@@ -533,18 +646,13 @@ export function ShortcutForm({ shortcut, busy, existingCategories = [], onSubmit
           {kind === "utility" ? "Built-in tool" : kind === "app" ? "App" : "URL"}
         </span>
         {kind === "utility" ? (
-          <select
+          <SelectField
             value={target}
-            onChange={(e) => selectUtility(e.target.value)}
-            aria-label="Built-in tool"
-            className={`${field} cursor-pointer`}
-          >
-            {BUILTIN_UTILITIES.map((u) => (
-              <option key={u.id} value={u.id}>
-                {u.name} — {u.description}
-              </option>
-            ))}
-          </select>
+            options={BUILTIN_UTILITIES.map((u) => ({ value: u.id, label: `${u.name} — ${u.description}` }))}
+            onChange={selectUtility}
+            ariaLabel="Built-in tool"
+            fieldClass={field}
+          />
         ) : kind === "app" ? (
           <>
             <AppPicker

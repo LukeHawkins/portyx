@@ -21,7 +21,7 @@ function renderWith(state: NowPlayingState) {
 
 test("shows the empty state when nothing is playing", () => {
   renderWith({ track: null });
-  expect(screen.getByText("Nothing playing")).toBeTruthy();
+  expect(screen.getByText("Nothing Playing")).toBeTruthy();
 });
 
 test("renders track metadata, timestamps, and transport controls", () => {

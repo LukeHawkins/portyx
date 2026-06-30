@@ -6,6 +6,7 @@ type Theme = "dark" | "light";
 const STORAGE_KEY = "portyx.theme";
 const LABELS_KEY = "portyx.showShortcutLabels";
 const SWEEP_KEY = "portyx.showClockSweep";
+const ACCENT_KEY = "portyx.accentColor";
 
 function readStoredTheme(): Theme {
   if (typeof localStorage === "undefined") return "dark";
@@ -16,10 +17,20 @@ function persistTheme(theme: Theme): void {
   if (typeof localStorage !== "undefined") localStorage.setItem(STORAGE_KEY, theme);
 }
 
+export interface AccentColor {
+  /** CSS color value for --accent (oklch or hex). */
+  accent: string;
+  /** CSS color value for --accent-foreground. */
+  fg: string;
+}
+
 interface UiState {
   theme: Theme;
   toggleTheme: () => void;
   setTheme: (theme: Theme) => void;
+  /** Accent colour override. Null = default monochrome (white/black). Persists to localStorage. */
+  accentColor: AccentColor | null;
+  setAccentColor: (v: AccentColor | null) => void;
   /** Whether the SSE channel to the daemon is currently open (offline indicator). */
   connected: boolean;
   setConnected: (connected: boolean) => void;
@@ -48,6 +59,13 @@ interface UiState {
  * over SSE to every open tab; `useDaemonEvents` syncs incoming config events back here.
  * The active class is applied to <html> by `useApplyTheme`.
  */
+function readStoredAccent(): AccentColor | null {
+  if (typeof localStorage === "undefined") return null;
+  const raw = localStorage.getItem(ACCENT_KEY);
+  if (!raw) return null;
+  try { return JSON.parse(raw) as AccentColor; } catch { return null; }
+}
+
 export const useUiStore = create<UiState>((set) => ({
   theme: readStoredTheme(),
   toggleTheme: () =>
@@ -59,6 +77,14 @@ export const useUiStore = create<UiState>((set) => ({
   setTheme: (theme) => {
     persistTheme(theme);
     set({ theme });
+  },
+  accentColor: readStoredAccent(),
+  setAccentColor: (v) => {
+    if (typeof localStorage !== "undefined") {
+      if (v) localStorage.setItem(ACCENT_KEY, JSON.stringify(v));
+      else localStorage.removeItem(ACCENT_KEY);
+    }
+    set({ accentColor: v });
   },
   // Optimistically connected: the SSE hook flips this false on error, true on open,
   // so a stale "offline" never flashes before the channel has even tried to open.

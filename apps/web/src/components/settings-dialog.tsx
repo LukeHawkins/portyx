@@ -1,8 +1,8 @@
 import type { PortyxConfig } from "@shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { detectLocation, fetchConfig, fetchWallpapers, patchConfig, wallpaperUrl } from "@web/lib/api";
-import { useUiStore } from "@web/store/ui";
-import { X } from "lucide-react";
+import { type AccentColor, useUiStore } from "@web/store/ui";
+import { Check, X } from "lucide-react";
 import { type FormEvent, useEffect, useRef, useState } from "react";
 
 /** Input field styled consistently with the rest of the dashboard. */
@@ -385,8 +385,8 @@ function ToggleRow({
         }`}
       >
         <span
-          className={`absolute top-0.5 size-4 rounded-full bg-white shadow transition-transform ${
-            checked ? "translate-x-4" : "translate-x-0.5"
+          className={`absolute top-[2px] size-4 rounded-full bg-white shadow transition-transform ${
+            checked ? "translate-x-[18px]" : "translate-x-[2px]"
           }`}
         />
       </span>
@@ -426,6 +426,78 @@ function EffectsSection() {
       />
       <p className="mt-1.5 px-1 text-[0.65rem] text-muted-foreground/50">
         Ambient rotating glow and hour markers around the clock card.
+      </p>
+    </div>
+  );
+}
+
+const ACCENT_PRESETS: Array<AccentColor & { label: string; swatch: string }> = [
+  { label: "Cyan",    accent: "oklch(0.8 0.12 192)",  fg: "oklch(0.18 0.03 210)", swatch: "oklch(0.8 0.12 192)" },
+  { label: "Blue",    accent: "oklch(0.58 0.22 264)",  fg: "oklch(0.96 0.004 265)", swatch: "oklch(0.58 0.22 264)" },
+  { label: "Violet",  accent: "oklch(0.62 0.22 295)",  fg: "oklch(0.96 0.004 265)", swatch: "oklch(0.62 0.22 295)" },
+  { label: "Rose",    accent: "oklch(0.64 0.2 10)",    fg: "oklch(0.96 0.004 265)", swatch: "oklch(0.64 0.2 10)" },
+  { label: "Amber",   accent: "oklch(0.76 0.16 72)",   fg: "oklch(0.18 0.03 210)", swatch: "oklch(0.76 0.16 72)" },
+  { label: "Emerald", accent: "oklch(0.72 0.18 155)",  fg: "oklch(0.18 0.03 210)", swatch: "oklch(0.72 0.18 155)" },
+];
+
+/** Accent colour picker — presets + default monochrome option. Stored in localStorage. */
+function AccentColorSection() {
+  const accentColor = useUiStore((s) => s.accentColor);
+  const setAccentColor = useUiStore((s) => s.setAccentColor);
+
+  return (
+    <div>
+      <SectionLabel>Accent Colour</SectionLabel>
+      <div className="flex flex-wrap items-center gap-2">
+        {/* Default monochrome swatch */}
+        <button
+          type="button"
+          onClick={() => setAccentColor(null)}
+          aria-label="Default monochrome accent"
+          aria-pressed={accentColor === null}
+          className={`relative size-7 rounded-full border-2 transition-[border-color,box-shadow] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50 ${
+            accentColor === null
+              ? "border-foreground/60 ring-2 ring-foreground/30"
+              : "border-foreground/20 hover:border-foreground/40"
+          }`}
+          style={{ background: "linear-gradient(135deg, oklch(0.9 0 0) 50%, oklch(0.25 0 0) 50%)" }}
+          title="Default"
+        >
+          {accentColor === null && (
+            <Check className="absolute inset-0 m-auto size-3.5 text-foreground/80" aria-hidden />
+          )}
+        </button>
+
+        {ACCENT_PRESETS.map((preset) => {
+          const isSelected = accentColor?.accent === preset.accent;
+          return (
+            <button
+              key={preset.label}
+              type="button"
+              onClick={() => setAccentColor({ accent: preset.accent, fg: preset.fg })}
+              aria-label={`${preset.label} accent`}
+              aria-pressed={isSelected}
+              title={preset.label}
+              className={`relative size-7 rounded-full border-2 transition-[border-color,box-shadow] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50 ${
+                isSelected
+                  ? "border-white/70 ring-2 ring-white/25"
+                  : "border-transparent hover:border-white/30"
+              }`}
+              style={{ background: preset.swatch }}
+            >
+              {isSelected && (
+                <Check
+                  aria-hidden
+                  className="absolute inset-0 m-auto size-3.5"
+                  style={{ color: preset.fg }}
+                />
+              )}
+            </button>
+          );
+        })}
+      </div>
+      <p className="mt-2 text-[0.65rem] text-muted-foreground/50">
+        Default is monochrome (white in dark mode, black in light mode).
       </p>
     </div>
   );
@@ -540,6 +612,10 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
           <div className="border-t border-border" />
 
           <EffectsSection />
+
+          <div className="border-t border-border" />
+
+          <AccentColorSection />
 
           {mutation.isError && (
             <p className="text-destructive text-sm">

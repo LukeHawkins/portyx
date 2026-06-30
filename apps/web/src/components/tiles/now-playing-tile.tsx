@@ -32,12 +32,19 @@ export function NowPlayingTile({ style }: { style?: CSSProperties }) {
   });
 
   return (
-    <GlassCard className="flex flex-col gap-5 p-6" style={style}>
+    <GlassCard
+      className={`flex flex-col gap-5 p-6 transition-opacity duration-500 ${track ? "" : "opacity-40"}`}
+      style={style}
+    >
       <TileHeader label="Now Playing" icon={<Music className="size-3.5" />} />
       {track ? (
         <Track track={track} busy={control.isPending} onControl={(c) => control.mutate(c)} />
       ) : (
-        <p className="py-2 text-muted-foreground/70 text-sm">Nothing playing</p>
+        <div className="flex flex-1 items-center justify-center">
+          <span className="font-medium text-[0.7rem] text-muted-foreground uppercase tracking-[0.2em]">
+            Nothing Playing
+          </span>
+        </div>
       )}
     </GlassCard>
   );

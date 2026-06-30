@@ -75,7 +75,7 @@ export function ServicesTile({ style }: { style?: CSSProperties }) {
           trailing={
             <span className="flex items-center gap-2.5">
               <span>
-                {online} / {services.length} online
+                {online} / {services.length}
               </span>
               <button
                 type="button"
