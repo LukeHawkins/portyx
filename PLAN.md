@@ -165,7 +165,7 @@ Goal: close the gaps surfaced by the full-build review — one real correctness 
 
 - [x] **Reset image-error state when the source URL changes** — `apps/web/src/components/tiles/shortcuts-tile.tsx` `ShortcutIcon`: after a load failure the fallback glyph sticks even if `iconUrl` is later edited (no remount key, unlike Now Playing's keyed artwork). Fix: key the `img`/component on `shortcut.iconUrl` or reset `failed` in an effect on URL change. Add a test.
 
-- [ ] **Add a route test for `wallpapers.ts`** (currently untested) — at minimum the happy path + the `basename` path-traversal rejection (`wallpaper-store.ts:81`), so that guard is locked down by a test.
+- [x] **Add a route test for `wallpapers.ts`** (currently untested) — at minimum the happy path + the `basename` path-traversal rejection (`wallpaper-store.ts:81`), so that guard is locked down by a test.
 
 ---
 
