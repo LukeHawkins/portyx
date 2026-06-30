@@ -550,7 +550,7 @@ function AppPicker({ value, fieldClass, onValueChange }: AppPickerProps) {
   const appsQuery = useQuery({ queryKey: ["apps"], queryFn: fetchApps, staleTime: Infinity });
   const apps = appsQuery.data?.apps ?? [];
   const q = query.toLowerCase();
-  const filtered = (q ? apps.filter((a) => a.name.toLowerCase().includes(q)) : apps).slice(0, 9);
+  const filtered = q ? apps.filter((a) => a.name.toLowerCase().includes(q)).slice(0, 9) : [];
 
   useEffect(() => {
     setQuery(value);

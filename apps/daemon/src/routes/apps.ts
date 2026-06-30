@@ -9,12 +9,26 @@ const APP_DIRS = [
   join(process.env.HOME ?? "/", "Applications"),
 ];
 
-async function listAppsIn(dir: string): Promise<{ name: string; path: string }[]> {
+async function listAppsIn(
+  dir: string,
+  depth = 1,
+): Promise<{ name: string; path: string }[]> {
   try {
     const entries = await readdir(dir, { withFileTypes: true });
-    return entries
-      .filter((e) => e.isDirectory() && e.name.endsWith(".app"))
-      .map((e) => ({ name: e.name.slice(0, -4), path: join(dir, e.name) }));
+    const apps: { name: string; path: string }[] = [];
+    const subdirs: string[] = [];
+    for (const e of entries) {
+      if (!e.isDirectory()) continue;
+      if (e.name.endsWith(".app")) {
+        apps.push({ name: e.name.slice(0, -4), path: join(dir, e.name) });
+      } else if (depth > 0) {
+        subdirs.push(join(dir, e.name));
+      }
+    }
+    // One level of subdirectories (e.g. /System/Applications/Utilities/).
+    const nested = await Promise.all(subdirs.map((sub) => listAppsIn(sub, depth - 1)));
+    for (const list of nested) apps.push(...list);
+    return apps;
   } catch {
     return [];
   }
