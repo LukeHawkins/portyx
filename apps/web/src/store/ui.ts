@@ -4,6 +4,7 @@ type Theme = "dark" | "light";
 
 /** Where the chosen theme persists (also read by the no-flash script in index.html). */
 const STORAGE_KEY = "portyx.theme";
+const LABELS_KEY = "portyx.showShortcutLabels";
 
 function readStoredTheme(): Theme {
   if (typeof localStorage === "undefined") return "dark";
@@ -25,6 +26,9 @@ interface UiState {
   openModal: string | null;
   openModalById: (id: string) => void;
   closeModal: () => void;
+  /** Whether shortcut tiles show their text label below the icon. Persists to localStorage. */
+  showShortcutLabels: boolean;
+  setShowShortcutLabels: (v: boolean) => void;
 }
 
 /**
@@ -53,4 +57,12 @@ export const useUiStore = create<UiState>((set) => ({
   openModal: null,
   openModalById: (id) => set({ openModal: id }),
   closeModal: () => set({ openModal: null }),
+  showShortcutLabels:
+    typeof localStorage !== "undefined"
+      ? localStorage.getItem(LABELS_KEY) !== "false"
+      : true,
+  setShowShortcutLabels: (v) => {
+    if (typeof localStorage !== "undefined") localStorage.setItem(LABELS_KEY, String(v));
+    set({ showShortcutLabels: v });
+  },
 }));

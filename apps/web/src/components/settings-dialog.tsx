@@ -1,6 +1,7 @@
 import type { PortyxConfig } from "@shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { fetchConfig, fetchWallpapers, patchConfig, wallpaperUrl } from "@web/lib/api";
+import { useUiStore } from "@web/store/ui";
 import { X } from "lucide-react";
 import { type FormEvent, useEffect, useRef, useState } from "react";
 
@@ -27,6 +28,41 @@ function SaveButton({ pending }: { pending?: boolean }) {
     >
       {pending ? "Saving…" : "Save"}
     </button>
+  );
+}
+
+/** Overlay dimming slider — saves immediately on drag. */
+function OverlaySection({
+  configData,
+  onPatch,
+}: {
+  configData: PortyxConfig | undefined;
+  onPatch: (patch: Parameters<typeof patchConfig>[0]) => void;
+}) {
+  const opacity = configData?.settings.overlayOpacity ?? 1;
+
+  return (
+    <div>
+      <div className="mb-3 flex items-center justify-between">
+        <SectionLabel>Overlay Dimming</SectionLabel>
+        <span className="text-[0.65rem] text-muted-foreground/70 tabular-nums">
+          {Math.round(opacity * 100)}%
+        </span>
+      </div>
+      <input
+        type="range"
+        min="0"
+        max="2"
+        step="0.05"
+        value={opacity}
+        onChange={(e) => onPatch({ overlayOpacity: Number(e.target.value) })}
+        aria-label="Overlay dimming"
+        className="w-full cursor-pointer accent-accent"
+      />
+      <p className="mt-1.5 text-[0.65rem] text-muted-foreground/50">
+        0% = transparent · 100% = default · 200% = double
+      </p>
+    </div>
   );
 }
 
@@ -261,12 +297,16 @@ function GatewaySection({
 
   function submit(e: FormEvent) {
     e.preventDefault();
-    try {
-      new URL(baseUrl);
-    } catch {
-      return;
+    const trimmed = baseUrl.trim();
+    // Empty = use same-origin proxy (Vite dev proxy / daemon prod proxy).
+    if (trimmed) {
+      try {
+        new URL(trimmed);
+      } catch {
+        return;
+      }
     }
-    onPatch({ gateway: { baseUrl } });
+    onPatch({ gateway: { baseUrl: trimmed } });
   }
 
   return (
@@ -281,16 +321,46 @@ function GatewaySection({
             id="settings-gateway-url"
             value={baseUrl}
             onChange={(e) => setBaseUrl(e.target.value)}
-            placeholder="https://localhost:8787"
-            type="url"
+            placeholder="Leave empty to use local gateway"
             className={inputCls}
-            required
           />
         </div>
         <div className="flex justify-end">
           <SaveButton pending={pending} />
         </div>
       </form>
+    </div>
+  );
+}
+
+/** Shortcuts display preferences — stored in localStorage, no daemon round-trip needed. */
+function ShortcutsSection() {
+  const showLabels = useUiStore((s) => s.showShortcutLabels);
+  const setShowLabels = useUiStore((s) => s.setShowShortcutLabels);
+
+  return (
+    <div>
+      <SectionLabel>Shortcuts</SectionLabel>
+      <button
+        type="button"
+        onClick={() => setShowLabels(!showLabels)}
+        aria-pressed={showLabels}
+        className="flex w-full items-center justify-between rounded-lg px-1 py-1 text-sm transition-colors hover:bg-foreground/[0.04] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
+      >
+        <span className="text-foreground/80">Show icon labels</span>
+        <span
+          aria-hidden
+          className={`relative h-5 w-9 shrink-0 rounded-full transition-colors ${
+            showLabels ? "bg-accent/80" : "bg-foreground/20"
+          }`}
+        >
+          <span
+            className={`absolute top-0.5 size-4 rounded-full bg-white shadow transition-transform ${
+              showLabels ? "translate-x-4" : "translate-x-0.5"
+            }`}
+          />
+        </span>
+      </button>
     </div>
   );
 }
@@ -368,6 +438,13 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
 
           <div className="border-t border-border" />
 
+          <OverlaySection
+            configData={config.data}
+            onPatch={mutation.mutate}
+          />
+
+          <div className="border-t border-border" />
+
           <LocationSection
             configData={config.data}
             onPatch={mutation.mutate}
@@ -389,6 +466,10 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
             onPatch={mutation.mutate}
             pending={mutation.isPending}
           />
+
+          <div className="border-t border-border" />
+
+          <ShortcutsSection />
 
           {mutation.isError && (
             <p className="text-destructive text-sm">

@@ -199,6 +199,7 @@ interface ShortcutItemProps {
 
 /** One launch tile: a brand icon + label. Launches on click; edits when editing. */
 function ShortcutItem({ shortcut, editing, busy, onLaunch, onEdit, onRemove }: ShortcutItemProps) {
+  const showLabels = useUiStore((s) => s.showShortcutLabels);
   return (
     <div className="group relative flex flex-col items-center gap-1.5">
       <button
@@ -210,12 +211,14 @@ function ShortcutItem({ shortcut, editing, busy, onLaunch, onEdit, onRemove }: S
       >
         <ShortcutIcon shortcut={shortcut} />
       </button>
-      <span
-        className="w-full truncate text-center text-[0.7rem] text-muted-foreground"
-        title={shortcut.name}
-      >
-        {shortcut.name}
-      </span>
+      {showLabels && (
+        <span
+          className="w-full truncate text-center text-[0.7rem] text-muted-foreground"
+          title={shortcut.name}
+        >
+          {shortcut.name}
+        </span>
+      )}
       {editing && (
         <button
           type="button"
