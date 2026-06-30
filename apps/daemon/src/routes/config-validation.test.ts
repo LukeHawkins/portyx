@@ -38,11 +38,24 @@ test("rejects a blank location label", () => {
   expect(() => validateSettingsPatch({ location: { label: "  " } })).toThrow(/label must be/);
 });
 
-test("rejects too-small intervals and non-finite numbers", () => {
-  expect(() => validateSettingsPatch({ intervals: { services: 10 } })).toThrow(/>= 250ms/);
+test("rejects below-floor, above-ceiling, and non-finite intervals", () => {
+  // Below the 1s floor (would scan many times a second forever).
+  expect(() => validateSettingsPatch({ intervals: { services: 250 } })).toThrow(/between/);
+  // Above the hot-loop ceiling (5 min).
+  expect(() => validateSettingsPatch({ intervals: { nowPlaying: 600_000 } })).toThrow(/between/);
+  // Above the weather ceiling (6 h).
+  expect(() => validateSettingsPatch({ intervals: { weather: 25_000_000 } })).toThrow(/between/);
   expect(() => validateSettingsPatch({ intervals: { weather: Number.NaN } })).toThrow(
     /finite number/,
   );
+});
+
+test("accepts in-range intervals, including weather slower than the hot loops", () => {
+  expect(
+    validateSettingsPatch({
+      intervals: { services: 5_000, nowPlaying: 2_000, weather: 3_600_000 },
+    }),
+  ).toEqual({ intervals: { services: 5_000, nowPlaying: 2_000, weather: 3_600_000 } });
 });
 
 test("rejects a non-URL gateway baseUrl", () => {

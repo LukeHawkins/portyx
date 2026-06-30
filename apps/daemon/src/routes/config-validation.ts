@@ -46,6 +46,20 @@ function validateLocation(value: unknown): SettingsPatch["location"] {
   return out;
 }
 
+/**
+ * Allowed range per interval (ms). A hard floor of 1s keeps a hostile/typo'd
+ * PATCH from making the daemon scan many times a second forever; the per-key
+ * ceiling keeps a "refresh" interval from drifting so long it's effectively off
+ * (and bounds the gap a fresh GET can be stale by). Weather is allowed to run
+ * much slower than the hot loops.
+ */
+const INTERVAL_BOUNDS: Record<"services" | "nowPlaying" | "weather", { min: number; max: number }> =
+  {
+    services: { min: 1_000, max: 300_000 }, // 1s … 5min
+    nowPlaying: { min: 1_000, max: 300_000 }, // 1s … 5min
+    weather: { min: 1_000, max: 21_600_000 }, // 1s … 6h
+  };
+
 function validateIntervals(value: unknown): SettingsPatch["intervals"] {
   if (!isObject(value)) throw new ValidationError("intervals must be an object");
   const out: NonNullable<SettingsPatch["intervals"]> = {};
@@ -54,7 +68,10 @@ function validateIntervals(value: unknown): SettingsPatch["intervals"] {
       throw new ValidationError(`unknown intervals field: ${key}`);
     }
     const ms = assertFiniteNumber(value[key], `intervals.${key}`);
-    if (ms < 250) throw new ValidationError(`intervals.${key} must be >= 250ms`);
+    const { min, max } = INTERVAL_BOUNDS[key];
+    if (ms < min || ms > max) {
+      throw new ValidationError(`intervals.${key} must be between ${min}ms and ${max}ms`);
+    }
     out[key] = ms;
   }
   return out;

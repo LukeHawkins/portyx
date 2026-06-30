@@ -123,15 +123,31 @@ test("location form rejects non-numeric lat — no PATCH is sent", () => {
   expect(patchCalls).toHaveLength(0);
 });
 
-test("intervals form rejects sub-250ms values — no PATCH is sent", () => {
+test("intervals form rejects below-floor values — no PATCH is sent", () => {
   fetchStub.mockClear();
   renderDialog();
 
   const svcInput = screen.getByLabelText<HTMLInputElement>("Services (s)");
-  // 0.1s = 100ms, below the 250ms minimum
-  fireEvent.change(svcInput, { target: { value: "0.1" } });
+  // 0.5s = 500ms, below the 1s floor.
+  fireEvent.change(svcInput, { target: { value: "0.5" } });
   const form = svcInput.closest("form");
   expect(form).toBeTruthy();
+  fireEvent.submit(form as HTMLFormElement);
+
+  const patchCalls = fetchStub.mock.calls.filter(
+    ([, opts]) => (opts as RequestInit | undefined)?.method === "PATCH",
+  );
+  expect(patchCalls).toHaveLength(0);
+});
+
+test("intervals form rejects above-ceiling hot-loop values — no PATCH is sent", () => {
+  fetchStub.mockClear();
+  renderDialog();
+
+  const npInput = screen.getByLabelText<HTMLInputElement>("Now Playing (s)");
+  // 600s = 10min, above the 5min (300s) ceiling for the hot loops.
+  fireEvent.change(npInput, { target: { value: "600" } });
+  const form = npInput.closest("form");
   fireEvent.submit(form as HTMLFormElement);
 
   const patchCalls = fetchStub.mock.calls.filter(

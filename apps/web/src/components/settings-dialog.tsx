@@ -195,15 +195,11 @@ function IntervalsSection({
     const svcMs = Number(services) * 1000;
     const npMs = Number(nowPlaying) * 1000;
     const wxMs = Number(weather) * 1000;
-    if (
-      !Number.isFinite(svcMs) ||
-      svcMs < 250 ||
-      !Number.isFinite(npMs) ||
-      npMs < 250 ||
-      !Number.isFinite(wxMs) ||
-      wxMs < 250
-    )
-      return;
+    // Mirror the daemon's bounds (config-validation.ts) so a bad value is caught
+    // here rather than bouncing off a 400: 1s floor for all, 5min ceiling for the
+    // hot loops, 6h for weather.
+    const inRange = (ms: number, max: number) => Number.isFinite(ms) && ms >= 1000 && ms <= max;
+    if (!inRange(svcMs, 300_000) || !inRange(npMs, 300_000) || !inRange(wxMs, 21_600_000)) return;
     onPatch({ intervals: { services: svcMs, nowPlaying: npMs, weather: wxMs } });
   }
 
@@ -240,7 +236,9 @@ function IntervalsSection({
             </div>
           ))}
         </div>
-        <p className="text-[0.65rem] text-muted-foreground/60">Minimum 0.25 s for each.</p>
+        <p className="text-[0.65rem] text-muted-foreground/60">
+          1 s minimum. Max 300 s for services / now playing, 6 h for weather.
+        </p>
         <div className="flex justify-end">
           <SaveButton pending={pending} />
         </div>
