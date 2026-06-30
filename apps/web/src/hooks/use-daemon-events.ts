@@ -19,30 +19,48 @@ import { useEffect } from "react";
 export function useDaemonEvents(): void {
   const queryClient = useQueryClient();
   const setTheme = useUiStore((s) => s.setTheme);
+  const setConnected = useUiStore((s) => s.setConnected);
 
   useEffect(() => {
     // No EventSource in non-browser environments (e.g. the test renderer) — skip.
     if (typeof EventSource === "undefined") return;
     const source = new EventSource("/api/events");
 
-    source.addEventListener("config", (event) => {
-      const config = JSON.parse(event.data) as PortyxConfig;
+    // Parse one frame's `data`, ignoring it if malformed: a single bad/truncated
+    // frame must never throw out of the listener and silently drop the channel.
+    const on = <T>(type: string, apply: (data: T) => void) =>
+      source.addEventListener(type, (event) => {
+        let data: T;
+        try {
+          data = JSON.parse((event as MessageEvent).data) as T;
+        } catch {
+          return;
+        }
+        apply(data);
+      });
+
+    on<PortyxConfig>("config", (config) => {
       queryClient.setQueryData<PortyxConfig>(["config"], config);
       setTheme(config.settings.theme);
     });
-    source.addEventListener("services", (event) => {
-      queryClient.setQueryData<ServicesResponse>(["services"], JSON.parse(event.data));
-    });
-    source.addEventListener("shortcuts", (event) => {
-      queryClient.setQueryData<ShortcutsResponse>(["shortcuts"], JSON.parse(event.data));
-    });
-    source.addEventListener("nowplaying", (event) => {
-      queryClient.setQueryData<NowPlayingState>(["nowplaying"], JSON.parse(event.data));
-    });
-    source.addEventListener("weather", (event) => {
-      queryClient.setQueryData<WeatherState>(["weather"], JSON.parse(event.data));
-    });
+    on<ServicesResponse>("services", (data) =>
+      queryClient.setQueryData<ServicesResponse>(["services"], data),
+    );
+    on<ShortcutsResponse>("shortcuts", (data) =>
+      queryClient.setQueryData<ShortcutsResponse>(["shortcuts"], data),
+    );
+    on<NowPlayingState>("nowplaying", (data) =>
+      queryClient.setQueryData<NowPlayingState>(["nowplaying"], data),
+    );
+    on<WeatherState>("weather", (data) =>
+      queryClient.setQueryData<WeatherState>(["weather"], data),
+    );
+
+    // Track connection state for the offline indicator. EventSource reconnects on
+    // its own after an error; `onopen` fires again on a successful reconnect.
+    source.onopen = () => setConnected(true);
+    source.onerror = () => setConnected(false);
 
     return () => source.close();
-  }, [queryClient, setTheme]);
+  }, [queryClient, setTheme, setConnected]);
 }

@@ -1,0 +1,123 @@
+import { afterEach, beforeEach, expect, test } from "bun:test";
+import type { PortyxConfig, ServicesResponse } from "@shared";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { renderHook } from "@testing-library/react";
+import { useUiStore } from "@web/store/ui";
+import type { ReactNode } from "react";
+import { useDaemonEvents } from "./use-daemon-events";
+
+/** A controllable EventSource stand-in: capture listeners, emit frames by hand. */
+class FakeEventSource {
+  static last: FakeEventSource | null = null;
+  url: string;
+  onopen: (() => void) | null = null;
+  onerror: (() => void) | null = null;
+  closed = false;
+  private readonly listeners = new Map<string, (event: { data: string }) => void>();
+
+  constructor(url: string) {
+    this.url = url;
+    FakeEventSource.last = this;
+  }
+
+  addEventListener(type: string, cb: (event: { data: string }) => void) {
+    this.listeners.set(type, cb);
+  }
+
+  close() {
+    this.closed = true;
+  }
+
+  /** Test helper: deliver a named event with a raw `data` payload. */
+  emit(type: string, data: string) {
+    this.listeners.get(type)?.({ data });
+  }
+}
+
+const sampleConfig: PortyxConfig = {
+  services: [],
+  shortcuts: [],
+  settings: {
+    theme: "light",
+    wallpaper: null,
+    location: { lat: 0, lon: 0, label: "Nowhere" },
+    intervals: { services: 5000, nowPlaying: 2000, weather: 900000 },
+    gateway: { baseUrl: "http://localhost:8787" },
+  },
+};
+
+let originalEventSource: unknown;
+let queryClient: QueryClient;
+
+beforeEach(() => {
+  originalEventSource = (globalThis as { EventSource?: unknown }).EventSource;
+  (globalThis as { EventSource?: unknown }).EventSource = FakeEventSource;
+  FakeEventSource.last = null;
+  queryClient = new QueryClient();
+  useUiStore.setState({ theme: "dark", connected: true });
+});
+
+afterEach(() => {
+  (globalThis as { EventSource?: unknown }).EventSource = originalEventSource;
+});
+
+function mountHook() {
+  const wrapper = ({ children }: { children: ReactNode }) => (
+    <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+  );
+  return renderHook(() => useDaemonEvents(), { wrapper });
+}
+
+test("folds a config frame into the cache and syncs the theme", () => {
+  mountHook();
+  FakeEventSource.last?.emit("config", JSON.stringify(sampleConfig));
+
+  expect(queryClient.getQueryData<PortyxConfig>(["config"])).toEqual(sampleConfig);
+  expect(useUiStore.getState().theme).toBe("light");
+});
+
+test("applies a services frame", () => {
+  mountHook();
+  const payload: ServicesResponse = {
+    services: [{ port: 3000, name: "Dev", online: true, pinned: true, autoDiscovered: true }],
+  };
+  FakeEventSource.last?.emit("services", JSON.stringify(payload));
+  expect(queryClient.getQueryData<ServicesResponse>(["services"])).toEqual(payload);
+});
+
+test("swallows a malformed frame without applying or throwing", () => {
+  mountHook();
+  // A good frame lands…
+  FakeEventSource.last?.emit("services", JSON.stringify({ services: [] }));
+  // …a malformed one is ignored (no throw, prior data preserved).
+  expect(() => FakeEventSource.last?.emit("services", "{not json")).not.toThrow();
+  expect(queryClient.getQueryData<ServicesResponse>(["services"])).toEqual({ services: [] });
+});
+
+test("a malformed config frame doesn't clobber the theme", () => {
+  mountHook();
+  FakeEventSource.last?.emit("config", JSON.stringify(sampleConfig));
+  expect(useUiStore.getState().theme).toBe("light");
+  FakeEventSource.last?.emit("config", "garbage");
+  // Still the last good theme; the bad frame was dropped.
+  expect(useUiStore.getState().theme).toBe("light");
+});
+
+test("tracks connection state via onopen / onerror", () => {
+  mountHook();
+  const source = FakeEventSource.last;
+  expect(source).not.toBeNull();
+
+  source?.onerror?.();
+  expect(useUiStore.getState().connected).toBe(false);
+
+  source?.onopen?.();
+  expect(useUiStore.getState().connected).toBe(true);
+});
+
+test("closes the EventSource on unmount", () => {
+  const { unmount } = mountHook();
+  const source = FakeEventSource.last;
+  unmount();
+  expect(source?.closed).toBe(true);
+});

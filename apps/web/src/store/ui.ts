@@ -18,6 +18,9 @@ interface UiState {
   theme: Theme;
   toggleTheme: () => void;
   setTheme: (theme: Theme) => void;
+  /** Whether the SSE channel to the daemon is currently open (offline indicator). */
+  connected: boolean;
+  setConnected: (connected: boolean) => void;
 }
 
 /**
@@ -39,4 +42,8 @@ export const useUiStore = create<UiState>((set) => ({
     persistTheme(theme);
     set({ theme });
   },
+  // Optimistically connected: the SSE hook flips this false on error, true on open,
+  // so a stale "offline" never flashes before the channel has even tried to open.
+  connected: true,
+  setConnected: (connected) => set({ connected }),
 }));
