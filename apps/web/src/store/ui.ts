@@ -5,6 +5,7 @@ type Theme = "dark" | "light";
 /** Where the chosen theme persists (also read by the no-flash script in index.html). */
 const STORAGE_KEY = "portyx.theme";
 const LABELS_KEY = "portyx.showShortcutLabels";
+const SWEEP_KEY = "portyx.showClockSweep";
 
 function readStoredTheme(): Theme {
   if (typeof localStorage === "undefined") return "dark";
@@ -32,6 +33,12 @@ interface UiState {
   /** Whether the Shortcuts rail (and Pinned tile) are in edit mode. */
   shortcutsEditing: boolean;
   setShortcutsEditing: (v: boolean) => void;
+  /** Shortcut ID being dragged from the Pinned tile (cross-tile DnD into the shortcuts rail). */
+  draggingPinnedId: string | null;
+  setDraggingPinnedId: (id: string | null) => void;
+  /** Whether the ambient clock sweep effect is shown on the centre tile. Persists to localStorage. */
+  showClockSweep: boolean;
+  setShowClockSweep: (v: boolean) => void;
 }
 
 /**
@@ -70,4 +77,14 @@ export const useUiStore = create<UiState>((set) => ({
   },
   shortcutsEditing: false,
   setShortcutsEditing: (v) => set({ shortcutsEditing: v }),
+  draggingPinnedId: null,
+  setDraggingPinnedId: (id) => set({ draggingPinnedId: id }),
+  showClockSweep:
+    typeof localStorage !== "undefined"
+      ? localStorage.getItem(SWEEP_KEY) !== "false"
+      : true,
+  setShowClockSweep: (v) => {
+    if (typeof localStorage !== "undefined") localStorage.setItem(SWEEP_KEY, String(v));
+    set({ showClockSweep: v });
+  },
 }));

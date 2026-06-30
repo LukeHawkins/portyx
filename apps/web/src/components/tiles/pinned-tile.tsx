@@ -1,6 +1,7 @@
 import type { ShortcutsResponse } from "@shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ShortcutIcon } from "@web/components/tiles/shortcuts-tile";
+import { ShortcutForm, ShortcutIcon } from "@web/components/tiles/shortcuts-tile";
+import { FormModal } from "@web/components/ui/form-modal";
 import { GlassCard, TileHeader } from "@web/components/ui/glass-card";
 import { fetchShortcuts, launchShortcut, reorderShortcuts, updateShortcut } from "@web/lib/api";
 import { useUiStore } from "@web/store/ui";
@@ -11,7 +12,8 @@ import { type CSSProperties, useRef, useState } from "react";
  * The pinned quick-launch strip (centre column, DESIGN.md §8): a single row of
  * the shortcuts flagged `pinned`, icon-only for fast launch. Reads the same
  * SSE-fed `shortcuts` cache as the rail. In edit mode (shared via UI store with
- * ShortcutsTile) each item shows an unpin badge and is drag-reorderable.
+ * ShortcutsTile) each item shows an unpin badge and is drag-reorderable; items
+ * can also be dragged into the shortcuts rail to unpin them.
  */
 export function PinnedTile({ style }: { style?: CSSProperties }) {
   const queryClient = useQueryClient();
@@ -20,6 +22,7 @@ export function PinnedTile({ style }: { style?: CSSProperties }) {
   const pinned = allShortcuts.filter((s) => s.pinned);
   const editing = useUiStore((s) => s.shortcutsEditing);
   const openModalById = useUiStore((s) => s.openModalById);
+  const setDraggingPinnedId = useUiStore((s) => s.setDraggingPinnedId);
 
   const launch = useMutation({ mutationFn: (id: string) => launchShortcut(id) });
   const edit = useMutation({
@@ -29,6 +32,9 @@ export function PinnedTile({ style }: { style?: CSSProperties }) {
 
   const dragId = useRef<string | null>(null);
   const [dragOverId, setDragOverId] = useState<string | null>(null);
+  const [form, setForm] = useState<string | null>(null);
+
+  const editTarget = form ? pinned.find((s) => s.id === form) : undefined;
 
   function handleDrop(targetId: string) {
     const fromId = dragId.current;
@@ -40,59 +46,82 @@ export function PinnedTile({ style }: { style?: CSSProperties }) {
   }
 
   return (
-    <GlassCard className="flex flex-col gap-4 p-6" style={style}>
-      <TileHeader label="Quick Launch" icon={<Pin className="size-3.5" />} />
-      {pinned.length === 0 ? (
-        <p className="py-2 text-muted-foreground/70 text-sm">
-          Pin a shortcut in the rail for quick launch
-        </p>
-      ) : (
-        <div className="flex flex-wrap gap-3">
-          {pinned.map((s) => (
-            <div
-              key={s.id}
-              className="relative"
-              draggable={editing}
-              onDragStart={() => { dragId.current = s.id; }}
-              onDragOver={(e) => { if (editing) { e.preventDefault(); setDragOverId(s.id); } }}
-              onDragLeave={() => setDragOverId(null)}
-              onDrop={(e) => { e.preventDefault(); handleDrop(s.id); }}
-              onDragEnd={() => { dragId.current = null; setDragOverId(null); }}
-            >
-              <button
-                type="button"
-                onClick={() => {
-                  if (editing) return;
-                  if (s.kind === "utility") openModalById(s.target);
-                  else launch.mutate(s.id);
+    <>
+      <GlassCard className="flex flex-col gap-4 p-6" style={style}>
+        <TileHeader label="Quick Launch" icon={<Pin className="size-3.5" />} />
+        {pinned.length === 0 ? (
+          <p className="py-2 text-muted-foreground/70 text-sm">
+            Pin a shortcut in the rail for quick launch
+          </p>
+        ) : (
+          <div className="flex flex-wrap gap-3">
+            {pinned.map((s) => (
+              <div
+                key={s.id}
+                className="relative"
+                draggable={editing}
+                onDragStart={() => {
+                  dragId.current = s.id;
+                  setDraggingPinnedId(s.id);
                 }}
-                disabled={editing ? false : launch.isPending || edit.isPending}
-                aria-label={`Launch ${s.name}`}
-                title={s.name}
-                className={`grid size-11 place-items-center rounded-xl border bg-foreground/[0.04] transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40 disabled:opacity-50 ${
-                  dragOverId === s.id
-                    ? "border-accent/60 ring-2 ring-accent/40"
-                    : `border-border ${editing ? "cursor-grab" : "hover:-translate-y-0.5 hover:border-accent/30 hover:bg-foreground/[0.07]"}`
-                }`}
+                onDragOver={(e) => { if (editing) { e.preventDefault(); setDragOverId(s.id); } }}
+                onDragLeave={() => setDragOverId(null)}
+                onDrop={(e) => { e.preventDefault(); handleDrop(s.id); }}
+                onDragEnd={() => {
+                  dragId.current = null;
+                  setDragOverId(null);
+                  setDraggingPinnedId(null);
+                }}
               >
-                <ShortcutIcon shortcut={s} />
-              </button>
-              {editing && (
                 <button
                   type="button"
-                  onClick={() => edit.mutate(() => updateShortcut(s.id, { pinned: false }))}
-                  disabled={edit.isPending}
-                  aria-label={`Unpin ${s.name}`}
-                  className="-right-1 -top-1 absolute grid size-5 place-items-center rounded-full border border-border bg-background text-muted-foreground shadow-sm transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
+                  onClick={() => {
+                    if (editing) { setForm(s.id); return; }
+                    if (s.kind === "utility") openModalById(s.target);
+                    else launch.mutate(s.id);
+                  }}
+                  disabled={editing ? false : launch.isPending || edit.isPending}
+                  aria-label={editing ? `Edit ${s.name}` : `Launch ${s.name}`}
+                  title={s.name}
+                  className={`grid size-11 place-items-center rounded-xl border bg-foreground/[0.04] transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40 disabled:opacity-50 ${
+                    dragOverId === s.id
+                      ? "border-accent/60 ring-2 ring-accent/40"
+                      : `border-border ${editing ? "cursor-grab hover:-translate-y-0.5 hover:border-accent/30 hover:bg-foreground/[0.07]" : "hover:-translate-y-0.5 hover:border-accent/30 hover:bg-foreground/[0.07]"}`
+                  }`}
                 >
-                  <X className="size-3" />
+                  <ShortcutIcon shortcut={s} />
                 </button>
-              )}
-            </div>
-          ))}
-        </div>
+                {editing && (
+                  <button
+                    type="button"
+                    onClick={() => edit.mutate(() => updateShortcut(s.id, { pinned: false }))}
+                    disabled={edit.isPending}
+                    aria-label={`Unpin ${s.name}`}
+                    className="-right-1 -top-1 absolute grid size-5 place-items-center rounded-full border border-border bg-background text-muted-foreground shadow-sm transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
+                  >
+                    <X className="size-3" />
+                  </button>
+                )}
+              </div>
+            ))}
+          </div>
+        )}
+      </GlassCard>
+
+      {editTarget && (
+        <FormModal title={`Edit ${editTarget.name}`} onClose={() => setForm(null)} maxWidth="max-w-md">
+          <ShortcutForm
+            key={editTarget.id}
+            shortcut={editTarget}
+            busy={edit.isPending}
+            onSubmit={(input) => {
+              edit.mutate(() => updateShortcut(editTarget.id, input));
+              setForm(null);
+            }}
+          />
+        </FormModal>
       )}
-    </GlassCard>
+    </>
   );
 }
 

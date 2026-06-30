@@ -43,6 +43,8 @@ export function ShortcutsTile({ style }: { style?: CSSProperties }) {
 
   const editing = useUiStore((s) => s.shortcutsEditing);
   const setEditing = useUiStore((s) => s.setShortcutsEditing);
+  const draggingPinnedId = useUiStore((s) => s.draggingPinnedId);
+  const setDraggingPinnedId = useUiStore((s) => s.setDraggingPinnedId);
   // Which form is open: "add" for a new shortcut, a shortcut id to edit, or null.
   const [form, setForm] = useState<"add" | string | null>(null);
   // Drag-and-drop state (edit mode only).
@@ -59,17 +61,20 @@ export function ShortcutsTile({ style }: { style?: CSSProperties }) {
   }
 
   function handleDrop(targetId: string, targetCategory: string) {
-    const fromId = dragId.current;
+    const fromId = dragId.current ?? draggingPinnedId;
     if (!fromId || fromId === targetId) { setDragOverId(null); return; }
     const fromItem = shortcuts.find((s) => s.id === fromId);
     if (!fromItem) { setDragOverId(null); return; }
-    if (fromItem.category === targetCategory) {
+    if (fromItem.pinned) {
+      mutation.mutate(() => updateShortcut(fromId, { pinned: false, category: targetCategory }));
+    } else if (fromItem.category === targetCategory) {
       mutation.mutate(() => reorderShortcuts(computeReorder(shortcuts.map((s) => s.id), fromId, targetId)));
     } else {
       mutation.mutate(() => updateShortcut(fromId, { category: targetCategory }));
     }
     dragId.current = null;
     setDragOverId(null);
+    setDraggingPinnedId(null);
   }
 
   const modalTitle = editTarget ? `Edit ${editTarget.name}` : "Add Shortcut";
@@ -352,7 +357,7 @@ function hueFromString(value: string): number {
   return hash;
 }
 
-interface ShortcutFormProps {
+export interface ShortcutFormProps {
   /** The shortcut being edited, or undefined when adding. */
   shortcut?: ShortcutView;
   busy: boolean;
@@ -360,7 +365,7 @@ interface ShortcutFormProps {
 }
 
 /** Add/edit form: kind toggle, target/utility picker, optional name + icon + category. */
-function ShortcutForm({ shortcut, busy, onSubmit }: ShortcutFormProps) {
+export function ShortcutForm({ shortcut, busy, onSubmit }: ShortcutFormProps) {
   const [kind, setKind] = useState<ShortcutKind>(shortcut?.kind ?? "url");
   const [target, setTarget] = useState(shortcut?.target ?? "");
   const [name, setName] = useState(shortcut?.name ?? "");
