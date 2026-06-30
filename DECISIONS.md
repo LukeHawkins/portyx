@@ -166,7 +166,7 @@ The dashboard has a top-centre glass pill (`ControlsStrip`) with a theme toggle 
 
 **Theme sync architecture — dual write, SSE convergence.** Theme lives in two places: `localStorage` (read instantly on load for a no-flash first paint, and as offline fallback) *and* the daemon config (`settings.theme`). `ControlsStrip` calls both `useUiStore.toggleTheme()` (updates localStorage + React state immediately) and `patchConfig({ theme })` (persists to the daemon + broadcasts over SSE). `useDaemonEvents` now calls `useUiStore.setTheme(config.settings.theme)` whenever a `config` SSE event arrives, so every open tab converges to the daemon's stored theme. **Why:** the dual-write gives instant UX (no waiting for the daemon) while still propagating the choice across tabs/sessions.
 
-**Settings dialog pattern:** each section (Wallpaper, Location, Intervals, Gateway) calls `mutation.mutate` directly (no wrapper) with a `SettingsPatch`; on success the mutation's `onSuccess` updates the TanStack Query cache immediately, then the SSE echo updates it again (idempotent). Wallpaper selection is immediate (no Save button); the three form sections each have an explicit Save button. Validation rejects non-finite numbers and intervals < 250 ms before calling the mutation.
+**Settings dialog pattern:** each section (Wallpaper, Location, Intervals, Gateway) calls `mutation.mutate` directly (no wrapper) with a `SettingsPatch`; on success the mutation's `onSuccess` updates the TanStack Query cache immediately, then the SSE echo updates it again (idempotent). Wallpaper selection is immediate (no Save button); the three form sections each have an explicit Save button. Validation rejects non-finite numbers and intervals < 250 ms before calling the mutation. The Location section also has a separate `detectMutation` (local to `LocationSection`) for the "Auto-detect from IP" button — it needs to imperatively update the form's controlled inputs on success, which the shared `onPatch` prop cannot do.
 
 ## Now Playing: SSE debounce excludes position, client interpolates (Phase 6)
 
@@ -182,6 +182,16 @@ The dashboard has a top-centre glass pill (`ControlsStrip`) with a theme toggle 
 
 **Rejected:** pushing every poll incl. elapsed (busy channel); base64 artwork over SSE (payload bloat); a non-optimistic play button (slow if the player lags reporting `playbackRate`).
 
+## Weather location: daemon-side IP geolocation, not browser Geolocation API
+
+Location auto-detection calls `ip-api.com/json` from the daemon (`apps/daemon/src/services/geo-detect.ts`, `detectLocationByIp()`), not the browser's `navigator.geolocation`. **Why daemon-side:** the daemon is always-on and has internet access; calling from the browser would require a user permission prompt on every browser that opens the tab, and would only work while a tab is open. The daemon call is silent, requires no user interaction, and works correctly even when no tab is open.
+
+**Startup sentinel:** at daemon boot (`index.ts`), if the stored location matches the exact London install defaults (`lat: 51.5074, lon: -0.1278`), auto-detect fires once and patches the config. This is a heuristic (exact coord comparison, no explicit "user has set this" flag) — acceptable for a personal tool. Once any value is changed (even to nearby coords), the sentinel never fires again. The `store` singleton is exported from `app.ts` to allow `index.ts` to read and patch config before the HTTP server starts accepting requests.
+
+**On-demand route:** `POST /api/config/detect-location` detects and patches in one call (503 if ip-api.com is unreachable). The settings dialog's Location section has an "Auto-detect from IP" button that calls this endpoint, updates the TanStack Query cache, and repopulates the form fields — matching the existing mutation pattern but with a separate `detectMutation` local to `LocationSection` (it also needs to imperatively update the form's controlled inputs, which the parent `onPatch` callback cannot do).
+
+**Rejected:** browser `navigator.geolocation` (permission prompt, tab-only); adding a `locationAutoDetected: boolean` settings flag to avoid the coord sentinel (schema churn for a one-time boot check); triggering a weather re-fetch after startup detection (the next 15-min cycle naturally picks up the new location; the WeatherService already clears stale data when location changes).
+
 ## Utility shortcuts: client-side launch, frontend-only registry (Phase 11)
 
 A third shortcut kind — `utility` — stores the `utilityId` (e.g. `"assistant"`) as its `target`. The daemon stores and CRUDs utility shortcuts identically to URL/app shortcuts; it skips the URL/app target validation for utilities and returns 400 for any `/launch` call (safety net — the frontend never calls launch for utilities). The daemon has no knowledge of what utilities exist.
@@ -193,6 +203,24 @@ Modal state lives in the Zustand UI store (`openModal: string | null`) — same 
 **Why client-side registry:** the daemon doesn't need to understand utility semantics — it's a generic launcher. Keeping the registry in the frontend means new utilities never require daemon or schema changes, just a frontend file.
 
 **Rejected:** a server-side utility endpoint (unnecessary coupling); a dedicated `utilityId` field (the existing `target` field already carries the identifier, keeping the schema minimal).
+
+## Shortcut icon override: structured prefix string, not a union type
+
+The `Shortcut.icon` field (`packages/shared/src/config.ts`) uses a plain string with a prefix convention: `"si:<slug>"` for Simple Icons, `"lucide:<Name>"` for Lucide icons. The field takes precedence over `iconUrl` (the daemon-fetched favicon). `null` clears the override; absent means fall through to `iconUrl` or the letter-glyph.
+
+**Why:** a union/discriminated type would be cleaner but would require a schema migration and daemon parsing logic for what is ultimately a display-only field. The prefix string is trivially validated (`str.startsWith("si:")`) and passes unchanged through JSON — the daemon stores it opaquely, the frontend interprets it. If a third icon source is ever added, a new prefix is enough.
+
+**Simple Icons are lazy-loaded.** The full `simple-icons` package is a dynamic `import('simple-icons')` Vite chunk, loaded once on first picker open and cached at module level in `apps/web/src/lib/si-icons.ts`. Lucide icons are a curated static list (`apps/web/src/lib/lucide-icons.ts`, ~70 icons) tree-shaken at build time.
+
+**Rejected:** a separate `iconType` discriminator field (adds schema width for a frontend-only concern); embedding SVG bytes in the JSON (bloat; SI slugs are the stable identity).
+
+## Pinned shortcuts are hidden from the shortcuts rail
+
+When a shortcut is marked `pinned: true`, it is **excluded from the right-rail grid** (grouped by category) and shown only in the Pinned tile (centre column). This is the default behaviour, not an option.
+
+**Why:** a pinned shortcut already has the most prominent slot. Showing it in both places is noise and doubles the visual weight of that entry. The category grouping in the rail is for *browsing* shortcuts; pinned is for *instant launch* — these are mutually exclusive roles.
+
+**Rejected:** showing pinned items in both places (redundant, clutters category groups).
 
 ## SSE connection is visibility-gated on the client (perf audit)
 
