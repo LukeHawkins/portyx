@@ -2,6 +2,7 @@ import type { WeatherDay, WeatherResponse } from "@shared";
 import { useQuery } from "@tanstack/react-query";
 import { GlassCard, TileHeader } from "@web/components/ui/glass-card";
 import { fetchWeather } from "@web/lib/api";
+import { cn } from "@web/lib/utils";
 import { Cloud, CloudDrizzle, CloudRain, CloudSnow, CloudSun, Sun, Zap } from "lucide-react";
 import type { ComponentType, CSSProperties } from "react";
 
@@ -11,12 +12,12 @@ import type { ComponentType, CSSProperties } from "react";
  * Data is pushed via SSE from the daemon's WeatherService; this component reads
  * the TanStack Query cache that `useDaemonEvents` keeps live.
  */
-export function WeatherTile({ style }: { style?: CSSProperties }) {
+export function WeatherTile({ style, className }: { style?: CSSProperties; className?: string }) {
   const query = useQuery({ queryKey: ["weather"], queryFn: fetchWeather });
   const weather = query.data?.weather ?? null;
 
   return (
-    <GlassCard className="flex flex-col gap-4 p-6" style={style}>
+    <GlassCard className={cn("flex flex-col gap-4 p-6", className)} style={style}>
       <TileHeader
         label="Weather"
         icon={<Sun className="size-3.5" />}

@@ -5,6 +5,7 @@ import { FormModal } from "@web/components/ui/form-modal";
 import { GlassCard, TileHeader } from "@web/components/ui/glass-card";
 import { fetchShortcuts, launchShortcut, reorderShortcuts, updateShortcut } from "@web/lib/api";
 import { useUiStore } from "@web/store/ui";
+import { cn } from "@web/lib/utils";
 import { Pin, X } from "lucide-react";
 import { type CSSProperties, useRef, useState } from "react";
 
@@ -15,7 +16,7 @@ import { type CSSProperties, useRef, useState } from "react";
  * ShortcutsTile) each item shows an unpin badge and is drag-reorderable; items
  * can also be dragged into the shortcuts rail to unpin them.
  */
-export function PinnedTile({ style }: { style?: CSSProperties }) {
+export function PinnedTile({ style, className }: { style?: CSSProperties; className?: string }) {
   const queryClient = useQueryClient();
   const query = useQuery({ queryKey: ["shortcuts"], queryFn: fetchShortcuts });
   const allShortcuts = query.data?.shortcuts ?? [];
@@ -47,7 +48,7 @@ export function PinnedTile({ style }: { style?: CSSProperties }) {
 
   return (
     <>
-      <GlassCard className="flex flex-col gap-4 p-6" style={style}>
+      <GlassCard className={cn("flex flex-col gap-4 p-6", className)} style={style}>
         <TileHeader label="Quick Launch" icon={<Pin className="size-3.5" />} />
         {pinned.length === 0 ? (
           <p className="py-2 text-muted-foreground/70 text-sm">

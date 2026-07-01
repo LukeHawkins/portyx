@@ -15,6 +15,7 @@ import {
 } from "@web/lib/api";
 import { LUCIDE_ICONS } from "@web/lib/lucide-icons";
 import { useSIIcon } from "@web/lib/si-icons";
+import { cn } from "@web/lib/utils";
 import { BUILTIN_UTILITIES, findUtility } from "@web/lib/utilities";
 import { useUiStore } from "@web/store/ui";
 import { Check, ChevronDown, LayoutGrid, MoreHorizontal, Plus, X } from "lucide-react";
@@ -28,7 +29,7 @@ import { createPortal } from "react-dom";
  * edit / remove. Display name + icon are resolved by the daemon and pushed over
  * SSE; name/icon overrides win over the auto-fetched values.
  */
-export function ShortcutsTile({ style }: { style?: CSSProperties }) {
+export function ShortcutsTile({ style, className }: { style?: CSSProperties; className?: string }) {
   const queryClient = useQueryClient();
   const query = useQuery({ queryKey: ["shortcuts"], queryFn: fetchShortcuts });
   const shortcuts = query.data?.shortcuts ?? [];
@@ -82,7 +83,7 @@ export function ShortcutsTile({ style }: { style?: CSSProperties }) {
 
   return (
     <>
-      <GlassCard className="flex min-h-0 flex-col gap-5 p-6" style={style}>
+      <GlassCard className={cn("flex min-h-0 flex-col gap-5 p-6", className)} style={style}>
         <TileHeader
           label="Shortcuts"
           icon={<LayoutGrid className="size-3.5" />}

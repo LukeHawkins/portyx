@@ -208,20 +208,58 @@
   min-height: 0;
 }
 
-@media (max-width: 60rem) {
-  /* Narrow viewports: stack the rails under the centre rather than overflow. */
+/* --- Tablet layout: 641px–1100px ----------------------------------------
+   Two-column grid. Flatten the three wrapper containers with display:contents
+   so the individual tiles become direct grid children, then set order to
+   produce: Pinned (full-width) → Clock | Shortcuts → Weather | NowPlaying →
+   Todo | Ports. */
+@media (40.0625rem <= width <= 68.75rem) {
+  .bento {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    height: auto;
+    min-height: 100dvh;
+  }
+  .bento-left,
+  .bento-centre,
+  .bento-centre-top {
+    display: contents;
+  }
+  body {
+    overflow: auto;
+  }
+  .tile-pinned      { order: 1; grid-column: 1 / -1; }
+  .tile-clock       { order: 2; }
+  .tile-shortcuts   { order: 3; }
+  .tile-weather     { order: 4; }
+  .tile-now-playing { order: 5; }
+  .tile-todo        { order: 6; }
+  .tile-services    { order: 7; }
+}
+
+/* --- Mobile layout: ≤640px -----------------------------------------------
+   Single column. Same flatten trick, then order matches the user's preferred
+   sequence: Quick Launch → Time → Shortcuts → Weather → Now Playing → Todo → Ports. */
+@media (max-width: 40rem) {
   .bento {
     grid-template-columns: 1fr;
     height: auto;
     min-height: 100dvh;
   }
-  /* No fixed column height to divide, so let the two left tiles size to content. */
-  .bento-left {
-    grid-template-rows: auto auto;
+  .bento-left,
+  .bento-centre,
+  .bento-centre-top {
+    display: contents;
   }
   body {
     overflow: auto;
   }
+  .tile-pinned      { order: 1; }
+  .tile-clock       { order: 2; }
+  .tile-shortcuts   { order: 3; }
+  .tile-weather     { order: 4; }
+  .tile-now-playing { order: 5; }
+  .tile-todo        { order: 6; }
+  .tile-services    { order: 7; }
 }
 
 /* --- Glass surface (DESIGN.md §2) --------------------------------------- */

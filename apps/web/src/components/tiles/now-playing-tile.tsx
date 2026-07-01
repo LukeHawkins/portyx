@@ -2,6 +2,7 @@ import type { NowPlayingState, NowPlayingTrack } from "@shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { GlassCard, TileHeader } from "@web/components/ui/glass-card";
 import { controlNowPlaying, fetchNowPlaying } from "@web/lib/api";
+import { cn } from "@web/lib/utils";
 import { Music, Pause, Play, SkipBack, SkipForward } from "lucide-react";
 import { type CSSProperties, useEffect, useState } from "react";
 
@@ -13,7 +14,7 @@ import { type CSSProperties, useEffect, useState } from "react";
  * locally between pushes so it advances smoothly without busy polling. Content
  * cross-fades on track change (DESIGN.md §6).
  */
-export function NowPlayingTile({ style }: { style?: CSSProperties }) {
+export function NowPlayingTile({ style, className }: { style?: CSSProperties; className?: string }) {
   const queryClient = useQueryClient();
   const query = useQuery({ queryKey: ["nowplaying"], queryFn: fetchNowPlaying });
   const track = query.data?.track ?? null;
@@ -33,7 +34,7 @@ export function NowPlayingTile({ style }: { style?: CSSProperties }) {
 
   return (
     <GlassCard
-      className={`flex flex-col gap-5 p-6 transition-opacity duration-500 ${track ? "" : "opacity-40"}`}
+      className={cn("flex flex-col gap-5 p-6 transition-opacity duration-500", track ? "" : "opacity-40", className)}
       style={style}
     >
       <TileHeader label="Now Playing" icon={<Music className="size-3.5" />} />

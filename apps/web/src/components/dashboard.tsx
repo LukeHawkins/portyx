@@ -22,14 +22,14 @@ export function Dashboard({ onSettingsOpen }: { onSettingsOpen: () => void }) {
   return (
     <main className="bento relative">
       <div className="bento-left">
-        <TodoTile style={stagger(0)} />
-        <ServicesTile style={stagger(1)} />
+        <TodoTile style={stagger(0)} className="tile-todo" />
+        <ServicesTile style={stagger(1)} className="tile-services" />
       </div>
 
       <div className="bento-centre">
-        <PinnedTile style={stagger(1)} />
+        <PinnedTile style={stagger(1)} className="tile-pinned" />
 
-        <GlassCard className="relative flex flex-col gap-6 p-8" style={stagger(2)}>
+        <GlassCard className="tile-clock relative flex flex-col gap-6 p-8" style={stagger(2)}>
           <ClockSweep />
           <div className="absolute top-4 right-4 z-10">
             <ControlsStrip onSettingsOpen={onSettingsOpen} />
@@ -39,12 +39,12 @@ export function Dashboard({ onSettingsOpen }: { onSettingsOpen: () => void }) {
         </GlassCard>
 
         <div className="bento-centre-top">
-          <WeatherTile style={stagger(3)} />
-          <NowPlayingTile style={stagger(3)} />
+          <WeatherTile style={stagger(3)} className="tile-weather" />
+          <NowPlayingTile style={stagger(3)} className="tile-now-playing" />
         </div>
       </div>
 
-      <ShortcutsTile style={stagger(1)} />
+      <ShortcutsTile style={stagger(1)} className="tile-shortcuts" />
     </main>
   );
 }

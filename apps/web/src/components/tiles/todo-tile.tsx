@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { FormModal } from "@web/components/ui/form-modal";
 import { GlassCard, TileHeader } from "@web/components/ui/glass-card";
 import { createTodo, fetchTodos, removeTodo, updateTodo } from "@web/lib/api";
+import { cn } from "@web/lib/utils";
 import { Check, ListTodo, Loader2, Plus, X } from "lucide-react";
 import { type CSSProperties, type FormEvent, useState } from "react";
 
@@ -16,7 +17,7 @@ import { type CSSProperties, type FormEvent, useState } from "react";
  * change lands in the daemon's local cache instantly and writes through to Reminders
  * in the background, so the list never stalls.
  */
-export function TodoTile({ style }: { style?: CSSProperties }) {
+export function TodoTile({ style, className }: { style?: CSSProperties; className?: string }) {
   const queryClient = useQueryClient();
   const query = useQuery({ queryKey: ["todos"], queryFn: fetchTodos });
   const [addOpen, setAddOpen] = useState(false);
@@ -37,7 +38,7 @@ export function TodoTile({ style }: { style?: CSSProperties }) {
 
   return (
     <>
-      <GlassCard className="flex min-h-0 flex-col gap-4 p-6" style={style}>
+      <GlassCard className={cn("flex min-h-0 flex-col gap-4 p-6", className)} style={style}>
         <TileHeader
           label="To Do"
           icon={<ListTodo className="size-3.5" />}

@@ -9,6 +9,7 @@ import {
   renameService,
   unpinService,
 } from "@web/lib/api";
+import { cn } from "@web/lib/utils";
 import { Check, ChevronRight, Folder, Pencil, Pin, PinOff, Plus, Server } from "lucide-react";
 import { type CSSProperties, type FormEvent, useEffect, useRef, useState } from "react";
 
@@ -19,7 +20,7 @@ import { type CSSProperties, type FormEvent, useEffect, useRef, useState } from 
  * Hover reveals pin / rename / group / unpin; the header `+` pins a service by port.
  * Services sharing a `group` are collapsed into an accordion, hidden by default.
  */
-export function ServicesTile({ style }: { style?: CSSProperties }) {
+export function ServicesTile({ style, className }: { style?: CSSProperties; className?: string }) {
   const queryClient = useQueryClient();
   const query = useQuery({ queryKey: ["services"], queryFn: fetchServices });
   const services = query.data?.services ?? [];
@@ -68,7 +69,7 @@ export function ServicesTile({ style }: { style?: CSSProperties }) {
 
   return (
     <>
-      <GlassCard className="flex min-h-0 flex-col gap-4 p-6" style={style}>
+      <GlassCard className={cn("flex min-h-0 flex-col gap-4 p-6", className)} style={style}>
         <TileHeader
           label="Localhost"
           icon={<Server className="size-3.5" />}
