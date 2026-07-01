@@ -91,6 +91,7 @@ export function ShortcutsTile({ style }: { style?: CSSProperties }) {
               {editing && (
                 <button
                   type="button"
+                  tabIndex={-1}
                   onClick={() => setForm("add")}
                   aria-label="Add a shortcut"
                   className="grid size-5 place-items-center rounded-md text-muted-foreground/80 transition-colors hover:bg-foreground/[0.06] hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
@@ -100,6 +101,7 @@ export function ShortcutsTile({ style }: { style?: CSSProperties }) {
               )}
               <button
                 type="button"
+                tabIndex={-1}
                 onClick={() => {
                   setEditing(!editing);
                   closeForm();
@@ -114,7 +116,7 @@ export function ShortcutsTile({ style }: { style?: CSSProperties }) {
           }
         />
 
-        <div className="-mr-2 flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto pr-2" data-shortcuts-content>
+        <div className="-mr-2 flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto pr-2">
           {query.isError ? (
             <Empty text="Daemon offline — retrying" />
           ) : query.isLoading ? (
@@ -279,6 +281,7 @@ function ShortcutItem({ shortcut, editing, busy, isDragOver, onLaunch, onEdit, o
       <button
         ref={btnRef}
         type="button"
+        tabIndex={3}
         onClick={editing ? onEdit : onLaunch}
         disabled={busy && !editing}
         aria-label={editing ? `Edit ${shortcut.name}` : `Launch ${shortcut.name}`}
@@ -299,6 +302,7 @@ function ShortcutItem({ shortcut, editing, busy, isDragOver, onLaunch, onEdit, o
       {editing && (
         <button
           type="button"
+          tabIndex={-1}
           onClick={onRemove}
           disabled={busy}
           aria-label={`Remove ${shortcut.name}`}

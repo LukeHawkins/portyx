@@ -17,8 +17,10 @@ import { ShortcutIcon } from "./tiles/shortcuts-tile";
 export function SearchBar() {
   const [value, setValue] = useState("");
   const [activeIndex, setActiveIndex] = useState(-1);
+  const [dismissed, setDismissed] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
   const formRef = useRef<HTMLFormElement>(null);
+  const dropdownRef = useRef<HTMLDivElement>(null);
   const openModalById = useUiStore((s) => s.openModalById);
 
   const { data } = useQuery({ queryKey: ["shortcuts"], queryFn: fetchShortcuts });
@@ -29,7 +31,7 @@ export function SearchBar() {
     ? allShortcuts.filter((s) => s.name.toLowerCase().includes(q)).slice(0, 6)
     : [];
 
-  const open = matches.length > 0;
+  const open = matches.length > 0 && !dismissed;
 
   // Reset active index when matches change.
   useEffect(() => { setActiveIndex(-1); }, [matches.length]);
@@ -55,6 +57,17 @@ export function SearchBar() {
     };
   }, []);
 
+  function onInputFocus() {
+    setDismissed(false);
+  }
+
+  function onInputBlur(e: React.FocusEvent<HTMLInputElement>) {
+    // Keep open if focus moved into the portal dropdown (buttons use onMouseDown
+    // + preventDefault so this only fires for genuine outside clicks).
+    if (dropdownRef.current?.contains(e.relatedTarget as Node)) return;
+    setDismissed(true);
+  }
+
   function launch(shortcut: ShortcutView) {
     if (shortcut.kind === "utility") {
       openModalById(shortcut.target);
@@ -65,11 +78,6 @@ export function SearchBar() {
   }
 
   function onInputKeyDown(e: React.KeyboardEvent<HTMLInputElement>) {
-    if (e.key === "Tab" && !e.shiftKey) {
-      const first = document.querySelector<HTMLElement>("[data-quick-launch] button:not([tabindex='-1'])");
-      if (first) { e.preventDefault(); first.focus(); }
-      return;
-    }
     if (!open) return;
     if (e.key === "ArrowDown") {
       e.preventDefault();
@@ -114,11 +122,14 @@ export function SearchBar() {
           value={value}
           onChange={(event) => setValue(event.target.value)}
           onKeyDown={onInputKeyDown}
+          onFocus={onInputFocus}
+          onBlur={onInputBlur}
           aria-label="Search Google, type a URL, or find a shortcut"
           placeholder="Search Google or type a URL"
           autoComplete="off"
           autoCorrect="off"
           spellCheck={false}
+          tabIndex={1}
           className={`h-13 w-full border bg-foreground/[0.04] pr-16 pl-11 text-foreground text-sm caret-accent transition-colors placeholder:text-muted-foreground focus-visible:bg-foreground/[0.06] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40 ${
             open
               ? "rounded-t-2xl rounded-b-none border-border border-b-transparent focus-visible:border-accent/40"
@@ -139,6 +150,7 @@ export function SearchBar() {
             width: rect.width,
             zIndex: 9999,
           }}
+          ref={dropdownRef}
           className="overflow-hidden rounded-b-2xl border border-border border-t-0 bg-background/95 shadow-lg backdrop-blur-sm"
         >
           {matches.map((shortcut, i) => (

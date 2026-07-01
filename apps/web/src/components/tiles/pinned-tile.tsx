@@ -54,18 +54,7 @@ export function PinnedTile({ style }: { style?: CSSProperties }) {
             Pin a shortcut in the rail for quick launch
           </p>
         ) : (
-          <div
-            className="flex flex-wrap gap-3"
-            data-quick-launch
-            onKeyDown={(e) => {
-              if (e.key !== "Tab" || e.shiftKey) return;
-              const btns = Array.from(e.currentTarget.querySelectorAll<HTMLElement>("button:not([tabindex='-1'])"));
-              if (e.target === btns[btns.length - 1]) {
-                const first = document.querySelector<HTMLElement>("[data-shortcuts-content] button:not([tabindex='-1'])");
-                if (first) { e.preventDefault(); first.focus(); }
-              }
-            }}
-          >
+          <div className="flex flex-wrap gap-3">
             {pinned.map((s) => (
               <div
                 key={s.id}
@@ -92,6 +81,7 @@ export function PinnedTile({ style }: { style?: CSSProperties }) {
                     else launch.mutate(s.id);
                   }}
                   disabled={editing ? false : launch.isPending || edit.isPending}
+                  tabIndex={2}
                   aria-label={editing ? `Edit ${s.name}` : `Launch ${s.name}`}
                   title={s.name}
                   className={`grid size-11 place-items-center rounded-xl border bg-foreground/[0.04] transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40 disabled:opacity-50 ${
@@ -107,6 +97,7 @@ export function PinnedTile({ style }: { style?: CSSProperties }) {
                     type="button"
                     onClick={() => edit.mutate(() => updateShortcut(s.id, { pinned: false }))}
                     disabled={edit.isPending}
+                    tabIndex={-1}
                     aria-label={`Unpin ${s.name}`}
                     className="-right-1 -top-1 absolute grid size-5 place-items-center rounded-full border border-border bg-background text-muted-foreground shadow-sm transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
                   >
