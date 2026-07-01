@@ -25,6 +25,7 @@ import {
 } from "@daemon/services";
 import { Hono } from "hono";
 import { serveStatic } from "hono/bun";
+import { compress } from "hono/compress";
 import { cors } from "hono/cors";
 
 /** The Vite dev server origin — the only cross-origin caller the daemon allows. */
@@ -107,12 +108,28 @@ export function createApp(store: ConfigStore, bus: EventBus, options: AppOptions
   // Prod: serve the built SPA, falling back to index.html for client-side routes.
   if (options.webDist) {
     const indexHtml = join(options.webDist, "index.html");
+
+    // Compress JS/CSS for the first cold load (browser caches the result after).
+    app.use("/*", compress());
+
+    // Vite content-hashes every asset filename — safe to cache forever.
+    app.use("/assets/*", async (c, next) => {
+      await next();
+      if (c.res.status === 200) {
+        c.res.headers.set("Cache-Control", "public, max-age=31536000, immutable");
+      }
+    });
+
     app.use("/*", serveStatic({ root: options.webDist }));
     app.get("/*", (c) => {
       // Unknown API paths are a real 404; everything else is a SPA route.
       if (c.req.path.startsWith("/api/")) return c.notFound();
       return new Response(Bun.file(indexHtml), {
-        headers: { "content-type": "text/html; charset=utf-8" },
+        headers: {
+          "content-type": "text/html; charset=utf-8",
+          // Always revalidate — references the hashed asset filenames which change on rebuild.
+          "Cache-Control": "no-cache",
+        },
       });
     });
   }
