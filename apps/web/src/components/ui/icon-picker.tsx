@@ -55,8 +55,8 @@ export function IconPicker({ icon, iconUrl, onChange }: IconPickerProps) {
 
   const lucideEntries = Object.entries(LUCIDE_ICONS);
   const lucideResults = q
-    ? lucideEntries.filter(([name]) => name.toLowerCase().includes(q))
-    : lucideEntries;
+    ? lucideEntries.filter(([name]) => name.toLowerCase().includes(q)).slice(0, 60)
+    : lucideEntries.slice(0, 60);
 
   function select(value: string) {
     onChange({ icon: value, iconUrl: null });
@@ -183,6 +183,11 @@ export function IconPicker({ icon, iconUrl, onChange }: IconPickerProps) {
                   ))
                 )}
               </div>
+              {tab !== "url" && !q && (
+                <p className="text-center text-[0.65rem] text-muted-foreground/40">
+                  Showing 60 — search to find more
+                </p>
+              )}
             </>
           )}
         </div>

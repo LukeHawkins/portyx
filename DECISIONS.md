@@ -148,6 +148,8 @@ Shortcuts mirror the services shape — raw config (`shortcuts[]`) resolved into
 
 **Known limitation:** `ShortcutView.name`/`iconUrl` are the *resolved* values (override → fetched → derived) and don't expose whether they came from a user override. The edit form therefore prefills the resolved name, so editing a URL with a long fetched `<title>` and saving freezes that title as an override. Fixing properly means surfacing the raw override on the view — deferred as not-MVP.
 
+**URL shortcuts render as `<a href>`, not `<button>`.** `ShortcutItem` (shortcuts rail) and the pinned tile both render `<a href={target}>` when `kind === "url"` and not in edit mode; app and utility shortcuts remain `<button>`. **Why:** buttons suppress native browser link affordances — right-click → "Open in New Tab", cmd+click, status-bar URL preview — which felt wrong for URL shortcuts. In edit mode the element type switches back to `<button>` so the click opens the edit form instead of navigating.
+
 **Rejected:** hotlinking remote favicons (privacy/reliability); a polling loop for shortcuts (nothing to poll); validating launch targets separately from the launcher (drift risk).
 
 ## WeatherService: push-on-every-fetch, not signature-debounced (Phase 7)
@@ -324,3 +326,11 @@ Drag-to-reorder in `ShortcutsTile` and `PinnedTile` uses `draggable`, `onDragSta
 **Edit-click for pinned items:** clicking a pinned item in edit mode opens the full `ShortcutForm` modal directly inside `PinnedTile` (not delegated to ShortcutsTile). `PinnedTile` owns its own `form: string | null` local state and renders a `FormModal` + `ShortcutForm` fragment below its `GlassCard`. `ShortcutForm` and `ShortcutFormProps` are exported from `shortcuts-tile.tsx` for this reuse.
 
 **Rejected:** `@dnd-kit` or similar library (dependency overhead for a two-tile feature; native API is sufficient given the simple flat-list layout); `dataTransfer.setData` for cross-tile drag (would require threading the event through the `ShortcutItem` → `ShortcutGroup` → `ShortcutsTile` callback chain; the store is cleaner given Zustand is already in play).
+
+## Search bar doubles as a shortcut launcher (command palette)
+
+The `SearchBar` component (`apps/web/src/components/search-bar.tsx`) filters shortcuts by name as the user types and shows a dropdown of up to 6 matches. Enter launches the highlighted row (or the sole match); if there are no matches or multiple unselected ones, the normal Google/URL resolution fires. The dropdown is portaled to `document.body` to escape the `GlassCard`'s `backdrop-filter` stacking context.
+
+**Why:** the search bar auto-focuses on every new tab, so "type to find a shortcut" costs zero extra interaction vs. a separate command palette trigger. Extending the existing component keeps the UI surface minimal — no new tile, modal, or ⌘K shortcut required.
+
+**Rejected:** a dedicated ⌘K command palette overlay (extra complexity, extra trigger; the search bar is already the natural landing zone for keyboard intent). Shortcut data is already in the TanStack Query cache from `["shortcuts"]`, so no extra fetch is needed.

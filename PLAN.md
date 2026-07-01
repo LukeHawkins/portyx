@@ -212,6 +212,64 @@ Goal: a one-shot "paste a transcript → tidy meeting notes" tool, built on the 
 
 ---
 
+## Phase 14 — Prod instant-open performance (icon-catalog split + compressed/cached asset serving)
+
+Goal: make the **production** new-tab open feel instant on every open, without losing the full icon picker. Today the prod bundle ships **~6.8 MB of JS** and the daemon serves it uncompressed with no cache headers. Two independent culprits, both fixable without changing what the user can do:
+
+1. The entire **`lucide-react`** catalog (~1,500 components, the bulk of the 1.2 MB main chunk) and, conditionally, the **5.5 MB `simple-icons`** package load on **first paint**, because `shortcuts-tile.tsx` — on the Dashboard's eager path — statically imports the full `LUCIDE_ICONS` map (`lib/lucide-icons.ts`), the `useSIIcon` loader (`lib/si-icons.ts`), and `IconPicker`. You cannot tree-shake `LUCIDE_ICONS[runtimeSlug]` — the bundler can't know which keys you'll hit — so the fix is architectural, not a bundler flag: **stop shipping icon catalogs to the browser at all — the daemon resolves any icon to SVG (it's the icon authority, like it already is for favicons), the browser renders that SVG, and even the picker browses via the daemon instead of a bundled catalog.**
+2. The daemon serves the raw `dist/` via `serveStatic` (`app.ts:110`) with **no compression and no `Cache-Control`**, so every new-tab open re-fetches and re-parses the full bundle instead of serving from immutable cache.
+
+**North-star:** steady state (icons already picked, assets already fetched once) → the tab paints with **zero icon-catalog JS in the bundle at all** and **zero daemon round-trip for assets**. The full icon browse still works — the daemon serves the catalog + per-icon SVGs on demand only when someone opens the add/edit form.
+
+*(Opus — the icon-resolution architecture and the static middleware are the subtle bits; the picker UI refactor is Sonnet-trivial once the data source is in place.)*
+
+> Every box: implement it, add/extend a co-located test, keep docs in sync (`ARCHITECTURE.md` for the icon-resolution data flow and the static-serving layer; `DESIGN.md` if any icon rendering visibly changes; `DECISIONS.md` for the "daemon is the icon authority / render pre-resolved SVG" decision and the "presentation stays out of user config" rationale). `bun run test` + `bun run typecheck` + `bun run lint` green before each commit. Commit per task.
+
+### Part A — Icon catalog: resolve-on-daemon, render-as-SVG, picker-as-lazy-chunk
+
+The unifying idea: **the daemon is the icon authority end-to-end.** It resolves every structured icon (`lucide:Name`, `si:slug`) to an SVG string + color, serves the resolved icon in `ShortcutView` for the dashboard, and serves the browse catalog + per-icon SVGs for the picker. The browser bundles **no** icon catalog at all — not the dashboard hot path *and* not the picker (so `simple-icons` leaves the web bundle entirely; `lucide-react` stays only for the handful of statically-imported chrome icons). This is the same philosophy the app already uses for favicons and everything native: the daemon resolves, the browser renders. Config keeps `icon: "lucide:Pin"` as the source of truth — the SVG is a derived artifact, never user data, so it stays re-resolvable when the packages bump.
+
+Resolution is a **local file read**, not a network fetch (unlike favicons), so it's sub-millisecond and needs no disk cache — an in-memory memo is enough. Verified package shapes: `simple-icons@16.24.1` ships ready-to-use raw `icons/<slug>.svg` files (~800 B each, `currentColor`, no barrel) plus a 444 KB `data/simple-icons.json` (slug/title/**hex**, but *no* svg geometry — it's the color source); `lucide-static@1.23` ships raw `icons/<kebab>.svg` files. Neither the 5.5 MB `simple-icons` JS barrel nor `lucide-react`'s component set is ever loaded to resolve or browse.
+
+- [ ] **Shared contract** — add resolved icon fields to `ShortcutView` in `packages/shared/src/shortcuts.ts`: `iconSvg?: string` (raw `<svg>…</svg>` markup) and `iconColor?: string` (Simple Icons' brand hex; absent for Lucide, which inherits `currentColor`). Document that `iconSvg` is a daemon-resolved artifact taking precedence over `iconUrl` for rendering. Leave `Shortcut.icon` (config) untouched — still the source of truth.
+
+- [ ] **Daemon icon resolver** (`apps/daemon/src/services/icon-resolver.ts`, new) — an in-memory, memoized resolver from an `icon` string to `{ svg, color? }`. No disk cache (resolution is a local file read, so the `ShortcutIcons` favicon-cache machinery isn't warranted here):
+  - `si:<slug>` → read the raw markup from `simple-icons`' `icons/<slug>.svg` (resolve the package dir via `import.meta.resolve`/`require.resolve`, then `Bun.file(...).text()`), and take `iconColor` from `data/simple-icons.json` (parsed once, held as a small `slug → hex` map — 3,446 short entries, negligible resident memory; ~67 ms one-time parse). **Never** import the `simple-icons` barrel or `./icons` (both pull the full ~5.5 MB JS). Guard the slug (`^[a-z0-9-]+$`) before touching the path.
+  - `lucide:<Name>` → map PascalCase → kebab (`SkipForward` → `skip-forward`) and read `lucide-static`'s `icons/<kebab>.svg` (add `lucide-static` as a daemon dep — data-only, no React); no `iconColor` (inherits `currentColor`). Guard the name (`^[A-Za-z0-9]+$`) and drop unknowns (missing file → no throw).
+  - Move `simple-icons` from `apps/web` to `apps/daemon` deps; add `lucide-static` to `apps/daemon`.
+  - Tests: `si:` returns the raw file's markup + the correct hex and never imports the barrel; `lucide:` resolves from lucide-static; unknown slug/name resolves to nothing (no throw); malformed slug/name is rejected; second call is served from the memo (no re-read).
+
+- [ ] **Daemon catalog + icon routes** (`apps/daemon/src/routes/icons.ts`, new) — feed the picker without bundling anything client-side:
+  - `GET /api/icons/catalog` → `{ lucide: string[], si: { slug: string; title: string; hex: string }[] }` — Lucide names from `readdir`-ing `lucide-static/icons`, Simple Icons metadata from `data/simple-icons.json`. This is the only catalog data the browser ever loads, and only when the picker opens; it's static, so serve it with a long-cache header (Part B's layer gzips it — ~444 KB → tens of KB).
+  - `GET /api/icons/si/<slug>` and `GET /api/icons/lucide/<name>` → the resolved SVG (via the resolver), `content-type: image/svg+xml`, `Cache-Control: public, max-age=31536000, immutable` (structured icons never change under a fixed slug/name). The picker lazy-loads these per rendered icon.
+  - Wire into `app.ts` under `/api`. Tests via `app.request`: catalog shape, a known `si:`/`lucide:` svg 200s with immutable cache headers, an unknown one 404s.
+
+- [ ] **Wire resolution into the monitor + warm on load** — `apps/daemon/src/services/shortcut-monitor.ts`: fold `iconSvg`/`iconColor` into `toView`, resolving via the icon-resolver, and **warm** it when config loads/changes (as favicons already warm) so the SSE connect-snapshot and `/api/shortcuts` already carry `iconSvg` — no post-paint flash in steady state. Resolution is synchronous-cheap, but keep warming off the request path so daemon boot / the first snapshot never blocks on it; an unresolved icon simply omits `iconSvg` and the tile shows its glyph until the resolved view arrives over SSE (the favicon UX). Extend the monitor test: a resolved `iconSvg` lands in the view; an unknown icon degrades to the glyph.
+
+- [ ] **Dashboard renders SVG, drops the catalogs** — `apps/web/src/components/tiles/shortcuts-tile.tsx` `ShortcutIcon`: render from `shortcut.iconSvg` (+ `iconColor`) via the existing `dangerouslySetInnerHTML` path, and **delete the static imports of `LUCIDE_ICONS` (`lib/lucide-icons.ts`) and `useSIIcon` (`lib/si-icons.ts`) from this file** — the hot path must reference neither catalog. Precedence: `iconSvg` → `iconUrl`/favicon → letter glyph. Keep the Phase-10 `iconUrl`-change reset. Update the tile test to render from `iconSvg`.
+
+- [ ] **Picker becomes a lazy, daemon-backed chunk** — make `IconPicker` a `React.lazy` import in `shortcuts-tile.tsx`, mounted behind `Suspense` only when the add/edit form opens. Inside, fetch `/api/icons/catalog` once for the searchable list; render a **search-filtered** grid (only matched icons render — bounding it to a handful in the common case) and load each rendered icon's SVG from `/api/icons/{si,lucide}/<id>` (browser-cached immutable, so each is fetched at most once ever across all opens). If a filter can still render a very long list, window the grid (render only on-screen rows) so the request/DOM count stays bounded. Keep the current UX (search, click-to-select) and still emit `IconPickerValue` `{ icon: "lucide:Name" | "si:slug", iconUrl }`; SVG resolution stays the daemon's job. `lucide-react` remains **only** for the statically-imported chrome icons (`Search`, `X`, `Pin`, …), which tree-shake fine.
+
+- [ ] **Delete the eager catalog modules** — remove `lib/lucide-icons.ts` and `lib/si-icons.ts` (nothing imports them once the picker is daemon-backed), so `import * as LucideIcons` / `import("simple-icons")` can never re-enter the bundle. Drop `simple-icons` from `apps/web` `package.json`. Post-build check: `dist/assets/*.js` contains neither catalog anywhere, and no chunk imports `simple-icons`.
+
+- [ ] **Verify the bundle win** — after Part A, re-measure `dist/`: the `simple-icons` chunk (5.5 MB raw / 1.86 MB brotli) is **gone entirely**, and the main entry chunk drops substantially (full Lucide catalog gone). The picker requests only `/api/icons/*` from the daemon, never a bundled catalog. Record before/after sizes in the commit message / `ARCHITECTURE.md`.
+
+### Part B — Compressed, cache-immutable asset serving
+
+The dominant repeat-open win is **`Cache-Control: immutable`**: content-hashed assets never change, so the browser serves them from cache with no daemon round-trip at all. Compression is the secondary win (fewer bytes off disk + wire). Both live in the daemon's prod static path.
+
+- [ ] **Emit precompressed assets at build** — after `vite build`, write `.br` (and `.gz`) siblings for each `dist/assets/*.{js,css}` and `dist/index.html`. Prefer a tiny post-build step using Bun's built-in zlib (brotli + gzip) over adding a Vite plugin, to stay lean (`STACK.md` ethos); wire it into the `build` script so `bun run build` produces them. Skip files that don't shrink. (Brotli of the current main chunk is ~254 KB vs 1.2 MB raw — and smaller still after Part A.)
+
+- [ ] **Content-negotiated, cache-aware static middleware** — replace the bare `serveStatic` in `apps/daemon/src/app.ts` (prod branch, `:108`) with a small static handler that:
+  - For `/assets/*` (hashed filenames): honor `Accept-Encoding` — serve `<file>.br` with `Content-Encoding: br` when the client accepts brotli, else `.gz`, else raw; always set `Vary: Accept-Encoding`, the correct `Content-Type`, and `Cache-Control: public, max-age=31536000, immutable`.
+  - For `index.html` and the SPA fallback: serve (optionally compressed) with `Cache-Control: no-cache` (revalidate), so a new deploy's new asset hashes are always picked up while assets themselves stay immutable.
+  - Preserve the existing behavior: `/api/*` unknown → real 404; everything else → SPA `index.html`. Keep it localhost-only; this is static file serving, no new trust surface.
+  - Tests (via `app.request`): `.br` served when `Accept-Encoding: br` and the sibling exists; raw fallback when it doesn't or the client won't accept it; `immutable` on `/assets/*`; `no-cache` on `index.html`; `/api/*` 404 and SPA fallback unchanged.
+
+- [ ] **Docs + verify** — `ARCHITECTURE.md`: the icon-resolution data flow (config `icon:` → daemon in-memory resolver → `ShortcutView.iconSvg` for the dashboard + `/api/icons/*` for the picker → browser renders SVG, catalog never bundled) and the compressed/immutable static layer. `DECISIONS.md`: why the daemon is the icon authority and why resolved SVG never enters user config. Manually verify a prod build (`bun run start`): first open paints shortcuts with correct icons and no post-paint flash; the picker opens, fetches `/api/icons/catalog`, and browses the full catalog; second open serves assets from cache (DevTools: `304`/from-cache, `content-encoding: br`).
+
+---
+
 ## Later / post-MVP
 
 - Auto-rotate wallpapers on a schedule; per-time-of-day wallpaper.
