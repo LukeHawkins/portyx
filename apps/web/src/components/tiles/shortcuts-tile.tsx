@@ -250,7 +250,7 @@ interface ShortcutItemProps {
 /** One launch tile: a brand icon + label. Launches on click; edits when editing. */
 function ShortcutItem({ shortcut, editing, busy, isDragOver, onLaunch, onEdit, onRemove, onDragStart, onDragOver, onDragLeave, onDrop, onDragEnd }: ShortcutItemProps) {
   const showLabels = useUiStore((s) => s.showShortcutLabels);
-  const btnRef = useRef<HTMLButtonElement>(null);
+  const tileRef = useRef<HTMLElement | null>(null);
   const timerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const [tooltipPos, setTooltipPos] = useState<{ x: number; y: number; bottom: number } | null>(null);
 
@@ -260,7 +260,7 @@ function ShortcutItem({ shortcut, editing, busy, isDragOver, onLaunch, onEdit, o
   function handleMouseEnter() {
     if (showLabels || editing) return;
     timerRef.current = setTimeout(() => {
-      const rect = btnRef.current?.getBoundingClientRect();
+      const rect = tileRef.current?.getBoundingClientRect();
       if (rect) setTooltipPos({ x: rect.left + rect.width / 2, y: rect.top, bottom: rect.bottom });
     }, 300);
   }
@@ -269,6 +269,8 @@ function ShortcutItem({ shortcut, editing, busy, isDragOver, onLaunch, onEdit, o
     clearTimeout(timerRef.current);
     setTooltipPos(null);
   }
+
+  const tileClassName = `grid size-12 place-items-center rounded-xl border bg-foreground/[0.04] transition-all hover:bg-foreground/[0.07] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40 ${isDragOver ? "border-accent/60 ring-2 ring-accent/40" : "border-border hover:border-accent/30"}`;
 
   return (
     <div
@@ -280,19 +282,33 @@ function ShortcutItem({ shortcut, editing, busy, isDragOver, onLaunch, onEdit, o
       onDrop={(e) => { e.preventDefault(); onDrop(); }}
       onDragEnd={onDragEnd}
     >
-      <button
-        ref={btnRef}
-        type="button"
-        tabIndex={3}
-        onClick={editing ? onEdit : onLaunch}
-        disabled={busy && !editing}
-        aria-label={editing ? `Edit ${shortcut.name}` : `Launch ${shortcut.name}`}
-        onMouseEnter={handleMouseEnter}
-        onMouseLeave={handleMouseLeave}
-        className={`grid size-12 place-items-center rounded-xl border bg-foreground/[0.04] transition-all hover:bg-foreground/[0.07] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40 disabled:opacity-50 ${isDragOver ? "border-accent/60 ring-2 ring-accent/40" : "border-border hover:border-accent/30"}`}
-      >
-        <ShortcutIcon shortcut={shortcut} />
-      </button>
+      {!editing && shortcut.kind === "url" ? (
+        <a
+          ref={(el) => { tileRef.current = el; }}
+          href={shortcut.target}
+          tabIndex={3}
+          aria-label={`Launch ${shortcut.name}`}
+          onMouseEnter={handleMouseEnter}
+          onMouseLeave={handleMouseLeave}
+          className={tileClassName}
+        >
+          <ShortcutIcon shortcut={shortcut} />
+        </a>
+      ) : (
+        <button
+          ref={(el) => { tileRef.current = el; }}
+          type="button"
+          tabIndex={3}
+          onClick={editing ? onEdit : onLaunch}
+          disabled={busy && !editing}
+          aria-label={editing ? `Edit ${shortcut.name}` : `Launch ${shortcut.name}`}
+          onMouseEnter={handleMouseEnter}
+          onMouseLeave={handleMouseLeave}
+          className={`${tileClassName} disabled:opacity-50`}
+        >
+          <ShortcutIcon shortcut={shortcut} />
+        </button>
+      )}
       {showLabels && (
         <span
           className="w-full truncate text-center text-[0.7rem] text-muted-foreground"

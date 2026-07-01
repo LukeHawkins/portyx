@@ -56,7 +56,13 @@ export function PinnedTile({ style, className }: { style?: CSSProperties; classN
           </p>
         ) : (
           <div className="flex flex-wrap gap-3">
-            {pinned.map((s) => (
+            {pinned.map((s) => {
+              const tileCls = `grid size-11 place-items-center rounded-xl border bg-foreground/[0.04] transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40 ${
+                dragOverId === s.id
+                  ? "border-accent/60 ring-2 ring-accent/40"
+                  : `border-border ${editing ? "cursor-grab hover:border-accent/30 hover:bg-foreground/[0.07]" : "hover:border-accent/30 hover:bg-foreground/[0.07]"}`
+              }`;
+              return (
               <div
                 key={s.id}
                 className="relative"
@@ -74,26 +80,33 @@ export function PinnedTile({ style, className }: { style?: CSSProperties; classN
                   setDraggingPinnedId(null);
                 }}
               >
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (editing) { setForm(s.id); return; }
-                    if (s.kind === "utility") openModalById(s.target);
-                    else if (s.kind === "url") window.location.href = s.target;
-                    else launch.mutate(s.id);
-                  }}
-                  disabled={editing ? false : launch.isPending || edit.isPending}
-                  tabIndex={2}
-                  aria-label={editing ? `Edit ${s.name}` : `Launch ${s.name}`}
-                  title={s.name}
-                  className={`grid size-11 place-items-center rounded-xl border bg-foreground/[0.04] transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40 disabled:opacity-50 ${
-                    dragOverId === s.id
-                      ? "border-accent/60 ring-2 ring-accent/40"
-                      : `border-border ${editing ? "cursor-grab hover:border-accent/30 hover:bg-foreground/[0.07]" : "hover:border-accent/30 hover:bg-foreground/[0.07]"}`
-                  }`}
-                >
-                  <ShortcutIcon shortcut={s} />
-                </button>
+                {!editing && s.kind === "url" ? (
+                  <a
+                    href={s.target}
+                    tabIndex={2}
+                    aria-label={`Launch ${s.name}`}
+                    title={s.name}
+                    className={tileCls}
+                  >
+                    <ShortcutIcon shortcut={s} />
+                  </a>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (editing) { setForm(s.id); return; }
+                      if (s.kind === "utility") openModalById(s.target);
+                      else launch.mutate(s.id);
+                    }}
+                    disabled={editing ? false : launch.isPending || edit.isPending}
+                    tabIndex={2}
+                    aria-label={editing ? `Edit ${s.name}` : `Launch ${s.name}`}
+                    title={s.name}
+                    className={`${tileCls} disabled:opacity-50`}
+                  >
+                    <ShortcutIcon shortcut={s} />
+                  </button>
+                )}
                 {editing && (
                   <button
                     type="button"
@@ -107,7 +120,8 @@ export function PinnedTile({ style, className }: { style?: CSSProperties; classN
                   </button>
                 )}
               </div>
-            ))}
+              );
+            })}
           </div>
         )}
       </GlassCard>
