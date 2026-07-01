@@ -38,7 +38,7 @@ export function configRoutes(store: ConfigStore, bus: EventBus): Hono {
       if (!location) {
         return c.json({ error: "could not detect location from IP", code: "detect_failed" }, 503);
       }
-      const config = await store.patchSettings({ location });
+      const config = await store.patchSettings({ location: { ...location, auto: true } });
       bus.publish({ type: "config", data: config });
       return c.json(config);
     });

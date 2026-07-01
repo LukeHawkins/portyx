@@ -182,7 +182,7 @@ function LocationSection({
 }) {
   const queryClient = useQueryClient();
   const loc = configData?.settings.location;
-  const [isAuto, setIsAuto] = useState(false);
+  const [isAuto, setIsAuto] = useState(loc?.auto ?? false);
   const [label, setLabel] = useState(loc?.label ?? "");
   const [lat, setLat] = useState(loc ? String(loc.lat) : "");
   const [lon, setLon] = useState(loc ? String(loc.lon) : "");
@@ -202,7 +202,11 @@ function LocationSection({
   function handleAutoToggle() {
     const next = !isAuto;
     setIsAuto(next);
-    if (next) detectMutation.mutate();
+    if (next) {
+      detectMutation.mutate();
+    } else {
+      onPatch({ location: { auto: false } });
+    }
   }
 
   function submit(e: FormEvent) {

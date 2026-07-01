@@ -39,6 +39,11 @@ function validateLocation(value: unknown): SettingsPatch["location"] {
         throw new ValidationError("location.label must be a non-empty string");
       }
       out.label = value.label;
+    } else if (key === "auto") {
+      if (typeof value.auto !== "boolean") {
+        throw new ValidationError("location.auto must be a boolean");
+      }
+      out.auto = value.auto;
     } else {
       throw new ValidationError(`unknown location field: ${key}`);
     }

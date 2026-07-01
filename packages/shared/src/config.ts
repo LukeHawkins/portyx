@@ -39,6 +39,8 @@ export interface GeoLocation {
   lat: number;
   lon: number;
   label: string;
+  /** Whether location is kept in sync via IP-based auto-detection. */
+  auto?: boolean;
 }
 
 /** Refresh cadences (milliseconds) for the daemon's live state. */
