@@ -8,7 +8,7 @@ import { useDaemonEvents } from "@web/hooks/use-daemon-events";
 import { useUiStore } from "@web/store/ui";
 import { lazy, Suspense, useState } from "react";
 
-const DevTools = import.meta.env.DEV
+const DevTools = import.meta.hot
   ? lazy(() => import("agentation").then((m) => ({ default: m.Agentation })))
   : null;
 
@@ -26,7 +26,7 @@ export function App() {
       {settingsOpen && <SettingsDialog onClose={() => setSettingsOpen(false)} />}
       {openModal === "assistant" && <AssistantModal onClose={closeModal} />}
       {openModal === "meeting-notes" && <MeetingNotesModal onClose={closeModal} />}
-      {import.meta.env.DEV && DevTools && (
+      {import.meta.hot && DevTools && (
         <Suspense>
           <DevTools />
         </Suspense>
