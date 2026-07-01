@@ -269,11 +269,11 @@ When a shortcut is marked `pinned: true`, it is **excluded from the right-rail g
 The dashboard is a new-tab page open all day, so the binding constraint isn't the daemon (near-0% idle) but the **browser tab's GPU compositing** — anything that animates *continuously* recomposites forever, and a busy WindowServer is what a measured perf pass surfaced (alongside unrelated corporate MDM/EDR agents that dominate the machine). Two perpetual effects were removed/throttled:
 
 - **Wallpaper is static**, not drifting. A 64s `wallpaper-drift` loop sat *behind* ~8 glass cards that each apply `backdrop-filter: blur(22px)`; backdrop-blur over a **moving** backdrop can't be cached, so every frame re-sampled and re-blurred the wallpaper ×8 — continuous heavy GPU. Static wallpaper → each blur computes once and caches → ~zero idle GPU, with no perceptible visual loss (the drift was imperceptibly slow).
-- **Clock sweep runs at ~10 fps** (`setInterval(…, 100)`), not a 60 fps `requestAnimationFrame` loop, and stops while the tab is hidden. The ambient second-hand glow looks identical at 10 fps for a fraction of the per-frame cost.
+- **Clock sweep uses `requestAnimationFrame`** and auto-pauses when the tab is hidden. The per-frame JS cost is negligible (trig + one style assignment); GPU compositing cost is the same at any cadence because the hand is moved via `transform` only (compositor-only). A 10 fps `setInterval` was briefly used but the visible stepping was noticeable, and the performance saving over rAF was unmeasurable for this workload.
 
 **Why not just `prefers-reduced-motion`?** That's user-/OS-gated and all-or-nothing; the point is the *default* must be light for an always-on surface. Reduced-motion still applies (kills the entrance + cross-fades) on top.
 
-**Rejected:** keeping the smooth 60 fps sweep (continuous main-thread + GPU cost for a second hand); dropping `backdrop-filter` for a flat fill (the frosted glass is core to the identity, and it's cheap once the backdrop is static); a settings toggle per effect (the lightweight default is the right answer, not a knob).
+**Rejected:** dropping `backdrop-filter` for a flat fill (the frosted glass is core to the identity, and it's cheap once the backdrop is static); a settings toggle per effect (the lightweight default is the right answer, not a knob).
 
 ## To-do list: synced with Apple Reminders, cache-first (Phase 12)
 

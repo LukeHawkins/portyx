@@ -8,28 +8,84 @@ import { ShortcutsTile } from "@web/components/tiles/shortcuts-tile";
 import { TodoTile } from "@web/components/tiles/todo-tile";
 import { WeatherTile } from "@web/components/tiles/weather-tile";
 import { GlassCard } from "@web/components/ui/glass-card";
+import { useReveal } from "@web/hooks/use-reveal";
+import {
+  fetchConfig,
+  fetchNowPlaying,
+  fetchServices,
+  fetchShortcuts,
+  fetchTodos,
+  fetchWeather,
+} from "@web/lib/api";
+import { cn } from "@web/lib/utils";
+import { useQueries } from "@tanstack/react-query";
 import type { CSSProperties } from "react";
 
-/** Sequences a tile's entrance animation (see `--stagger` in index.css). */
-const stagger = (index: number): CSSProperties => ({ "--stagger": index }) as CSSProperties;
+// Cascade order. Each tile's entrance fires when its *own* query settles (see
+// useReveal); the index only spaces the cascade by 90ms steps so tiles that go
+// ready together still ripple in rather than snapping in as one block.
+const CLOCK = 0;
+const PINNED = 1;
+const TODO = 2;
+const SERVICES = 3;
+const WEATHER = 4;
+const NOW_PLAYING = 5;
+const SHORTCUTS = 6;
 
 /**
  * The bento dashboard shell: tall left rail split in two (to-do over localhost),
  * centre stack (pinned quick-launch → clock → weather + now-playing), tall right
  * rail (shortcuts).
+ *
+ * The tile queries are subscribed here (as well as inside each tile — TanStack
+ * dedupes by key) purely to drive the entrance: a tile reveals the moment its
+ * backing query has content, so the animation always plays over real data.
  */
 export function Dashboard({ onSettingsOpen }: { onSettingsOpen: () => void }) {
+  const [config, shortcuts, todos, services, weather, nowplaying] = useQueries({
+    queries: [
+      { queryKey: ["config"], queryFn: fetchConfig },
+      { queryKey: ["shortcuts"], queryFn: fetchShortcuts },
+      { queryKey: ["todos"], queryFn: fetchTodos },
+      { queryKey: ["services"], queryFn: fetchServices },
+      { queryKey: ["weather"], queryFn: fetchWeather },
+      { queryKey: ["nowplaying"], queryFn: fetchNowPlaying },
+    ],
+  });
+
+  // Per-tile readiness in cascade order. `isPending` is false once a query has
+  // settled (success or error). The shortcuts query feeds both the pinned strip
+  // and the shortcuts rail; the clock is anchored on config (for the greeting).
+  const shown = useReveal([
+    !config.isPending, // CLOCK
+    !shortcuts.isPending, // PINNED
+    !todos.isPending, // TODO
+    !services.isPending, // SERVICES
+    !weather.isPending, // WEATHER
+    !nowplaying.isPending, // NOW_PLAYING
+    !shortcuts.isPending, // SHORTCUTS
+  ]);
+
+  // Reveal props for a tile: its layout/tile class + the reveal toggle + the
+  // stagger delay (applied to the entrance once `is-revealed` triggers it).
+  const tile = (index: number, className: string): { className: string; style: CSSProperties } => ({
+    className: cn(className, "tile-reveal", shown[index] && "is-revealed"),
+    style: { animationDelay: `${index * 90}ms` },
+  });
+
   return (
     <main className="bento relative">
       <div className="bento-left">
-        <TodoTile style={stagger(0)} className="tile-todo" />
-        <ServicesTile style={stagger(1)} className="tile-services" />
+        <TodoTile {...tile(TODO, "tile-todo")} />
+        <ServicesTile {...tile(SERVICES, "tile-services")} />
       </div>
 
       <div className="bento-centre">
-        <PinnedTile style={stagger(1)} className="tile-pinned" />
+        <PinnedTile {...tile(PINNED, "tile-pinned")} />
 
-        <GlassCard className="tile-clock relative flex flex-col gap-6 p-8" style={stagger(2)}>
+        <GlassCard
+          {...tile(CLOCK, "tile-clock relative flex flex-col gap-6 p-8")}
+        >
           <ClockSweep />
           <div className="absolute top-4 right-4 z-10">
             <ControlsStrip onSettingsOpen={onSettingsOpen} />
@@ -39,12 +95,12 @@ export function Dashboard({ onSettingsOpen }: { onSettingsOpen: () => void }) {
         </GlassCard>
 
         <div className="bento-centre-top">
-          <WeatherTile style={stagger(3)} className="tile-weather" />
-          <NowPlayingTile style={stagger(3)} className="tile-now-playing" />
+          <WeatherTile {...tile(WEATHER, "tile-weather")} />
+          <NowPlayingTile {...tile(NOW_PLAYING, "tile-now-playing")} />
         </div>
       </div>
 
-      <ShortcutsTile style={stagger(1)} className="tile-shortcuts" />
+      <ShortcutsTile {...tile(SHORTCUTS, "tile-shortcuts")} />
     </main>
   );
 }

@@ -14,7 +14,8 @@ test("renders the bento dashboard shell with its tile sections", () => {
     </QueryClientProvider>,
   );
 
-  // The shell's tile labels are present even before any live data loads.
+  // The shell (and every tile) is always in the DOM — the entrance only toggles
+  // opacity/animation via `.tile-reveal`, so the labels are present immediately.
   expect(screen.getByText("Localhost")).toBeTruthy();
   expect(screen.getByText("Now Playing")).toBeTruthy();
   expect(screen.getByText("Shortcuts")).toBeTruthy();

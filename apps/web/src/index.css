@@ -313,21 +313,44 @@
     inset 0 1px 0 0 var(--glass-highlight),
     0 24px 60px -28px oklch(0 0 0 / 0.55),
     0 6px 18px -10px oklch(0 0 0 / 0.45);
-  /* Gentle staggered entrance — `--stagger` (set per tile) sequences them in
-     reading order. `backwards` holds the start state so there's no pre-flash. */
-  animation: tile-enter 600ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
-  animation-delay: calc(var(--stagger, 0) * 55ms);
+}
+
+/* --- Tile entrance (DESIGN.md §6) ---------------------------------------
+   Tiles hold hidden until their content is ready, then animate in. `is-revealed`
+   is toggled per tile by JS the moment that tile's query settles (dashboard.tsx
+   → useReveal): tying the trigger to content actually landing in the DOM means
+   the entrance always plays over real data — never a loading placeholder, and
+   never a fixed-timer guess that races the daemon. Delay is set per tile via
+   inline animationDelay to space the cascade. Opacity completes at 35% so tiles
+   materialise smoothly while the slide continues (avoids the "flash" you get
+   when both share the same aggressive ease-out). `backwards` holds opacity:0
+   during the delay so tiles never pre-flash; deliberately *no* forwards fill, so
+   a tile's own resting opacity (e.g. Now Playing dimmed with no track) takes
+   over once the entrance ends. */
+.tile-reveal:not(.is-revealed) {
+  opacity: 0;
+}
+.tile-reveal.is-revealed {
+  animation: tile-enter 650ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
 }
 
 @keyframes tile-enter {
-  from {
-    opacity: 0;
-    transform: translateY(14px);
-  }
-  to {
-    opacity: 1;
-    transform: none;
-  }
+  from { opacity: 0; transform: translateY(8px); }
+  35%  { opacity: 1; }
+  to   { opacity: 1; transform: none; }
+}
+
+/* Clock tile: pure fade, no Y movement. Translating a backdrop-filter element
+   shifts its blur sample area each frame, creating a visible compositing
+   artifact that looks like the tile is resizing. */
+.tile-clock.is-revealed {
+  animation-name: tile-enter-fade;
+}
+
+@keyframes tile-enter-fade {
+  from { opacity: 0; }
+  35%  { opacity: 1; }
+  to   { opacity: 1; }
 }
 
 /* Now Playing cross-fade: a new track's content fades + lifts in gently
@@ -357,7 +380,7 @@
    Fade-in on every mount (key={name} triggers a remount on wallpaper swap). */
 .wallpaper-img {
   transform: scale(1.06);
-  animation: wallpaper-fade 500ms ease forwards;
+  animation: wallpaper-fade 700ms ease forwards;
 }
 
 @keyframes wallpaper-fade {
@@ -367,10 +390,14 @@
 
 /* Reduce motion: kill the entrance + cross-fade + wallpaper fade, keep instant state. */
 @media (prefers-reduced-motion: reduce) {
-  .glass,
+  .tile-reveal,
   .np-fade,
   .wallpaper-img {
     animation: none;
+  }
+  /* No entrance means no reveal toggle to wait on — show tiles immediately. */
+  .tile-reveal:not(.is-revealed) {
+    opacity: 1;
   }
 }
 

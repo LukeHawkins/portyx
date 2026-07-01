@@ -46,10 +46,9 @@ function nowSeconds(): number {
  * a blurred second-hand glow that traces the card edge (DESIGN.md §6).
  *
  * Two SVG layers with preserveAspectRatio="none" so marks and hand warp to
- * match the card's actual shape. The hand moves via a ~10 fps timer with direct
- * DOM mutation (transform only) — no React re-renders, and stopped entirely
- * while the tab is hidden. 10 fps is ample for an ambient glow and a fraction of
- * a 60 fps rAF loop's cost on an always-on tab.
+ * match the card's actual shape. The hand moves via a rAF loop with direct DOM
+ * mutation (transform only) — no React re-renders. rAF auto-pauses when the tab
+ * is hidden, and the per-frame JS cost is negligible (trig + one style assignment).
  */
 export function ClockSweep() {
   const show = useUiStore((s) => s.showClockSweep);
@@ -90,28 +89,17 @@ export function ClockSweep() {
       el.style.transform = `rotate(${(angle * 180) / Math.PI - 90}deg) scaleX(${t / W})`;
     };
 
-    // ~10 fps via a timer, not a 60 fps rAF loop: ample for an ambient glow and a
-    // fraction of the cost on an always-on tab. Stopped entirely while hidden.
-    let timer: ReturnType<typeof setInterval> | undefined;
-    const startLoop = () => {
-      if (timer !== undefined) return;
+    // rAF loop: compositor-only (transform only), so JS cost per frame is a few
+    // microseconds. rAF auto-pauses when the tab is hidden.
+    let raf: number;
+    const loop = () => {
       draw();
-      timer = setInterval(draw, 100);
+      raf = requestAnimationFrame(loop);
     };
-    const stopLoop = () => {
-      if (timer !== undefined) {
-        clearInterval(timer);
-        timer = undefined;
-      }
-    };
-    const onVisibility = () => (document.hidden ? stopLoop() : startLoop());
-
-    document.addEventListener("visibilitychange", onVisibility);
-    if (!document.hidden) startLoop();
+    raf = requestAnimationFrame(loop);
     return () => {
-      stopLoop();
+      cancelAnimationFrame(raf);
       ro.disconnect();
-      document.removeEventListener("visibilitychange", onVisibility);
     };
   }, [show]);
 

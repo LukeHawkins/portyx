@@ -225,7 +225,7 @@ Goal: make the **production** new-tab open feel instant on every open, without l
 
 > Every box: implement it, add/extend a co-located test, keep docs in sync (`ARCHITECTURE.md` for the icon-resolution data flow and the static-serving layer; `DESIGN.md` if any icon rendering visibly changes; `DECISIONS.md` for the "daemon is the icon authority / render pre-resolved SVG" decision and the "presentation stays out of user config" rationale). `bun run test` + `bun run typecheck` + `bun run lint` green before each commit. Commit per task.
 
-### Part A — Icon catalog: resolve-on-daemon, render-as-SVG, picker-as-lazy-chunk
+### Part A — Icon catalog: resolve-on-daemon, render-as-SVG, picker-via-daemon
 
 The unifying idea: **the daemon is the icon authority end-to-end.** It resolves every structured icon (`lucide:Name`, `si:slug`) to an SVG string + color, serves the resolved icon in `ShortcutView` for the dashboard, and serves the browse catalog + per-icon SVGs for the picker. The browser bundles **no** icon catalog at all — not the dashboard hot path *and* not the picker (so `simple-icons` leaves the web bundle entirely; `lucide-react` stays only for the handful of statically-imported chrome icons). This is the same philosophy the app already uses for favicons and everything native: the daemon resolves, the browser renders. Config keeps `icon: "lucide:Pin"` as the source of truth — the SVG is a derived artifact, never user data, so it stays re-resolvable when the packages bump.
 
@@ -240,7 +240,7 @@ Resolution is a **local file read**, not a network fetch (unlike favicons), so i
   - Tests: `si:` returns the raw file's markup + the correct hex and never imports the barrel; `lucide:` resolves from lucide-static; unknown slug/name resolves to nothing (no throw); malformed slug/name is rejected; second call is served from the memo (no re-read).
 
 - [ ] **Daemon catalog + icon routes** (`apps/daemon/src/routes/icons.ts`, new) — feed the picker without bundling anything client-side:
-  - `GET /api/icons/catalog` → `{ lucide: string[], si: { slug: string; title: string; hex: string }[] }` — Lucide names from `readdir`-ing `lucide-static/icons`, Simple Icons metadata from `data/simple-icons.json`. This is the only catalog data the browser ever loads, and only when the picker opens; it's static, so serve it with a long-cache header (Part B's layer gzips it — ~444 KB → tens of KB).
+  - `GET /api/icons/catalog` → `{ lucide: string[], si: { slug: string; title: string; hex: string }[] }` — Lucide names from `readdir`-ing `lucide-static/icons`, Simple Icons metadata from `data/simple-icons.json`. This is the only catalog data the browser ever loads, and only when the picker opens; serve it with a long-cache header and gzip it in-handler (or via Hono's `compress` middleware on `/api` — Part B's precompression only covers static `/assets`, not route responses): ~444 KB → tens of KB, fetched once then cached.
   - `GET /api/icons/si/<slug>` and `GET /api/icons/lucide/<name>` → the resolved SVG (via the resolver), `content-type: image/svg+xml`, `Cache-Control: public, max-age=31536000, immutable` (structured icons never change under a fixed slug/name). The picker lazy-loads these per rendered icon.
   - Wire into `app.ts` under `/api`. Tests via `app.request`: catalog shape, a known `si:`/`lucide:` svg 200s with immutable cache headers, an unknown one 404s.
 
@@ -267,6 +267,16 @@ The dominant repeat-open win is **`Cache-Control: immutable`**: content-hashed a
   - Tests (via `app.request`): `.br` served when `Accept-Encoding: br` and the sibling exists; raw fallback when it doesn't or the client won't accept it; `immutable` on `/assets/*`; `no-cache` on `index.html`; `/api/*` 404 and SPA fallback unchanged.
 
 - [ ] **Docs + verify** — `ARCHITECTURE.md`: the icon-resolution data flow (config `icon:` → daemon in-memory resolver → `ShortcutView.iconSvg` for the dashboard + `/api/icons/*` for the picker → browser renders SVG, catalog never bundled) and the compressed/immutable static layer. `DECISIONS.md`: why the daemon is the icon authority and why resolved SVG never enters user config. Manually verify a prod build (`bun run start`): first open paints shortcuts with correct icons and no post-paint flash; the picker opens, fetches `/api/icons/catalog`, and browses the full catalog; second open serves assets from cache (DevTools: `304`/from-cache, `content-encoding: br`).
+
+### Part C — (Optional, last-mile) Inline the initial data snapshot into the HTML
+
+Not SSG of *markup* — that's a non-starter here (nothing static exists at build time; every tile is live machine state, and SSR+hydration would only add cost and a guaranteed clock hydration-mismatch). This is SSG of *data*: the daemon already serves `index.html` **and** already builds a full live snapshot for every SSE connect (`events.ts`), so it can inline that snapshot into the HTML at serve time. The SPA seeds its query cache from it and paints **real content on the first render** — no six cold-load round-trips, no loading-skeleton flash. Only worth doing once Parts A/B have made the bundle small; skip if the perceived paint is already instant.
+
+- [ ] **Daemon injects the snapshot** — in the prod `index.html` handler (`app.ts`), read the HTML as text and splice in a `<script>window.__PORTYX__ = {…}</script>` (JSON-safe-escaped: neutralize `<`/`</script>` and U+2028/2029) built from the **same** snapshot the SSE connect uses (`events.ts`) — services, shortcuts (with the Part-A `iconSvg`), nowPlaying, weather, todos, config. Keep the HTML `Cache-Control: no-cache` (already so) since the payload is per-request and live. Guard cost: the daemon holds this in memory, so it's a string splice, not work. Test: the handler emits a parseable `__PORTYX__` with the expected keys and the payload is injection-safe.
+
+- [ ] **SPA hydrates the cache from it** — before first render (in `main.tsx`), read `window.__PORTYX__` and `queryClient.setQueryData(...)` for each tile's query key (or pass as `initialData`), so the initial `queryFn` cold-load is skipped when a snapshot is present and tiles render real data immediately; `useDaemonEvents` then drives live updates as today. Fall back cleanly to the current cold-load path when the global is absent (dev, or a stale HTML). Test: with `__PORTYX__` present, tiles render seeded data and fire no initial fetch; absent, they cold-load as before.
+
+- [ ] **Docs** — `ARCHITECTURE.md`: the data-inlining path (daemon snapshot → `window.__PORTYX__` → query-cache seed → SSE deltas) and an explicit note in `DECISIONS.md` on **why markup SSG/SSR was rejected** (no build-time content; hydration cost/mismatch on a localhost app that loads a tiny cached bundle in <100 ms), so it isn't re-litigated later.
 
 ---
 
