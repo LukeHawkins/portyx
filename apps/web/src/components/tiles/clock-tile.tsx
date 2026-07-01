@@ -1,10 +1,9 @@
 import { useClock } from "@web/hooks/use-clock";
+import { fetchConfig } from "@web/lib/api";
 import { formatClock, formatDate, greetingFor } from "@web/lib/datetime";
 import { useUiStore } from "@web/store/ui";
+import { useQuery } from "@tanstack/react-query";
 import { useEffect, useRef } from "react";
-
-/** Whose dashboard this is — the greeting is personal by design (DESIGN.md §7). */
-const NAME = "Luke";
 
 const TWO_PI = Math.PI * 2;
 
@@ -178,12 +177,14 @@ export function ClockSweep() {
 export function ClockTile() {
   const now = useClock();
   const clock = formatClock(now);
+  const { data: config } = useQuery({ queryKey: ["config"], queryFn: fetchConfig });
+  const displayName = config?.settings.displayName;
 
   return (
     <div className="flex flex-1 flex-col">
       <div className="flex flex-1 flex-col items-center justify-center gap-3 text-center">
         <p className="text-foreground/65 text-lg tracking-tight">
-          {greetingFor(now)}, {NAME}
+          {greetingFor(now)}{displayName ? `, ${displayName}` : ""}
         </p>
         <time
           dateTime={now.toISOString()}
