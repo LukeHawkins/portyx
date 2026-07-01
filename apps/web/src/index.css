@@ -208,12 +208,11 @@
   min-height: 0;
 }
 
-/* --- Tablet layout: 641px–1100px ----------------------------------------
-   Two-column grid. Flatten the three wrapper containers with display:contents
-   so the individual tiles become direct grid children, then set order to
-   produce: Pinned (full-width) → Clock | Shortcuts → Weather | NowPlaying →
-   Todo | Ports. */
-@media (40.0625rem <= width <= 68.75rem) {
+/* --- Tablet layout: 801px–1100px ----------------------------------------
+   Two-column grid. Flatten all three wrapper containers with display:contents
+   so individual tiles become direct grid children, then set order to produce:
+   Pinned (full-width) → Clock | Shortcuts → Weather | NowPlaying → Todo | Ports. */
+@media (50.0625rem <= width <= 68.75rem) {
   .bento {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
     height: auto;
@@ -236,30 +235,30 @@
   .tile-services    { order: 7; }
 }
 
-/* --- Mobile layout: ≤640px -----------------------------------------------
-   Single column. Same flatten trick, then order matches the user's preferred
-   sequence: Quick Launch → Time → Shortcuts → Weather → Now Playing → Todo → Ports. */
-@media (max-width: 40rem) {
+/* --- Mobile layout: ≤800px -----------------------------------------------
+   Single column. bento-left and bento-centre flatten to direct grid children;
+   bento-centre-top intentionally keeps its 2-column grid so weather and now
+   playing stay side by side. Quick Launch label always hidden — icon row only. */
+@media (max-width: 50rem) {
   .bento {
     grid-template-columns: 1fr;
     height: auto;
     min-height: 100dvh;
   }
   .bento-left,
-  .bento-centre,
-  .bento-centre-top {
+  .bento-centre {
     display: contents;
   }
   body {
     overflow: auto;
   }
-  .tile-pinned      { order: 1; }
-  .tile-clock       { order: 2; }
-  .tile-shortcuts   { order: 3; }
-  .tile-weather     { order: 4; }
-  .tile-now-playing { order: 5; }
-  .tile-todo        { order: 6; }
-  .tile-services    { order: 7; }
+  .tile-pinned        { order: 1; }
+  .tile-clock         { order: 2; }
+  .tile-shortcuts     { order: 3; }
+  .bento-centre-top   { order: 4; }
+  .tile-todo          { order: 5; }
+  .tile-services      { order: 6; }
+  .ql-header          { display: none; }
 }
 
 /* --- Short-viewport compact mode (DESIGN.md §5) -------------------------
