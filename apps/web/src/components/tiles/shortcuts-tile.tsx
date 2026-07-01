@@ -209,7 +209,7 @@ function ShortcutGroup({
       <span className="font-medium text-[0.68rem] text-muted-foreground/80 uppercase tracking-[0.18em]">
         {label}
       </span>
-      <div className="grid grid-cols-5 gap-3">
+      <div className="grid grid-cols-[repeat(auto-fill,3rem)] justify-start gap-3">
         {items.map((s) => (
           <ShortcutItem
             key={s.id}
@@ -846,7 +846,7 @@ function Skeleton() {
   return (
     <div className="flex flex-col gap-3">
       <span className="h-2.5 w-20 rounded bg-foreground/[0.07]" />
-      <div className="grid grid-cols-5 gap-3">
+      <div className="grid grid-cols-[repeat(auto-fill,3rem)] justify-start gap-3">
         {[0, 1, 2, 3, 4].map((n) => (
           <div key={n} className="flex flex-col items-center gap-1.5">
             <span className="size-12 rounded-xl bg-foreground/[0.05]" />
