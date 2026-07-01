@@ -54,7 +54,7 @@ export function PinnedTile({ style }: { style?: CSSProperties }) {
             Pin a shortcut in the rail for quick launch
           </p>
         ) : (
-          <div className="flex flex-wrap gap-3" data-quick-launch>
+          <div className="flex flex-wrap gap-3">
             {pinned.map((s) => (
               <div
                 key={s.id}

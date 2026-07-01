@@ -50,12 +50,6 @@ export function SearchBar() {
         type="text"
         value={value}
         onChange={(event) => setValue(event.target.value)}
-        onKeyDown={(e) => {
-          if (e.key === "Tab" && !e.shiftKey) {
-            const first = document.querySelector<HTMLElement>("[data-quick-launch] button");
-            if (first) { e.preventDefault(); first.focus(); }
-          }
-        }}
         aria-label="Search Google or type a URL"
         placeholder="Search Google or type a URL"
         autoComplete="off"
