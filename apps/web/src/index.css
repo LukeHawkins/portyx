@@ -295,6 +295,12 @@
   body {
     overflow: auto;
   }
+  /* Without a fixed parent height, flex-1 + overflow-y-auto on inner lists
+     means "grow to content" — cap the variable-length tiles so their inner
+     scroll containers actually have a bound to work against. */
+  .tile-todo,
+  .tile-services { max-height: 22rem; }
+  .tile-shortcuts { max-height: 28rem; }
 }
 
 /* --- Glass surface (DESIGN.md §2) --------------------------------------- */
