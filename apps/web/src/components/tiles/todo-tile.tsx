@@ -44,6 +44,7 @@ export function TodoTile({ style }: { style?: CSSProperties }) {
           trailing={
             <button
               type="button"
+              tabIndex={-1}
               onClick={() => setAddOpen(true)}
               aria-label="Add to-do"
               className="grid size-5 place-items-center rounded-md text-muted-foreground/80 transition-colors hover:bg-foreground/[0.06] hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
@@ -136,6 +137,7 @@ function TodoRow({ todo, busy, onComplete, onRemove }: TodoRowProps) {
       {/* Empty ring that previews a check on hover; clicking marks the to-do done. */}
       <button
         type="button"
+        tabIndex={-1}
         onClick={onComplete}
         disabled={busy}
         aria-label="Mark as done"
@@ -152,6 +154,7 @@ function TodoRow({ todo, busy, onComplete, onRemove }: TodoRowProps) {
 
       <button
         type="button"
+        tabIndex={-1}
         onClick={onRemove}
         disabled={busy}
         aria-label="Delete to-do"

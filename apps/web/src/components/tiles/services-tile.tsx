@@ -79,6 +79,7 @@ export function ServicesTile({ style }: { style?: CSSProperties }) {
               </span>
               <button
                 type="button"
+                tabIndex={-1}
                 onClick={() => setAdding(true)}
                 aria-label="Pin a service by port"
                 className="grid size-5 place-items-center rounded-md text-muted-foreground/80 transition-colors hover:bg-foreground/[0.06] hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
@@ -149,6 +150,7 @@ function ServiceGroup({
     <div>
       <button
         type="button"
+        tabIndex={-1}
         onClick={onToggle}
         aria-expanded={open}
         className="group/group flex w-full items-center gap-2.5 border-border border-b py-3 text-left last:border-b-0 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
@@ -259,6 +261,7 @@ function ServiceRow({ service, busy, existingGroups, onPin, onUnpin, onRename, o
             href={`http://localhost:${service.port}`}
             target="_blank"
             rel="noopener noreferrer"
+            tabIndex={-1}
             className="font-mono text-muted-foreground/70 text-xs transition-colors hover:text-foreground"
             onClick={(e) => e.stopPropagation()}
           >
@@ -308,6 +311,7 @@ function RowActions({
         <>
           <button
             type="button"
+            tabIndex={-1}
             onClick={onEdit}
             disabled={busy}
             aria-label="Rename"
@@ -317,6 +321,7 @@ function RowActions({
           </button>
           <button
             type="button"
+            tabIndex={-1}
             onClick={onEditGroup}
             disabled={busy}
             aria-label="Set group"
@@ -326,6 +331,7 @@ function RowActions({
           </button>
           <button
             type="button"
+            tabIndex={-1}
             onClick={onUnpin}
             disabled={busy}
             aria-label="Unpin"
@@ -337,6 +343,7 @@ function RowActions({
       ) : (
         <button
           type="button"
+          tabIndex={-1}
           onClick={onPin}
           disabled={busy}
           aria-label="Pin"

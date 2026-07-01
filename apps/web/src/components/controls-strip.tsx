@@ -42,6 +42,7 @@ export function ControlsStrip({ onSettingsOpen }: { onSettingsOpen: () => void }
       >
         <button
           type="button"
+          tabIndex={-1}
           onClick={handleThemeToggle}
           aria-label={isDark ? "Switch to light theme" : "Switch to dark theme"}
           className={btn}
@@ -50,13 +51,14 @@ export function ControlsStrip({ onSettingsOpen }: { onSettingsOpen: () => void }
         </button>
         <button
           type="button"
+          tabIndex={-1}
           onClick={() => setAboutOpen(true)}
           aria-label="About Portyx"
           className={btn}
         >
           <Info className="size-4" aria-hidden />
         </button>
-        <button type="button" onClick={onSettingsOpen} aria-label="Open settings" className={btn}>
+        <button type="button" tabIndex={-1} onClick={onSettingsOpen} aria-label="Open settings" className={btn}>
           <Settings className="size-4" aria-hidden />
         </button>
       </div>

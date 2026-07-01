@@ -102,6 +102,7 @@ function Track({ track, busy, onControl }: TrackProps) {
         </TransportButton>
         <button
           type="button"
+          tabIndex={-1}
           onClick={() => onControl("togglePlayPause")}
           disabled={busy}
           aria-label={track.playing ? "Pause" : "Play"}
@@ -156,6 +157,7 @@ function TransportButton({
   return (
     <button
       type="button"
+      tabIndex={-1}
       onClick={onClick}
       disabled={disabled}
       aria-label={label}
