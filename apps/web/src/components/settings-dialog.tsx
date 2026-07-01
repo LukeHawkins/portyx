@@ -31,6 +31,42 @@ function SaveButton({ pending }: { pending?: boolean }) {
   );
 }
 
+/** Display name — saved on submit. */
+function DisplayNameSection({
+  configData,
+  onPatch,
+  pending,
+}: {
+  configData: PortyxConfig | undefined;
+  onPatch: (patch: Parameters<typeof patchConfig>[0]) => void;
+  pending: boolean;
+}) {
+  const [name, setName] = useState(configData?.settings.displayName ?? "");
+
+  function onSubmit(e: FormEvent) {
+    e.preventDefault();
+    onPatch({ displayName: name.trim() });
+  }
+
+  return (
+    <div>
+      <SectionLabel>Your Name</SectionLabel>
+      <form onSubmit={onSubmit} className="flex flex-col gap-3">
+        <input
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          placeholder="e.g. Luke"
+          aria-label="Display name"
+          className={inputCls}
+        />
+        <div className="flex justify-end">
+          <SaveButton pending={pending} />
+        </div>
+      </form>
+    </div>
+  );
+}
+
 /** Overlay dimming slider — saves immediately on drag. */
 function OverlaySection({
   configData,
@@ -613,6 +649,14 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
 
         {/* Scrollable body */}
         <div className="flex flex-col gap-6 overflow-y-auto px-6 py-5">
+          <DisplayNameSection
+            configData={config.data}
+            onPatch={mutation.mutate}
+            pending={mutation.isPending}
+          />
+
+          <div className="border-t border-border" />
+
           <WallpaperSection
             configData={config.data}
             onPatch={mutation.mutate}

@@ -12,6 +12,7 @@ const config: PortyxConfig = {
   shortcuts: [],
   settings: {
     theme: "dark",
+      displayName: "testuser",
     wallpaper: null,
     location: { lat: 0, lon: 0, label: "X" },
     intervals: { services: 5000, nowPlaying: 2000, weather: 900000 },

@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
-import { homedir } from "node:os";
+import { homedir, userInfo } from "node:os";
 import { join } from "node:path";
 import type {
   PortyxConfig,
@@ -54,12 +54,17 @@ export type ShortcutPatch = Partial<{
  * Sensible defaults for a fresh install. Location bootstraps from the optional
  * DEFAULT_* env vars (see `.env.example`), falling back to London.
  */
+function defaultDisplayName(): string {
+  try { return userInfo().username; } catch { return ""; }
+}
+
 export function defaultConfig(): PortyxConfig {
   return {
     services: [],
     shortcuts: [],
     settings: {
       theme: "dark",
+      displayName: defaultDisplayName(),
       wallpaper: null,
       location: {
         lat: Number(process.env.DEFAULT_LAT) || 51.5074,
@@ -147,6 +152,7 @@ function withDefaults(parsed: PersistedConfig): PortyxConfig {
       : d.shortcuts,
     settings: {
       theme: s.theme ?? d.settings.theme,
+      displayName: s.displayName ?? d.settings.displayName,
       wallpaper: s.wallpaper !== undefined ? s.wallpaper : d.settings.wallpaper,
       location: { ...d.settings.location, ...s.location },
       intervals: { ...d.settings.intervals, ...s.intervals },
@@ -160,6 +166,7 @@ function withDefaults(parsed: PersistedConfig): PortyxConfig {
 function mergeSettings(current: Settings, patch: SettingsPatch): Settings {
   return {
     theme: patch.theme ?? current.theme,
+    displayName: patch.displayName !== undefined ? patch.displayName : current.displayName,
     wallpaper: patch.wallpaper !== undefined ? patch.wallpaper : current.wallpaper,
     location: { ...current.location, ...patch.location },
     intervals: { ...current.intervals, ...patch.intervals },

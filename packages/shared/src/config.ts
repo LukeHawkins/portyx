@@ -59,6 +59,8 @@ export interface GatewaySettings {
 /** User preferences — the live-updating surface that converges across tabs. */
 export interface Settings {
   theme: Theme;
+  /** Display name shown in the UI. Defaults to the OS login username on first run. */
+  displayName: string;
   /** Selected wallpaper filename (relative to WALLPAPERS_DIR), or null for the default. */
   wallpaper: string | null;
   location: GeoLocation;
@@ -83,6 +85,7 @@ export interface PortyxConfig {
  */
 export type SettingsPatch = Partial<{
   theme: Theme;
+  displayName: string;
   wallpaper: string | null;
   location: Partial<GeoLocation>;
   intervals: Partial<RefreshIntervals>;

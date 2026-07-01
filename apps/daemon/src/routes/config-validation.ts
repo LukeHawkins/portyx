@@ -121,6 +121,12 @@ export function validateSettingsPatch(body: unknown): SettingsPatch {
         }
         patch.theme = body.theme;
         break;
+      case "displayName":
+        if (typeof body.displayName !== "string") {
+          throw new ValidationError("displayName must be a string");
+        }
+        patch.displayName = body.displayName;
+        break;
       case "wallpaper":
         if (body.wallpaper !== null && typeof body.wallpaper !== "string") {
           throw new ValidationError("wallpaper must be a string or null");
