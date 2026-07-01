@@ -54,7 +54,18 @@ export function PinnedTile({ style }: { style?: CSSProperties }) {
             Pin a shortcut in the rail for quick launch
           </p>
         ) : (
-          <div className="flex flex-wrap gap-3">
+          <div
+            className="flex flex-wrap gap-3"
+            data-quick-launch
+            onKeyDown={(e) => {
+              if (e.key !== "Tab" || e.shiftKey) return;
+              const btns = Array.from(e.currentTarget.querySelectorAll<HTMLElement>("button:not([tabindex='-1'])"));
+              if (e.target === btns[btns.length - 1]) {
+                const first = document.querySelector<HTMLElement>("[data-shortcuts-content] button:not([tabindex='-1'])");
+                if (first) { e.preventDefault(); first.focus(); }
+              }
+            }}
+          >
             {pinned.map((s) => (
               <div
                 key={s.id}

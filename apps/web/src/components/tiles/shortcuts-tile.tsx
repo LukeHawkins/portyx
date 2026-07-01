@@ -114,7 +114,7 @@ export function ShortcutsTile({ style }: { style?: CSSProperties }) {
           }
         />
 
-        <div className="-mr-2 flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto pr-2">
+        <div className="-mr-2 flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto pr-2" data-shortcuts-content>
           {query.isError ? (
             <Empty text="Daemon offline — retrying" />
           ) : query.isLoading ? (
@@ -248,7 +248,7 @@ function ShortcutItem({ shortcut, editing, busy, isDragOver, onLaunch, onEdit, o
   const showLabels = useUiStore((s) => s.showShortcutLabels);
   const btnRef = useRef<HTMLButtonElement>(null);
   const timerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  const [tooltipPos, setTooltipPos] = useState<{ x: number; y: number } | null>(null);
+  const [tooltipPos, setTooltipPos] = useState<{ x: number; y: number; bottom: number } | null>(null);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: timer cleanup only needs to fire on unmount
   useEffect(() => () => clearTimeout(timerRef.current), []);
@@ -257,8 +257,8 @@ function ShortcutItem({ shortcut, editing, busy, isDragOver, onLaunch, onEdit, o
     if (showLabels || editing) return;
     timerRef.current = setTimeout(() => {
       const rect = btnRef.current?.getBoundingClientRect();
-      if (rect) setTooltipPos({ x: rect.left + rect.width / 2, y: rect.top });
-    }, 2000);
+      if (rect) setTooltipPos({ x: rect.left + rect.width / 2, y: rect.top, bottom: rect.bottom });
+    }, 300);
   }
 
   function handleMouseLeave() {
@@ -308,19 +308,25 @@ function ShortcutItem({ shortcut, editing, busy, isDragOver, onLaunch, onEdit, o
         </button>
       )}
       {tooltipPos && createPortal(
-        <div
-          style={{
-            position: "fixed",
-            left: tooltipPos.x,
-            top: tooltipPos.y - 8,
-            transform: "translate(-50%, -100%)",
-            zIndex: 9999,
-            pointerEvents: "none",
-          }}
-          className="rounded-md border border-border bg-background/95 px-2 py-1 text-[0.7rem] text-foreground shadow-lg backdrop-blur-sm"
-        >
-          {shortcut.name}
-        </div>,
+        (() => {
+          const spaceBelow = window.innerHeight - tooltipPos.bottom;
+          const placeAbove = spaceBelow < 40;
+          return (
+            <div
+              style={{
+                position: "fixed",
+                left: tooltipPos.x,
+                top: placeAbove ? tooltipPos.y - 8 : tooltipPos.bottom + 8,
+                transform: placeAbove ? "translate(-50%, -100%)" : "translate(-50%, 0)",
+                zIndex: 9999,
+                pointerEvents: "none",
+              }}
+              className="rounded-md border border-border bg-background/95 px-2 py-1 text-[0.7rem] text-foreground shadow-lg backdrop-blur-sm"
+            >
+              {shortcut.name}
+            </div>
+          );
+        })(),
         document.body,
       )}
     </div>

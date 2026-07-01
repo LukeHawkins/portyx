@@ -27,9 +27,9 @@ export function Dashboard({ onSettingsOpen }: { onSettingsOpen: () => void }) {
       </div>
 
       <div className="bento-centre">
-        {/* Clock+search in DOM first so SearchBar precedes PinnedTile in tab order;
-            gridRow pins both back to their visual positions. */}
-        <GlassCard className="relative flex flex-col gap-6 p-8" style={{ ...stagger(2), gridRow: 2 }}>
+        <PinnedTile style={stagger(1)} />
+
+        <GlassCard className="relative flex flex-col gap-6 p-8" style={stagger(2)}>
           <ClockSweep />
           <div className="absolute top-4 right-4 z-10">
             <ControlsStrip onSettingsOpen={onSettingsOpen} />
@@ -37,8 +37,6 @@ export function Dashboard({ onSettingsOpen }: { onSettingsOpen: () => void }) {
           <ClockTile />
           <SearchBar />
         </GlassCard>
-
-        <PinnedTile style={{ ...stagger(1), gridRow: 1 }} />
 
         <div className="bento-centre-top">
           <WeatherTile style={stagger(3)} />
