@@ -71,6 +71,8 @@ export function SearchBar() {
   function launch(shortcut: ShortcutView) {
     if (shortcut.kind === "utility") {
       openModalById(shortcut.target);
+    } else if (shortcut.kind === "url") {
+      window.location.href = shortcut.target;
     } else {
       launchShortcut(shortcut.id);
     }

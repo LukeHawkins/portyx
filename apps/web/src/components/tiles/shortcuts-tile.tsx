@@ -134,6 +134,7 @@ export function ShortcutsTile({ style }: { style?: CSSProperties }) {
                 dragOverId={dragOverId}
                 onLaunch={(id, kind, target) => {
                   if (kind === "utility") openModalById(target);
+                  else if (kind === "url") window.location.href = target;
                   else launch.mutate(id);
                 }}
                 onEdit={(id) => setForm(id)}

@@ -78,6 +78,7 @@ export function PinnedTile({ style }: { style?: CSSProperties }) {
                   onClick={() => {
                     if (editing) { setForm(s.id); return; }
                     if (s.kind === "utility") openModalById(s.target);
+                    else if (s.kind === "url") window.location.href = s.target;
                     else launch.mutate(s.id);
                   }}
                   disabled={editing ? false : launch.isPending || edit.isPending}
