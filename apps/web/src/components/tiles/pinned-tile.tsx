@@ -49,7 +49,7 @@ export function PinnedTile({ style, className }: { style?: CSSProperties; classN
   return (
     <>
       <GlassCard className={cn("flex flex-col gap-4 p-6", className)} style={style}>
-        <TileHeader label="Quick Launch" icon={<Pin className="size-3.5" />} />
+        <TileHeader label="Quick Launch" icon={<Pin className="size-3.5" />} className="ql-header" />
         {pinned.length === 0 ? (
           <p className="py-2 text-muted-foreground/70 text-sm">
             Pin a shortcut in the rail for quick launch

@@ -55,7 +55,7 @@ function CurrentConditions({ weather }: { weather: WeatherResponse }) {
 
 function ForecastRow({ forecast }: { forecast: WeatherDay[] }) {
   return (
-    <div className="flex gap-1">
+    <div className="weather-forecast flex gap-1">
       {forecast.slice(0, 7).map((day, i) => {
         const Icon = conditionIcon(day.conditionCode);
         return (

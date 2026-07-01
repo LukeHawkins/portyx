@@ -262,6 +262,41 @@
   .tile-services    { order: 7; }
 }
 
+/* --- Short-viewport compact mode (DESIGN.md §5) -------------------------
+   When the window gets tall-squeezed, strip non-essential content before
+   anything starts overlapping. At 43.75rem (700px) hide the forecast row,
+   Now Playing meta/progress, the Quick Launch label, and the greeting; shrink
+   the clock font. Tile padding tightens too so glass edges don't eat space.
+   Below 31.25rem (500px) the remaining content still can't fit — release the
+   fixed height and let the page scroll naturally instead of squishing. */
+@media (max-height: 43.75rem) {
+  .weather-forecast { display: none; }
+  .np-meta          { display: none; }
+  .np-progress      { display: none; }
+  .ql-header        { display: none; }
+  .clock-greeting   { display: none; }
+  .clock-time       { font-size: clamp(2.5rem, 8vh, 5rem); }
+
+  /* Tighten card breathing room so tiles take less vertical space. */
+  .tile-clock       { padding: 1.25rem !important; gap: 0.75rem !important; }
+  .tile-weather,
+  .tile-now-playing { padding: 0.875rem !important; gap: 0.5rem !important; }
+  .tile-pinned      { padding: 0.625rem 0.875rem !important; }
+  .bento            { gap: 0.5rem; padding: 0.5rem; }
+  .bento-centre     { gap: 0.5rem; }
+}
+
+@media (max-height: 31.25rem) {
+  /* Last resort: grow beyond viewport and scroll rather than squish tiles. */
+  .bento {
+    height: auto;
+    min-height: 100dvh;
+  }
+  body {
+    overflow: auto;
+  }
+}
+
 /* --- Glass surface (DESIGN.md §2) --------------------------------------- */
 .glass {
   background-color: var(--glass-fill);

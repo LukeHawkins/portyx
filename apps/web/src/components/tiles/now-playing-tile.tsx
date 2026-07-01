@@ -64,10 +64,10 @@ function Track({ track, busy, onControl }: TrackProps) {
 
   return (
     // Keyed by track identity so a new track remounts and cross-fades in.
-    <div key={`${track.title}-${track.artist ?? ""}`} className="np-fade flex flex-col gap-4">
+    <div key={`${track.title}-${track.artist ?? ""}`} className="np-fade np-track flex flex-col gap-4">
       <div className="flex items-center gap-4">
         <Artwork track={track} />
-        <div className="flex min-w-0 flex-col gap-0.5">
+        <div className="np-meta flex min-w-0 flex-col gap-0.5">
           <p
             className="truncate font-display text-foreground text-xl leading-tight"
             title={track.title}
@@ -82,7 +82,7 @@ function Track({ track, busy, onControl }: TrackProps) {
         </div>
       </div>
 
-      <div className="flex flex-col gap-1.5">
+      <div className="np-progress flex flex-col gap-1.5">
         <div className="h-1 overflow-hidden rounded-full bg-foreground/[0.08]">
           <div
             className="h-full rounded-full bg-accent transition-[width] duration-1000 ease-linear"

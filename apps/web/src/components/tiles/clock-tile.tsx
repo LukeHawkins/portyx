@@ -183,12 +183,12 @@ export function ClockTile() {
   return (
     <div className="flex flex-1 flex-col">
       <div className="flex flex-1 flex-col items-center justify-center gap-3 text-center">
-        <p className="text-foreground/65 text-lg tracking-tight">
+        <p className="clock-greeting text-foreground/65 text-lg tracking-tight">
           {greetingFor(now)}{displayName ? `, ${displayName}` : ""}
         </p>
         <time
           dateTime={now.toISOString()}
-          className="font-display text-[clamp(4.5rem,11vw,8.5rem)] text-foreground leading-[0.9] tracking-tight tabular-nums"
+          className="clock-time font-display text-[clamp(4.5rem,11vw,8.5rem)] text-foreground leading-[0.9] tracking-tight tabular-nums"
         >
           {clock}
         </time>
