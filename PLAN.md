@@ -14,6 +14,8 @@
 
 **North-star test:** *Open a Safari tab → the dashboard paints near-instantly, every widget reflects the real live state of this Mac, and it looks like something you'd pay for — not AI-generated.*
 
+> **Evolving mission (from Phase 15 on):** portyx started as a personal tool and is becoming a **shareable base others fork and hyperpersonalize with AI** (see the *Sharing track* below). The MVP principles above still hold for *my* build; the sharing track adds three more — **AI-legibility, design coherence, clean upgrades** — and reframes "for this Mac" as "for *your* Mac." It stays **free and open-source**; monetization, if ever, is an opt-in layer decided post-adoption (see Later / post-MVP).
+
 ## Model Usage Guide
 
 | Model | When to use | Cost |
@@ -280,6 +282,102 @@ Not SSG of *markup* — that's a non-starter here (nothing static exists at buil
 
 ---
 
+# Sharing track — from personal tool to AI-customizable base
+
+> These phases turn portyx from *my Mac's dashboard* into a **base others fork and hyperpersonalize with AI** (the dotfiles/"ricing" model — people make it theirs and show it off, no marketplace/plugin-sandbox). The north star for this track: *portyx is a scaffold whose job is to be maximally editable by an AI agent while staying visually coherent and cleanly upgradable.* Every phase serves one of those three — **AI-legibility · design coherence · clean upgrades**. Refine each with `/plan` before building; they're sequenced by dependency (15 first — it constrains the rest).
+
+## Phase 15 — Core / userland seam & de-personalization
+
+Goal: draw the one boundary that makes portyx forkable *and* upgradable — a bright line between **core** (runtime, plumbing, design primitives *I* own and downstream users `git pull`) and **userland** (widgets, layout, identity, data *they* own and I never touch). Today the two are fused: `dashboard.tsx` hardwires the exact tile set and positions, the launchd/config identifiers bake in `eu.lukehawkins`, and personal touches ("Good morning, Luke", `WALLPAPERS_DIR`) live in code/env rather than config. Until this seam exists, every fork freezes the day it's made. *(Opus — an architecture decision that constrains every later phase.)*
+
+> Mostly *moving lines*, not adding features. The test it worked: a fork can change its widgets, layout, and identity entirely within userland, and still `git pull` core improvements with zero conflicts. Document the seam in `ARCHITECTURE.md` (a core-vs-userland table) and record the boundary rule in `DECISIONS.md` so it isn't re-litigated per widget.
+>
+> **Verify each box:** code changes land with co-located tests, `bun run test`/`typecheck`/`lint` green before each commit (CLAUDE.md), one commit per task. **Phase acceptance:** the identity grep/lint passes clean, and a *rehearsed upgrade* proves the seam — in a scratch clone, personalize userland (name, one widget, layout), commit, merge a simulated core change, and confirm zero conflicts and a clean boot.
+
+- [ ] Define and document the seam: enumerate every file/dir as **core** or **userland** in `ARCHITECTURE.md`; add a `DECISIONS.md` entry — core is upgrade-safe, userland is fork-owned, nothing in core hardcodes a specific user, widget, or layout
+- [ ] Move personal identity out of code into config: a `profile` block in `config.json` (`displayName`, greeting/locale prefs) consumed by the clock/greeting — `clock-tile.tsx` currently hardcodes the name; no user's name may remain in source
+- [ ] Parameterize machine/identity constants: the `eu.lukehawkins.portyx.*` launchd labels, the `portyx` config/cache dir names, and `WALLPAPERS_DIR` become install-time values (already half-done via sed placeholders in `ops/install.sh` — extend to the reverse-domain prefix and default wallpapers to a userland path, never `/Users/l.hawkins/...`)
+- [ ] Establish a userland home core never overwrites (custom widgets + layout/config overrides), merge-friendly so personalization survives a core pull; decide and write down the update mechanism (fork+rebase vs. template repo vs. overlay dir)
+- [ ] Guard the seam: grep for `l.hawkins`, `lukehawkins`, hardcoded `/Users/…`, "Luke" — nothing user-specific remains in core; add a small lint/test that fails if a personal-identity token reappears in core
+- [ ] Config forward-compatibility: pulling a core update must never break an existing user's `config.json`. New core fields (the `profile` block, Phase-17 `layout`, Phase-16 backend config) land with safe defaults via `config-store.ts` `withDefaults`; add a schema `version` + a tiny migration step so old configs upgrade cleanly rather than being dropped. Test: an old-shape config loads, gains new defaults, and keeps the user's data
+
+## Phase 16 — Fresh-machine bootstrap & first run
+
+Goal: portyx installs and runs beautifully on **someone else's** Mac with nothing configured — no wallpapers dir, no shortcuts, no gateway, no Reminders grant. Today several paths assume this machine is already set up (the installer warns then serves broken wallpapers; the AI features are entangled with a Claude Code login you can't ship). A first-time user should get a coherent, gorgeous empty-state dashboard, then be guided to personalize. *(Opus for the gateway decoupling + empty-state architecture; Sonnet for the setup UI.)*
+
+> **Verify each box:** each behavioural change gets a co-located test (the Tests bullet is the floor, not the ceiling), green before commit. **Phase acceptance:** point `PORTYX_CONFIG_DIR` at an empty dir and run a *prod* build end-to-end — every tile paints a designed empty state (no broken images/blank cards), first-run writes config over SSE, and you reach a working dashboard with no AI backend and no `media-control` present.
+
+- [ ] Gateway off by default: the LLM gateway and every AI utility (assistant, meeting-notes) become **opt-in**, gated on config, degrading to a clear "connect an AI backend" state when absent — portyx must install and run fully without Claude Code or any token
+- [ ] Move the AI backend config from build-time to **runtime**: today `apps/web/src/lib/llm.ts` reads `VITE_GATEWAY_URL`/`VITE_GATEWAY_TOKEN` inlined by Vite at build (`vite-env.d.ts`), so a shared build bakes in *my* token and a user would have to rebuild to connect their own AI. Move backend URL + token into `config.json`, served to the SPA and (per the existing post-MVP note) proxied through the daemon so the token never ships in the browser bundle — this is what makes AI genuinely opt-in without a rebuild
+- [ ] Graceful empty states for every tile on a virgin config: no wallpapers dir → a shipped default gradient (never a broken image); empty shortcuts/services/todos → inviting "add your first…" affordances, not blank cards; audit each tile against a wiped `~/Library/Application Support/portyx`
+- [ ] First-run setup flow: a lightweight onboarding (first-boot modal or settings-driven) for `displayName`, weather location, wallpapers dir, and optional AI backend — writing straight through `/api/config` + SSE
+- [ ] Permission preflight: detect and clearly explain the macOS TCC grants the daemon needs (Reminders/Automation for to-dos) with a "how to grant" link — no silent failures; extend DEVOPS
+- [ ] Missing native-tool detection: `media-control` (Now Playing) and `caddy` (gateway TLS) are `brew`-installed and may be absent on a fresh machine — detect at daemon boot and degrade the affected widget to a clear "install `media-control` to enable Now Playing" state instead of erroring; surface the check in first-run
+- [ ] Ship sensible seed defaults (a couple of example shortcuts/services, a default wallpaper) so the first paint feels designed — clearly marked as examples to replace
+- [ ] New-tab setup beyond Safari: today the new-tab takeover is documented Safari-only (DEVOPS homepage). Decide the sharing scope — either explicitly scope portyx to Safari in the README, or document per-browser setup (Chrome/Arc need a new-tab extension or their own mechanism, unlike Safari's homepage field) so non-Safari users aren't stuck
+- [ ] Tests: daemon boots and every route returns sane empty-state payloads against a throwaway `PORTYX_CONFIG_DIR`; AI utilities render their disconnected state with no token
+
+## Phase 17 — Config-driven slot layout
+
+Goal: replace the hardwired bento in `dashboard.tsx` (fixed rails, fixed `tile-*` slots, per-tile reveal constants) with a **data-driven slot system** — a small set of named slots and 2–3 curated presets, selected/edited in config. This is what lets someone add, remove, or rearrange widgets *without editing core* — the deliberate middle path between today's fixed layout and a full drag-drop grid (rejected: high cost, erodes the curated aesthetic). *(Opus — the layout engine and preserving the reveal cascade/responsiveness are the subtle bits.)*
+
+> Guardrail: the curated look **is** the product. Each preset must look hand-tuned; the responsive breakpoints (`index.css` bento) and staggered reveal must survive the refactor. No free-form drag-drop here — only named slots + presets. Revisit drag-drop only if it's the top ask *after* real use.
+>
+> **Verify each box:** layout model + renderer changes covered by tests, green before commit. **Phase acceptance:** switch presets live in settings and confirm each paints hand-tuned with the reveal cascade and responsive/compact behaviour unchanged; then add and remove a widget id in the layout config and confirm the grid re-lays-out correctly with **no core edit**.
+
+- [ ] Model layout as data: a `layout` shape in `@shared` — named slots (e.g. `left-top`, `left-bottom`, `centre-*`, `right`) → widget ids, plus a `preset` selector; persisted in config, validated at the edge (drop unknown slots/widget ids, never crash)
+- [ ] Make `dashboard.tsx` a generic renderer: read the layout config, resolve each slot's widget from the registry (Phase 18), render into the existing bento grid — no widget hardcoded in core; derive the reveal cascade from slot order, not per-tile constants
+- [ ] Ship 2–3 presets (current bento as default, plus e.g. a compact and a services-forward variant), selectable in settings, live over SSE
+- [ ] Degrade gracefully: a disabled widget's slot collapses cleanly; an enabled widget with no slot lands in a sensible default; responsive/compact behaviour identical to today
+- [ ] Tests: layout validation (bad slot/widget dropped), renderer places widgets per config, reveal order follows slots, an empty slot doesn't break the grid
+
+## Phase 18 — The widget contract (AI-extensible vertical slice)
+
+Goal: formalize the implicit "add a tile" pattern into a documented, minimal **widget contract** so an AI agent (or person) can add a widget reliably and safely, and so the design system is a *primitive* every widget inherits for free. A widget is a source-level vertical slice — **not** a runtime plugin (sandbox/marketplace rejected): shared types → optional daemon route/service → web tile → registry entry → default slot. The fewer and more obvious the registration points, the more legible to AI. *(Opus — registry design + design-primitive extraction; Sonnet for the template + generator.)*
+
+> Deliberately not a plugin loader or sandbox: widgets are source you read before it runs on your machine — the honest trust model for code with native daemon access. The contract's job is to make the slice tiny, uniform, and self-documenting.
+>
+> **Verify each box:** every registration point (registry, daemon mount, SSE seam) gets a test, and the scaffolder's raw output must pass `bun run test`/`typecheck`/`lint` *unedited*. **Phase acceptance:** `bun run widget:new demo` produces a widget that mounts, reveals, renders live data over SSE, and inherits the design kit — **without touching any core file** (prove it with `git diff` showing only new/userland files).
+
+- [ ] Widget registry (web): generalize the `lib/utilities.ts` pattern into a tile registry — each widget declares `{ id, component, defaultSlot, defaultSize, query, reveal, requires? }`, where `requires?` names its dependencies (AI backend / a native tool like `media-control` / a TCC grant) so the shell can auto-render the Phase-16 empty/disabled state when unmet; `dashboard.tsx` (Phase 17) renders purely from the registry, so adding a widget = one registry entry + its files, never editing core render logic
+- [ ] Daemon registration seam: a single obvious mount point for a widget's optional route/service (one list in `app.ts`/`index.ts`), so a widget's daemon side is added in one place, not threaded through core
+- [ ] Live-data seam: a widget with push data must register its SSE event once — the event type in `@shared` (`events.ts`), the `EventBus` publish from its service, and the `use-daemon-events.ts` handler. Make this a single documented step in the contract (today these are hand-wired per widget across three files) so an agent adds live data without hunting
+- [ ] Design system as a primitive: promote tokens + `glass-card` + tile chrome (reveal, spacing, states) into a documented widget kit so a custom widget inherits the frosted-glass look, cascade, and dark/light behaviour for free — an AI-generated widget still looks native to portyx; document the kit in `DESIGN.md`
+- [ ] Template slice: a checked-in `widgets/_template/` (empty shared type + optional daemon route + tile using the design kit + registry-entry snippet + co-located test), copy-and-fill
+- [ ] Scaffolder: `bun run widget:new <name>` stamps the template and wires the registry/route entries — the deterministic path an AI or human follows, minimizing hand-edits to core
+- [ ] Widget contract doc (`.claude/WIDGETS.md`): slice anatomy, registration points, design-kit rules, and the trust note (daemon widgets run with the user's privileges — review before installing) — the spec an agent reads before adding one
+- [ ] Prove it end-to-end: add or rebuild one widget *through the contract* to confirm no core edits are needed; tests — registry drives render, a template-generated widget mounts, reveals, and passes its own test
+
+## Phase 19 — The "customize with AI" experience
+
+Goal: make "clone portyx, tell Claude Code what you want, get your own dashboard" a first-class, guided experience for **downstream forkers** — the whole pitch of the base. The existing `.claude/` protocol was written for *building* portyx; this tunes it (and adds a prompt pack) for *extending* a fork. *(Sonnet — mostly authoring; Opus to pressure-test that an agent can actually follow it.)*
+
+> **Verify each box:** these are docs, so they're verified by *use*, not unit tests — but they are still verified. **Phase acceptance:** the dogfood run is the gate — a fresh Claude Code session on a clean fork adds a working widget (and switches a layout) following *only* these docs, unaided; if it stumbles, the docs get fixed until it succeeds. Record the passing transcript as the proof.
+
+- [ ] Downstream `.claude/` protocol: adapt the working docs so an agent dropped into a fork understands the widget contract, the core/userland seam (never edit core to add a widget), the design kit, and the test-as-guardrail loop — make AI-legibility an explicit goal of the codebase
+- [ ] Prompt pack / recipes: a short set of copy-paste prompts and worked examples ("add a crypto-price widget", "add a GitHub-notifications widget", "switch to a compact layout") — the port-scanning / cc-proxy examples become the canonical walkthroughs
+- [ ] Tests as guardrails for forks: ensure `bun run test`/`typecheck`/`lint` give an agent a fast, clear pass/fail after a change, and document that loop as how you know a customization didn't break core
+- [ ] Upgrade guide: concrete steps for a fork to pull core improvements without clobbering userland (the Phase-15 mechanism), including what to do when a registration point moves
+- [ ] Dogfood: in a fresh Claude Code session on a clean fork, add a widget end-to-end following only these docs; fix whatever the agent stumbles on — the docs pass when the agent succeeds unaided
+
+## Phase 20 — Distribution, licensing & showcase
+
+Goal: package portyx so a stranger installs it in one step, license it for free give-away, and show it off — the street-cred payoff. *(Opus for the install/licensing calls; Sonnet for README/site content.)*
+
+> **Verify each box:** code/install items get the standard green gate; the marketing/docs/legal items aren't unit-testable, so each carries an explicit acceptance check instead. **Phase acceptance:** on a clean macOS user account with no access to your notes, follow *only* the public README from the one-line install to a running dashboard; the secrets/history scrub passes; the license boundary is documented; and the hero/demo/OG assets render correctly on the GitHub repo page and in a shared-link preview.
+
+- [ ] One-step install: a Homebrew tap (`brew install <you>/tap/portyx`) or a hosted `curl | bash` that installs the deps (Bun, caddy, media-control), runs the existing `ops/install.sh`, and starts the agents — reusing the Phase-15 parameterized identifiers so it isn't Luke-specific. Note: shipping **source** (not a signed `.app`) sidesteps Apple notarization/Gatekeeper entirely — a deliberate distribution choice, not an oversight; `claude-code-proxy` stays user-built via `ops/build-gateway.sh`, never a distributed binary
+- [ ] Pre-public secrets & history audit: `.env.local` is already `.gitignore`d and untracked, but before going public scrub git history for any token that ever landed in a commit (`.env.local`, rendered plists, `LLM_GATEWAY_TOKEN`), confirm `.env.example` carries only placeholders, and rotate anything that was ever real. Make this a hard gate before the repo flips public
+- [ ] License: choose and add one (MIT/Apache-2.0 for max adoption + street cred) and reconcile with `claude-code-proxy`'s CC BY-NC-SA — since the gateway is a *separate opt-in* service (Phase 16), portyx itself stays freely licensable; document the boundary so redistribution is clean
+- [ ] **README is the marketing** — treat the GitHub README as the primary (likely only needed) marketing surface and write it as a landing page, not docs. Structure, above the fold first: a hero **demo GIF/video** + one-line value prop → the "make it yours with AI" pitch (the differentiator) → a features-with-visuals section → **one-command install** → the customize-with-AI hook (a single killer walkthrough) → showcase/social proof → honest requirements & limitations → license + sponsor CTA. Reframe from "my Mac's dashboard" to "a base you make yours with AI"; replace the `Private. All rights reserved.` footer. Keep the deep/internal docs (DECISIONS, ARCHITECTURE, etc.) linked but *below* the pitch — the top of the README sells, the rest informs
+- [ ] Produce the marketing visuals (README lives or dies on these): a polished hero **screenshot**, a short **demo GIF/screen-recording** of the dashboard + an AI customization happening, and a repo **social-preview / OG image** (shown when the link is shared). These assets are reused by any landing page — make them once, well
+- [ ] (Optional) Small landing page: only if you want a shareable URL beyond GitHub — a single static page reusing the README's hero, demo, and install snippet. Keep it lean; the README does the real work, so don't let a site become a maintenance burden
+- [ ] Showcase, not marketplace: a simple gallery (a section in the README, a page on your site, or `showcase/` in the repo) of screenshots linking to people's forks/configs — the ricing/show-off loop, zero backend; add a "submit yours" path (PR or form). Double duty as social proof in the README
+- [ ] Contribution path: a short `CONTRIBUTING.md` covering how to submit a widget or fix (the contract from Phase 18, the test gate, the commit rules already in CLAUDE.md) plus a code of conduct — so community contributions have a lane distinct from the fork-and-showcase loop
+- [ ] Release hygiene: tag `v1.0`, a short CHANGELOG, and a "known limitations" note (macOS-only, needs Bun + brew tools, AI features need your own backend); verify the full install on a clean machine/user account
+
+---
+
 ## Later / post-MVP
 
 - Auto-rotate wallpapers on a schedule; per-time-of-day wallpaper.
@@ -288,3 +386,4 @@ Not SSG of *markup* — that's a non-starter here (nothing static exists at buil
 - Expose the gateway off-LAN via the existing Cloudflare Tunnel (+ Caddy TLS) — at which point move the AI bearer token server-side (proxy through the daemon) so it never ships in the browser bundle.
 - Calendar / unread / system stats tiles.
 - Multi-machine: point the daemon at remote hosts.
+- **Monetization — revisit post-adoption, never at the expense of adoption.** The base stays free + open-source (that's what earns the street cred and the forks). Only *after* there's a real user base, and only if a natural premium layer emerges, consider: GitHub Sponsors / tip jar (optional, non-gating); or an **open-core** paid layer for something genuinely extra (a hosted cross-machine sync service, a curated pro widget pack, paid setup/customization) while core stays free. Don't design any of this now — you only learn what people would pay for by watching how they use the free thing first. A paywall on the core is the one thing that kills the whole flywheel.
