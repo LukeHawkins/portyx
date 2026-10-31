@@ -9,12 +9,16 @@ import { ServicesTile } from "@web/components/tiles/services-tile";
 // queries like `getByLabelText("Pin")` match leftovers from earlier cases.
 afterEach(cleanup);
 
-function renderWith(services: ServicesResponse["services"]) {
+function renderWith(
+  services: ServicesResponse["services"],
+  extraSettings: Record<string, unknown> = {},
+) {
   const queryClient = new QueryClient({
     // staleTime keeps the seeded snapshot from triggering a background fetch.
     defaultOptions: { queries: { retry: false, staleTime: Number.POSITIVE_INFINITY } },
   });
   queryClient.setQueryData<ServicesResponse>(["services"], { services });
+  queryClient.setQueryData(["config"], { settings: extraSettings });
   render(
     <QueryClientProvider client={queryClient}>
       <ServicesTile />
@@ -53,4 +57,23 @@ test("offers unpin on pinned rows and pin on unpinned rows", () => {
 test("shows the empty state when nothing is listening", () => {
   renderWith([]);
   expect(screen.getByText(/Nothing listening/)).toBeTruthy();
+});
+
+const rows: ServicesResponse["services"] = [
+  { port: 8080, name: "Pinned", online: true, pinned: true, autoDiscovered: true },
+  { port: 3000, name: "Discovered", online: true, pinned: false, autoDiscovered: true },
+];
+
+test("controls take their Tab slot from settings.tabPriority", () => {
+  renderWith(rows, { tabPriority: ["search", "services"] });
+  for (const label of ["Pin a service by port", "Rename", "Set group", "Unpin", "Pin"]) {
+    expect(screen.getByLabelText(label).tabIndex).toBe(2);
+  }
+});
+
+test("with services not listed, every control is reachable in page order (0, not -1)", () => {
+  renderWith(rows, { tabPriority: ["search"] });
+  for (const label of ["Pin a service by port", "Rename", "Set group", "Unpin", "Pin"]) {
+    expect(screen.getByLabelText(label).tabIndex).toBe(0);
+  }
 });

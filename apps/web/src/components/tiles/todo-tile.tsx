@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { FormModal } from "@web/components/ui/form-modal";
 import { GlassCard, TileHeader } from "@web/components/ui/glass-card";
 import { createTodo, fetchTodos, removeTodo, updateTodo } from "@web/lib/api";
+import { useTabIndex } from "@web/lib/use-tab-index";
 import { cn } from "@web/lib/utils";
 import { Check, ListTodo, Loader2, Plus, X } from "lucide-react";
 import { type CSSProperties, type FormEvent, useState } from "react";
@@ -19,6 +20,7 @@ import { type CSSProperties, type FormEvent, useState } from "react";
  */
 export function TodoTile({ style, className }: { style?: CSSProperties; className?: string }) {
   const queryClient = useQueryClient();
+  const tabIndex = useTabIndex("todos");
   const query = useQuery({ queryKey: ["todos"], queryFn: fetchTodos });
   const [addOpen, setAddOpen] = useState(false);
 
@@ -45,7 +47,7 @@ export function TodoTile({ style, className }: { style?: CSSProperties; classNam
           trailing={
             <button
               type="button"
-              tabIndex={-1}
+              tabIndex={tabIndex}
               onClick={() => setAddOpen(true)}
               aria-label="Add to-do"
               className="grid size-5 place-items-center rounded-md text-muted-foreground/80 transition-colors hover:bg-foreground/[0.06] hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
@@ -133,12 +135,13 @@ interface TodoRowProps {
 }
 
 function TodoRow({ todo, busy, onComplete, onRemove }: TodoRowProps) {
+  const tabIndex = useTabIndex("todos");
   return (
     <div className="group flex items-center gap-3 border-border border-b py-2.5 last:border-b-0">
       {/* Empty ring that previews a check on hover; clicking marks the to-do done. */}
       <button
         type="button"
-        tabIndex={-1}
+        tabIndex={tabIndex}
         onClick={onComplete}
         disabled={busy}
         aria-label="Mark as done"
@@ -155,7 +158,7 @@ function TodoRow({ todo, busy, onComplete, onRemove }: TodoRowProps) {
 
       <button
         type="button"
-        tabIndex={-1}
+        tabIndex={tabIndex}
         onClick={onRemove}
         disabled={busy}
         aria-label="Delete to-do"

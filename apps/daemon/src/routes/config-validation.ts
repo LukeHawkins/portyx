@@ -3,6 +3,7 @@ import {
   checkBackgroundPatch,
   FOLDER_PATH_MAX,
   isAbsoluteFolderPath,
+  isTabPriority,
   type SettingsPatch,
 } from "@shared";
 
@@ -232,6 +233,12 @@ export function validateSettingsPatch(body: unknown): SettingsPatch {
           throw new ValidationError("searchHistory must be a boolean");
         }
         patch.searchHistory = body.searchHistory;
+        break;
+      case "tabPriority":
+        if (!isTabPriority(body.tabPriority)) {
+          throw new ValidationError("tabPriority must be a list of distinct, known Tab targets");
+        }
+        patch.tabPriority = [...body.tabPriority];
         break;
       default:
         throw new ValidationError(`unknown settings field: ${key}`);

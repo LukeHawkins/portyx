@@ -167,3 +167,13 @@ test("backupDir and wallpapersDir share one rule, including no .. segment", () =
     expect(() => validateSettingsPatch({ [key]: "/a/b..c" })).not.toThrow();
   }
 });
+
+test("validateSettingsPatch accepts a valid tabPriority (empty too) and rejects the rest", () => {
+  expect(validateSettingsPatch({ tabPriority: ["todos", "search"] })).toEqual({
+    tabPriority: ["todos", "search"],
+  });
+  expect(validateSettingsPatch({ tabPriority: [] })).toEqual({ tabPriority: [] });
+  for (const bad of [["search", "search"], ["nope"], "search", null, [1]]) {
+    expect(() => validateSettingsPatch({ tabPriority: bad })).toThrow(ValidationError);
+  }
+});

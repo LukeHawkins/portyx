@@ -5,6 +5,8 @@ import { join } from "node:path";
 import {
   checkBackgroundPatch,
   DEFAULT_BACKGROUND,
+  DEFAULT_TAB_PRIORITY,
+  isTabPriority,
   type PortyxConfig,
   type ServicePin,
   type Settings,
@@ -98,6 +100,7 @@ export function defaultConfig(): PortyxConfig {
       },
       overlayOpacity: 1,
       searchHistory: true,
+      tabPriority: [...DEFAULT_TAB_PRIORITY],
     },
   };
 }
@@ -219,6 +222,7 @@ function withDefaults(parsed: PersistedConfig): PortyxConfig {
       overlayOpacity: s.overlayOpacity ?? d.settings.overlayOpacity,
       searchHistory:
         typeof s.searchHistory === "boolean" ? s.searchHistory : d.settings.searchHistory,
+      tabPriority: isTabPriority(s.tabPriority) ? [...s.tabPriority] : d.settings.tabPriority,
     },
   };
 }
@@ -240,6 +244,7 @@ export function mergeSettings(current: Settings, patch: SettingsPatch): Settings
     gateway: { ...current.gateway, ...patch.gateway },
     overlayOpacity: patch.overlayOpacity ?? current.overlayOpacity,
     searchHistory: patch.searchHistory ?? current.searchHistory,
+    tabPriority: patch.tabPriority ? [...patch.tabPriority] : current.tabPriority,
   };
 }
 

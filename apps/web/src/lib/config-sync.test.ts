@@ -22,6 +22,7 @@ function configWith(settings: Partial<PortyxConfig["settings"]> = {}): PortyxCon
       gateway: { baseUrl: "http://localhost:8787" },
       overlayOpacity: 1,
       searchHistory: true,
+      tabPriority: ["search", "quick-launch", "shortcuts"],
       ...settings,
     },
   };

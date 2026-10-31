@@ -62,11 +62,16 @@ beforeEach(() => {
 });
 afterEach(() => assign.mockRestore());
 
-function search(text: string, searchHistory = true, cached?: HistoryEntry[]) {
+function search(
+  text: string,
+  searchHistory = true,
+  cached?: HistoryEntry[],
+  extraSettings: Record<string, unknown> = {},
+) {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false, staleTime: Number.POSITIVE_INFINITY } },
   });
-  queryClient.setQueryData(["config"], { settings: { searchHistory } });
+  queryClient.setQueryData(["config"], { settings: { searchHistory, ...extraSettings } });
   if (cached) queryClient.setQueryData(["history"], { entries: cached });
   render(
     <QueryClientProvider client={queryClient}>
@@ -158,4 +163,34 @@ test("with search history on, the history rows show and are fetched", async () =
   await type();
   await waitFor(() => expect(screen.getByText("github actions")).toBeTruthy());
   expect(historyFetches).toBe(1);
+});
+
+test("the search input takes its Tab slot from settings.tabPriority", () => {
+  const { input } = search("", true, undefined, { tabPriority: ["shortcuts", "search"] });
+  expect(input.tabIndex).toBe(2);
+  cleanup();
+  const listed = search("", true, undefined, { tabPriority: ["search"] });
+  expect(listed.input.tabIndex).toBe(1);
+  cleanup();
+  const unlisted = search("", true, undefined, { tabPriority: [] });
+  expect(unlisted.input.tabIndex).toBe(0);
+});
+
+test("Cmd+K and tab visibility do not pull focus out of an open dialog", () => {
+  const { input } = search("");
+  const focus = spyOn(input, "focus");
+  const dialog = document.createElement("dialog");
+  dialog.setAttribute("open", "");
+  document.body.appendChild(dialog);
+  try {
+    fireEvent.keyDown(window, { key: "k", metaKey: true });
+    document.dispatchEvent(new Event("visibilitychange"));
+    expect(focus).not.toHaveBeenCalled();
+  } finally {
+    dialog.remove();
+  }
+  fireEvent.keyDown(window, { key: "k", metaKey: true });
+  expect(focus).toHaveBeenCalledTimes(1);
+  document.dispatchEvent(new Event("visibilitychange"));
+  expect(focus).toHaveBeenCalledTimes(2);
 });

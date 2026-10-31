@@ -7,11 +7,12 @@ import { NowPlayingTile } from "@web/components/tiles/now-playing-tile";
 // RTL's auto-cleanup doesn't fire under bun:test (see services-tile.test.tsx).
 afterEach(cleanup);
 
-function renderWith(state: NowPlayingState) {
+function renderWith(state: NowPlayingState, extraSettings: Record<string, unknown> = {}) {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false, staleTime: Number.POSITIVE_INFINITY } },
   });
   queryClient.setQueryData<NowPlayingState>(["nowplaying"], state);
+  queryClient.setQueryData(["config"], { settings: extraSettings });
   render(
     <QueryClientProvider client={queryClient}>
       <NowPlayingTile />
@@ -79,4 +80,28 @@ test("a paused position is shown as-is (no forward interpolation)", () => {
     },
   });
   expect(screen.getByText("1:00")).toBeTruthy();
+});
+
+const playing: NowPlayingState = {
+  track: { title: "Song", artist: "Band", duration: 100, elapsed: 5, playing: true },
+};
+
+test("transport controls take their Tab slot from settings.tabPriority, or 0 when not listed", () => {
+  renderWith(playing, { tabPriority: ["search", "now-playing"] });
+  for (const label of ["Previous", "Pause", "Next"]) {
+    expect(screen.getByLabelText(label).tabIndex).toBe(2);
+  }
+  cleanup();
+  renderWith(playing, { tabPriority: [] });
+  for (const label of ["Previous", "Pause", "Next"]) {
+    expect(screen.getByLabelText(label).tabIndex).toBe(0);
+  }
+});
+
+test("the empty state text is not dimmed by a card-wide opacity", () => {
+  renderWith({ track: null });
+  const text = screen.getByText("Nothing Playing");
+  for (let el: HTMLElement | null = text; el; el = el.parentElement) {
+    expect(el.className).not.toMatch(/(^|\s)opacity-/);
+  }
 });

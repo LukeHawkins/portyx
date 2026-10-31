@@ -9,6 +9,7 @@ import {
 } from "@web/lib/search";
 import { useHistoryEnabled } from "@web/lib/use-history-enabled";
 import { useRecordShortcut } from "@web/lib/use-record-shortcut";
+import { useTabIndex } from "@web/lib/use-tab-index";
 import { useUiStore } from "@web/store/ui";
 import { isHttpUrl, type ShortcutView } from "@shared";
 import { useQuery } from "@tanstack/react-query";
@@ -25,6 +26,7 @@ import { ShortcutIcon } from "./tiles/shortcuts-tile";
  * Enter or click opens the row. Every launch is recorded to the history.
  */
 export function SearchBar() {
+  const tabIndex = useTabIndex("search");
   const [value, setValue] = useState("");
   const [activeIndex, setActiveIndex] = useState(-1);
   const [dismissed, setDismissed] = useState(false);
@@ -64,15 +66,17 @@ export function SearchBar() {
   useEffect(() => {
     inputRef.current?.focus();
 
+    // Never pull focus out of an open dialog.
+    const dialogOpen = () => document.querySelector("dialog[open]") !== null;
     function onVisibilityChange() {
-      if (document.visibilityState === "visible") inputRef.current?.focus();
+      if (document.visibilityState === "visible" && !dialogOpen()) inputRef.current?.focus();
     }
     document.addEventListener("visibilitychange", onVisibilityChange);
 
     function onKeyDown(event: KeyboardEvent) {
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
         event.preventDefault();
-        inputRef.current?.focus();
+        if (!dialogOpen()) inputRef.current?.focus();
       }
     }
     window.addEventListener("keydown", onKeyDown);
@@ -179,7 +183,7 @@ export function SearchBar() {
           autoComplete="off"
           autoCorrect="off"
           spellCheck={false}
-          tabIndex={1}
+          tabIndex={tabIndex}
           className={`h-13 w-full border bg-foreground/[0.04] pr-16 pl-11 text-foreground text-sm caret-accent transition-colors placeholder:text-muted-foreground focus-visible:bg-foreground/[0.06] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40 ${
             open
               ? "rounded-t-2xl rounded-b-none border-border border-b-transparent focus-visible:border-accent/40"

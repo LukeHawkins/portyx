@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { DEFAULT_BACKGROUND } from "@shared";
+import { DEFAULT_BACKGROUND, DEFAULT_TAB_PRIORITY } from "@shared";
 import { ConfigStore, defaultConfig } from "./config-store";
 
 let dir: string;
@@ -209,6 +209,30 @@ test("searchHistory defaults to true, and an old config without it gains it", as
   const config = await new ConfigStore(dir).read();
   expect(config.settings.theme).toBe("light");
   expect(config.settings.searchHistory).toBe(true);
+});
+
+test("tabPriority defaults to the shared default, and a missing or invalid stored value falls back", async () => {
+  expect(defaultConfig().settings.tabPriority).toEqual([...DEFAULT_TAB_PRIORITY]);
+  for (const stored of [undefined, ["nope"], ["search", "search"], "search"]) {
+    await writeFile(
+      join(dir, "config.json"),
+      JSON.stringify({ services: [], shortcuts: [], settings: { tabPriority: stored } }),
+    );
+    expect((await new ConfigStore(dir).read()).settings.tabPriority).toEqual([
+      ...DEFAULT_TAB_PRIORITY,
+    ]);
+  }
+});
+
+test("a stored tabPriority survives a reload, and patchSettings saves it", async () => {
+  await writeFile(
+    join(dir, "config.json"),
+    JSON.stringify({ services: [], shortcuts: [], settings: { tabPriority: ["weather"] } }),
+  );
+  expect((await new ConfigStore(dir).read()).settings.tabPriority).toEqual(["weather"]);
+  const store = new ConfigStore(dir);
+  await store.patchSettings({ tabPriority: [] });
+  expect((await new ConfigStore(dir).read()).settings.tabPriority).toEqual([]);
 });
 
 test("a stored searchHistory:false survives a reload, and patchSettings notifies listeners", async () => {

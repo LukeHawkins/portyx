@@ -43,6 +43,13 @@ export {
   type NowPlayingTrack,
 } from "./nowplaying";
 export { FOLDER_PATH_MAX, isAbsoluteFolderPath } from "./paths";
+export {
+  DEFAULT_TAB_PRIORITY,
+  isTabPriority,
+  TAB_TARGETS,
+  type TabTarget,
+  tabIndexFor,
+} from "./keyboard";
 export type { ServiceStatus, ServicesResponse } from "./services";
 export type { ShortcutsResponse, ShortcutView } from "./shortcuts";
 export type { TodoItem, TodosResponse } from "./todos";

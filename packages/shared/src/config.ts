@@ -4,6 +4,7 @@
  * web app and the daemon. See ARCHITECTURE.md "Core Data Model".
  */
 
+import type { TabTarget } from "./keyboard";
 import type { BackgroundSettings } from "./wallpaper";
 
 export type Theme = "dark" | "light";
@@ -97,6 +98,11 @@ export interface Settings {
    * Default true. Setting it to false stops recording and deletes the stored history.
    */
   searchHistory: boolean;
+  /**
+   * Dashboard areas that get the first Tab stops, in this order (see keyboard.ts).
+   * Default DEFAULT_TAB_PRIORITY. Every other control follows in page order.
+   */
+  tabPriority: TabTarget[];
 }
 
 /** The whole persisted document. */
@@ -127,4 +133,5 @@ export type SettingsPatch = Partial<{
   gateway: Partial<GatewaySettings>;
   overlayOpacity: number;
   searchHistory: boolean;
+  tabPriority: TabTarget[];
 }>;

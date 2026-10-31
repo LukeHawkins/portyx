@@ -6,12 +6,16 @@ import { PinnedTile } from "@web/components/tiles/pinned-tile";
 
 afterEach(cleanup);
 
-function renderWith(shortcuts: ShortcutsResponse["shortcuts"], searchHistory = true) {
+function renderWith(
+  shortcuts: ShortcutsResponse["shortcuts"],
+  searchHistory = true,
+  extraSettings: Record<string, unknown> = {},
+) {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false, staleTime: Number.POSITIVE_INFINITY } },
   });
   queryClient.setQueryData<ShortcutsResponse>(["shortcuts"], { shortcuts });
-  queryClient.setQueryData(["config"], { settings: { searchHistory } });
+  queryClient.setQueryData(["config"], { settings: { searchHistory, ...extraSettings } });
   render(
     <QueryClientProvider client={queryClient}>
       <PinnedTile />
@@ -109,4 +113,15 @@ test("records nothing while search history is off", async () => {
   fireEvent.click(screen.getByLabelText("Launch Slack"));
   await Promise.resolve();
   expect(recorded).toEqual([]);
+});
+
+test("launch buttons take their Tab slot from settings.tabPriority, or 0 when not listed", () => {
+  const pinned: ShortcutsResponse["shortcuts"] = [
+    { id: "a", kind: "url", target: "https://github.com", category: "Dev", pinned: true, name: "GitHub" },
+  ];
+  renderWith(pinned, true, { tabPriority: ["shortcuts", "quick-launch"] });
+  expect(screen.getByLabelText("Launch GitHub").tabIndex).toBe(2);
+  cleanup();
+  renderWith(pinned, true, { tabPriority: ["search"] });
+  expect(screen.getByLabelText("Launch GitHub").tabIndex).toBe(0);
 });

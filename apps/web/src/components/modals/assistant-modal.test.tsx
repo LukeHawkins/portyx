@@ -25,6 +25,7 @@ const config: PortyxConfig = {
     gateway: { baseUrl: "http://localhost:8787" },
     overlayOpacity: 1,
     searchHistory: true,
+    tabPriority: ["search", "quick-launch", "shortcuts"],
   },
 };
 

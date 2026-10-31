@@ -2,6 +2,7 @@ import type { NowPlayingState, NowPlayingTrack } from "@shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { GlassCard, TileHeader } from "@web/components/ui/glass-card";
 import { controlNowPlaying, fetchNowPlaying } from "@web/lib/api";
+import { useTabIndex } from "@web/lib/use-tab-index";
 import { cn } from "@web/lib/utils";
 import { Music, Pause, Play, SkipBack, SkipForward } from "lucide-react";
 import { type CSSProperties, useEffect, useState } from "react";
@@ -34,7 +35,7 @@ export function NowPlayingTile({ style, className }: { style?: CSSProperties; cl
 
   return (
     <GlassCard
-      className={cn("flex flex-col gap-5 p-6 transition-opacity duration-500", track ? "" : "opacity-40", className)}
+      className={cn("flex flex-col gap-5 p-6", className)}
       style={style}
     >
       <TileHeader label="Now Playing" icon={<Music className="size-3.5" />} />
@@ -58,6 +59,7 @@ interface TrackProps {
 }
 
 function Track({ track, busy, onControl }: TrackProps) {
+  const tabIndex = useTabIndex("now-playing");
   const elapsed = useInterpolatedElapsed(track);
   const total = track.duration;
   const progress = total && total > 0 ? Math.min(elapsed / total, 1) : 0;
@@ -103,7 +105,7 @@ function Track({ track, busy, onControl }: TrackProps) {
         </TransportButton>
         <button
           type="button"
-          tabIndex={-1}
+          tabIndex={tabIndex}
           onClick={() => onControl("togglePlayPause")}
           disabled={busy}
           aria-label={track.playing ? "Pause" : "Play"}
@@ -155,10 +157,11 @@ function TransportButton({
   disabled: boolean;
   children: React.ReactNode;
 }) {
+  const tabIndex = useTabIndex("now-playing");
   return (
     <button
       type="button"
-      tabIndex={-1}
+      tabIndex={tabIndex}
       onClick={onClick}
       disabled={disabled}
       aria-label={label}

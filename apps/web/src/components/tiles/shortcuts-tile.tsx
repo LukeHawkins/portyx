@@ -16,11 +16,12 @@ import {
 import { LUCIDE_ICONS } from "@web/lib/lucide-icons";
 import { useSIIcon } from "@web/lib/si-icons";
 import { useRecordShortcut } from "@web/lib/use-record-shortcut";
+import { useTabIndex } from "@web/lib/use-tab-index";
 import { cn } from "@web/lib/utils";
 import { BUILTIN_UTILITIES, findUtility } from "@web/lib/utilities";
 import { useUiStore } from "@web/store/ui";
 import { Check, ChevronDown, LayoutGrid, MoreHorizontal, Plus, X } from "lucide-react";
-import { type CSSProperties, type FormEvent, useEffect, useRef, useState } from "react";
+import { type CSSProperties, type FormEvent, type KeyboardEvent, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
 /**
@@ -32,6 +33,7 @@ import { createPortal } from "react-dom";
  */
 export function ShortcutsTile({ style, className }: { style?: CSSProperties; className?: string }) {
   const queryClient = useQueryClient();
+  const tabIndex = useTabIndex("shortcuts");
   const query = useQuery({ queryKey: ["shortcuts"], queryFn: fetchShortcuts });
   const shortcuts = query.data?.shortcuts ?? [];
   const openModalById = useUiStore((s) => s.openModalById);
@@ -94,7 +96,7 @@ export function ShortcutsTile({ style, className }: { style?: CSSProperties; cla
               {editing && (
                 <button
                   type="button"
-                  tabIndex={-1}
+                  tabIndex={tabIndex}
                   onClick={() => setForm("add")}
                   aria-label="Add a shortcut"
                   className="grid size-5 place-items-center rounded-md text-muted-foreground/80 transition-colors hover:bg-foreground/[0.06] hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
@@ -104,7 +106,7 @@ export function ShortcutsTile({ style, className }: { style?: CSSProperties; cla
               )}
               <button
                 type="button"
-                tabIndex={-1}
+                tabIndex={tabIndex}
                 onClick={() => {
                   setEditing(!editing);
                   closeForm();
@@ -252,6 +254,7 @@ interface ShortcutItemProps {
 
 /** One launch tile: a brand icon + label. Launches on click; edits when editing. */
 function ShortcutItem({ shortcut, editing, busy, isDragOver, onLaunch, onEdit, onRemove, onDragStart, onDragOver, onDragLeave, onDrop, onDragEnd }: ShortcutItemProps) {
+  const tabIndex = useTabIndex("shortcuts");
   const showLabels = useUiStore((s) => s.showShortcutLabels);
   const { anchorProps } = useRecordShortcut();
   const tileRef = useRef<HTMLElement | null>(null);
@@ -291,7 +294,7 @@ function ShortcutItem({ shortcut, editing, busy, isDragOver, onLaunch, onEdit, o
           ref={(el) => { tileRef.current = el; }}
           href={shortcut.target}
           {...anchorProps(shortcut.id)}
-          tabIndex={3}
+          tabIndex={tabIndex}
           aria-label={`Launch ${shortcut.name}`}
           onMouseEnter={handleMouseEnter}
           onMouseLeave={handleMouseLeave}
@@ -303,7 +306,7 @@ function ShortcutItem({ shortcut, editing, busy, isDragOver, onLaunch, onEdit, o
         <button
           ref={(el) => { tileRef.current = el; }}
           type="button"
-          tabIndex={3}
+          tabIndex={tabIndex}
           onClick={editing ? onEdit : onLaunch}
           disabled={busy && !editing}
           aria-label={editing ? `Edit ${shortcut.name}` : `Launch ${shortcut.name}`}
@@ -325,7 +328,7 @@ function ShortcutItem({ shortcut, editing, busy, isDragOver, onLaunch, onEdit, o
       {editing && (
         <button
           type="button"
-          tabIndex={-1}
+          tabIndex={tabIndex}
           onClick={onRemove}
           disabled={busy}
           aria-label={`Remove ${shortcut.name}`}
@@ -431,6 +434,14 @@ function hueFromString(value: string): number {
   return hash;
 }
 
+/** Escape closes only an open picker: stop it reaching the form dialog. */
+function closeOnEscape(e: KeyboardEvent<HTMLElement>, open: boolean, close: () => void) {
+  if (e.key !== "Escape" || !open) return;
+  e.preventDefault();
+  e.stopPropagation();
+  close();
+}
+
 /** shadcn-style select: a styled trigger button + dropdown list. */
 function SelectField({
   value,
@@ -458,7 +469,8 @@ function SelectField({
   }, []);
 
   return (
-    <div ref={containerRef} className="relative">
+    // biome-ignore lint/a11y/noStaticElementInteractions: Escape bubbles up from the focusable controls inside
+    <div ref={containerRef} className="relative" onKeyDown={(e) => closeOnEscape(e, open, () => setOpen(false))}>
       <button
         type="button"
         aria-label={ariaLabel}
@@ -476,14 +488,14 @@ function SelectField({
       {open && (
         <ul
           role="listbox"
-          className="absolute left-0 right-0 top-full z-50 mt-1 max-h-52 overflow-y-auto rounded-lg border border-border bg-[oklch(0.14_0.01_265)] py-1 shadow-xl"
+          className="absolute left-0 right-0 top-full z-50 mt-1 max-h-52 overflow-y-auto rounded-lg border border-border bg-popover py-1 shadow-xl"
         >
           {options.map((o) => (
             <li key={o.value} role="option" aria-selected={value === o.value}>
               <button
                 type="button"
-                onPointerDown={(e) => {
-                  e.preventDefault();
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => {
                   onChange(o.value);
                   setOpen(false);
                 }}
@@ -533,7 +545,8 @@ function CategoryCombobox({
     "w-full rounded-lg border border-border bg-foreground/[0.04] py-1.5 pl-2.5 pr-8 text-foreground text-sm placeholder:text-muted-foreground focus-visible:border-accent/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/30";
 
   return (
-    <div ref={containerRef} className="relative">
+    // biome-ignore lint/a11y/noStaticElementInteractions: Escape bubbles up from the focusable controls inside
+    <div ref={containerRef} className="relative" onKeyDown={(e) => closeOnEscape(e, open, () => setOpen(false))}>
       <input
         id="sc-cat"
         value={value}
@@ -546,24 +559,21 @@ function CategoryCombobox({
       />
       <button
         type="button"
-        tabIndex={-1}
         aria-label="Show categories"
-        onPointerDown={(e) => {
-          e.preventDefault();
-          setOpen((v) => !v);
-        }}
+        onMouseDown={(e) => e.preventDefault()}
+        onClick={() => setOpen((v) => !v)}
         className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
       >
         <ChevronDown className={`size-3.5 transition-transform ${open ? "rotate-180" : ""}`} />
       </button>
       {open && filtered.length > 0 && (
-        <ul className="absolute left-0 right-0 top-full z-50 mt-1 overflow-hidden rounded-lg border border-border bg-[oklch(0.14_0.01_265)] py-1 shadow-xl">
+        <ul className="absolute left-0 right-0 top-full z-50 mt-1 overflow-hidden rounded-lg border border-border bg-popover py-1 shadow-xl">
           {filtered.map((cat) => (
             <li key={cat}>
               <button
                 type="button"
-                onPointerDown={(e) => {
-                  e.preventDefault();
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => {
                   onChange(cat);
                   setOpen(false);
                 }}
@@ -806,7 +816,8 @@ function AppPicker({ value, fieldClass, onValueChange }: AppPickerProps) {
   }, []);
 
   return (
-    <div ref={containerRef} className="relative">
+    // biome-ignore lint/a11y/noStaticElementInteractions: Escape bubbles up from the focusable controls inside
+    <div ref={containerRef} className="relative" onKeyDown={(e) => closeOnEscape(e, open, () => setOpen(false))}>
       <input
         value={query}
         onChange={(e) => {
@@ -827,8 +838,8 @@ function AppPicker({ value, fieldClass, onValueChange }: AppPickerProps) {
             <button
               key={app.path}
               type="button"
-              onPointerDown={(e) => {
-                e.preventDefault();
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => {
                 setQuery(app.name);
                 onValueChange(app.name);
                 setOpen(false);

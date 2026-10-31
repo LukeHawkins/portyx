@@ -386,6 +386,19 @@ test("import accepts searchHistory through the settings validation and rejects a
   expect((await post("/api/config/import", doc)).status).toBe(400);
 });
 
+test("export and import keep tabPriority, and import rejects an invalid one", async () => {
+  await seed();
+  await store.patchSettings({ tabPriority: ["todos", "search"] });
+  const doc = await exportDoc();
+  expect(doc.config.settings.tabPriority).toEqual(["todos", "search"]);
+  doc.config.settings.tabPriority = ["weather"];
+  const res = await post("/api/config/import", doc);
+  expect(res.status).toBe(200);
+  expect(((await res.json()) as PortyxConfig).settings.tabPriority).toEqual(["weather"]);
+  (doc.config.settings as unknown as Record<string, unknown>).tabPriority = ["nope"];
+  expect((await post("/api/config/import", doc)).status).toBe(400);
+});
+
 test("import keeps this machine's wallpapersDir and accepts the file's background", async () => {
   await seed();
   await store.patchSettings({ wallpapersDir: "/Users/me/Pictures" });

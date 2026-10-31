@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, mock, test } from "bun:test";
 import type { ShortcutsResponse, ShortcutView } from "@shared";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { ShortcutIcon, ShortcutsTile } from "@web/components/tiles/shortcuts-tile";
+import { ShortcutForm, ShortcutIcon, ShortcutsTile } from "@web/components/tiles/shortcuts-tile";
 import { useUiStore } from "@web/store/ui";
 
 // RTL's auto-cleanup doesn't fire under bun:test (see services-tile.test.tsx).
@@ -12,12 +12,16 @@ afterEach(() => {
   cleanup();
 });
 
-function renderWith(shortcuts: ShortcutsResponse["shortcuts"], searchHistory = true) {
+function renderWith(
+  shortcuts: ShortcutsResponse["shortcuts"],
+  searchHistory = true,
+  extraSettings: Record<string, unknown> = {},
+) {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false, staleTime: Number.POSITIVE_INFINITY } },
   });
   queryClient.setQueryData<ShortcutsResponse>(["shortcuts"], { shortcuts });
-  queryClient.setQueryData(["config"], { settings: { searchHistory } });
+  queryClient.setQueryData(["config"], { settings: { searchHistory, ...extraSettings } });
   render(
     <QueryClientProvider client={queryClient}>
       <ShortcutsTile />
@@ -181,4 +185,88 @@ test("records nothing while search history is off", async () => {
   fireEvent.click(screen.getByLabelText("Launch Slack"));
   await Promise.resolve();
   expect(recorded).toEqual([]);
+});
+
+// --- keyboard access ---
+
+const oneUrl: ShortcutsResponse["shortcuts"] = [
+  { id: "u1", kind: "url", target: "https://github.com", category: "Dev", pinned: false, name: "GitHub" },
+];
+
+test("shortcut controls take their Tab slot from settings.tabPriority", () => {
+  renderWith(oneUrl, true, { tabPriority: ["shortcuts", "search"] });
+  expect(screen.getByLabelText("Launch GitHub").tabIndex).toBe(1);
+  expect(screen.getByLabelText("Edit shortcuts").tabIndex).toBe(1);
+  cleanup();
+  renderWith(oneUrl, true, { tabPriority: ["search", "quick-launch", "shortcuts"] });
+  expect(screen.getByLabelText("Launch GitHub").tabIndex).toBe(3);
+});
+
+test("with the tile not listed, every control is reachable in page order (0, not -1)", () => {
+  renderWith(oneUrl, true, { tabPriority: ["search"] });
+  expect(screen.getByLabelText("Edit shortcuts").tabIndex).toBe(0);
+  fireEvent.click(screen.getByLabelText("Edit shortcuts"));
+  for (const label of ["Add a shortcut", "Remove GitHub", "Edit GitHub"]) {
+    expect(screen.getByLabelText(label).tabIndex).toBe(0);
+  }
+  expect(screen.getByLabelText("Done editing").tabIndex).toBe(0);
+});
+
+function renderForm(onEscape: () => void) {
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false, staleTime: Number.POSITIVE_INFINITY } },
+  });
+  queryClient.setQueryData(["config"], { settings: {} });
+  render(
+    <QueryClientProvider client={queryClient}>
+      {/* Stands in for the form dialog: any Escape reaching it would close the form. */}
+      {/* biome-ignore lint/a11y/noStaticElementInteractions: stands in for the form dialog */}
+      <div
+        onKeyDown={(e) => {
+          if (e.key === "Escape") onEscape();
+        }}
+      >
+        <ShortcutForm busy={false} existingCategories={["Dev", "Work"]} onSubmit={() => {}} />
+      </div>
+    </QueryClientProvider>,
+  );
+}
+
+test("a category option applies on click alone (what Enter sends), not only pointerdown", () => {
+  renderForm(() => {});
+  const input = screen.getByLabelText<HTMLInputElement>("Category");
+  fireEvent.focus(input);
+  fireEvent.click(screen.getByRole("button", { name: "Work" }));
+  expect(input.value).toBe("Work");
+  expect(screen.queryByRole("button", { name: "Dev" })).toBeNull();
+});
+
+test("a select option applies on click alone; Escape closes only the select", () => {
+  let escapes = 0;
+  renderForm(() => escapes++);
+  fireEvent.click(screen.getByRole("button", { name: "Tool" }));
+  const trigger = screen.getByLabelText("Built-in tool");
+  fireEvent.click(trigger);
+  const options = screen.getAllByRole("option");
+  expect(options.length).toBeGreaterThan(0);
+  fireEvent.click(options[0].querySelector("button") as HTMLButtonElement);
+  expect(screen.queryByRole("listbox")).toBeNull();
+  fireEvent.click(trigger);
+  expect(screen.queryByRole("listbox")).toBeTruthy();
+  fireEvent.keyDown(trigger, { key: "Escape" });
+  expect(screen.queryByRole("listbox")).toBeNull();
+  expect(escapes).toBe(0);
+});
+
+test("Escape in the category combobox closes only the list, then a second Escape reaches the form", () => {
+  let escapes = 0;
+  renderForm(() => escapes++);
+  const input = screen.getByLabelText("Category");
+  fireEvent.focus(input);
+  expect(screen.queryByRole("button", { name: "Work" })).toBeTruthy();
+  fireEvent.keyDown(input, { key: "Escape" });
+  expect(screen.queryByRole("button", { name: "Work" })).toBeNull();
+  expect(escapes).toBe(0);
+  fireEvent.keyDown(input, { key: "Escape" });
+  expect(escapes).toBe(1);
 });

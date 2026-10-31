@@ -9,6 +9,7 @@ import {
   renameService,
   unpinService,
 } from "@web/lib/api";
+import { useTabIndex } from "@web/lib/use-tab-index";
 import { cn } from "@web/lib/utils";
 import { Check, ChevronRight, Folder, Pencil, Pin, PinOff, Plus, Server } from "lucide-react";
 import { type CSSProperties, type FormEvent, useEffect, useRef, useState } from "react";
@@ -21,6 +22,7 @@ import { type CSSProperties, type FormEvent, useEffect, useRef, useState } from 
  * Services sharing a `group` are collapsed into an accordion, hidden by default.
  */
 export function ServicesTile({ style, className }: { style?: CSSProperties; className?: string }) {
+  const tabIndex = useTabIndex("services");
   const queryClient = useQueryClient();
   const query = useQuery({ queryKey: ["services"], queryFn: fetchServices });
   const services = query.data?.services ?? [];
@@ -80,7 +82,7 @@ export function ServicesTile({ style, className }: { style?: CSSProperties; clas
               </span>
               <button
                 type="button"
-                tabIndex={-1}
+                tabIndex={tabIndex}
                 onClick={() => setAdding(true)}
                 aria-label="Pin a service by port"
                 className="grid size-5 place-items-center rounded-md text-muted-foreground/80 transition-colors hover:bg-foreground/[0.06] hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
@@ -146,12 +148,13 @@ function ServiceGroup({
   onToggle: () => void;
   rowProps: (s: ServiceStatus) => ServiceRowProps;
 }) {
+  const tabIndex = useTabIndex("services");
   const onlineCount = members.filter((s) => s.online).length;
   return (
     <div>
       <button
         type="button"
-        tabIndex={-1}
+        tabIndex={tabIndex}
         onClick={onToggle}
         aria-expanded={open}
         className="group/group flex w-full items-center gap-2.5 border-border border-b py-3 text-left last:border-b-0 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
@@ -188,6 +191,7 @@ interface ServiceRowProps {
 type EditMode = "name" | "group" | null;
 
 function ServiceRow({ service, busy, existingGroups, onPin, onUnpin, onRename, onGroup }: ServiceRowProps) {
+  const tabIndex = useTabIndex("services");
   const [mode, setMode] = useState<EditMode>(null);
   const [draft, setDraft] = useState("");
   const inputRef = useRef<HTMLInputElement>(null);
@@ -262,7 +266,7 @@ function ServiceRow({ service, busy, existingGroups, onPin, onUnpin, onRename, o
             href={`http://localhost:${service.port}`}
             target="_blank"
             rel="noopener noreferrer"
-            tabIndex={-1}
+            tabIndex={tabIndex}
             className="font-mono text-muted-foreground/70 text-xs transition-colors hover:text-foreground"
             onClick={(e) => e.stopPropagation()}
           >
@@ -304,6 +308,7 @@ function RowActions({
   onEdit: () => void;
   onEditGroup: () => void;
 }) {
+  const tabIndex = useTabIndex("services");
   const iconButton =
     "grid size-6 place-items-center rounded-md text-muted-foreground/70 transition-colors hover:bg-foreground/[0.06] hover:text-foreground focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40 disabled:opacity-40";
   return (
@@ -312,7 +317,7 @@ function RowActions({
         <>
           <button
             type="button"
-            tabIndex={-1}
+            tabIndex={tabIndex}
             onClick={onEdit}
             disabled={busy}
             aria-label="Rename"
@@ -322,7 +327,7 @@ function RowActions({
           </button>
           <button
             type="button"
-            tabIndex={-1}
+            tabIndex={tabIndex}
             onClick={onEditGroup}
             disabled={busy}
             aria-label="Set group"
@@ -332,7 +337,7 @@ function RowActions({
           </button>
           <button
             type="button"
-            tabIndex={-1}
+            tabIndex={tabIndex}
             onClick={onUnpin}
             disabled={busy}
             aria-label="Unpin"
@@ -344,7 +349,7 @@ function RowActions({
       ) : (
         <button
           type="button"
-          tabIndex={-1}
+          tabIndex={tabIndex}
           onClick={onPin}
           disabled={busy}
           aria-label="Pin"

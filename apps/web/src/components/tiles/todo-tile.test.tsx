@@ -8,12 +8,13 @@ import { TodoTile } from "@web/components/tiles/todo-tile";
 // ourselves — otherwise each render's rows pile up in the shared DOM.
 afterEach(cleanup);
 
-function renderWith(todos: TodoItem[]) {
+function renderWith(todos: TodoItem[], extraSettings: Record<string, unknown> = {}) {
   const queryClient = new QueryClient({
     // staleTime keeps the seeded snapshot from triggering a background fetch.
     defaultOptions: { queries: { retry: false, staleTime: Number.POSITIVE_INFINITY } },
   });
   queryClient.setQueryData<TodosResponse>(["todos"], { todos });
+  queryClient.setQueryData(["config"], { settings: extraSettings });
   render(
     <QueryClientProvider client={queryClient}>
       <TodoTile />
@@ -66,4 +67,17 @@ test("each row has a delete control", () => {
 test("shows the empty state when there are no to-dos", () => {
   renderWith([]);
   expect(screen.getByText(/Nothing to do/)).toBeTruthy();
+});
+
+test("controls take their Tab slot from settings.tabPriority, or 0 when not listed", () => {
+  const items = [todo({ id: "a", title: "Buy milk", createdAt: 1 })];
+  renderWith(items, { tabPriority: ["todos"] });
+  for (const label of ["Add to-do", "Mark as done", "Delete to-do"]) {
+    expect(screen.getByLabelText(label).tabIndex).toBe(1);
+  }
+  cleanup();
+  renderWith(items, { tabPriority: ["search"] });
+  for (const label of ["Add to-do", "Mark as done", "Delete to-do"]) {
+    expect(screen.getByLabelText(label).tabIndex).toBe(0);
+  }
 });

@@ -5,6 +5,7 @@ import { FormModal } from "@web/components/ui/form-modal";
 import { GlassCard, TileHeader } from "@web/components/ui/glass-card";
 import { fetchShortcuts, launchShortcut, reorderShortcuts, updateShortcut } from "@web/lib/api";
 import { useRecordShortcut } from "@web/lib/use-record-shortcut";
+import { useTabIndex } from "@web/lib/use-tab-index";
 import { useUiStore } from "@web/store/ui";
 import { cn } from "@web/lib/utils";
 import { Pin, X } from "lucide-react";
@@ -19,6 +20,7 @@ import { type CSSProperties, useRef, useState } from "react";
  */
 export function PinnedTile({ style, className }: { style?: CSSProperties; className?: string }) {
   const queryClient = useQueryClient();
+  const tabIndex = useTabIndex("quick-launch");
   const query = useQuery({ queryKey: ["shortcuts"], queryFn: fetchShortcuts });
   const allShortcuts = query.data?.shortcuts ?? [];
   const pinned = allShortcuts.filter((s) => s.pinned);
@@ -86,7 +88,7 @@ export function PinnedTile({ style, className }: { style?: CSSProperties; classN
                   <a
                     href={s.target}
                     {...anchorProps(s.id)}
-                    tabIndex={2}
+                    tabIndex={tabIndex}
                     aria-label={`Launch ${s.name}`}
                     title={s.name}
                     className={tileCls}
@@ -103,7 +105,7 @@ export function PinnedTile({ style, className }: { style?: CSSProperties; classN
                       else launch.mutate(s.id);
                     }}
                     disabled={editing ? false : launch.isPending || edit.isPending}
-                    tabIndex={2}
+                    tabIndex={tabIndex}
                     aria-label={editing ? `Edit ${s.name}` : `Launch ${s.name}`}
                     title={s.name}
                     className={`${tileCls} disabled:opacity-50`}
@@ -116,7 +118,7 @@ export function PinnedTile({ style, className }: { style?: CSSProperties; classN
                     type="button"
                     onClick={() => edit.mutate(() => updateShortcut(s.id, { pinned: false }))}
                     disabled={edit.isPending}
-                    tabIndex={-1}
+                    tabIndex={tabIndex}
                     aria-label={`Unpin ${s.name}`}
                     className="-right-1 -top-1 absolute grid size-5 place-items-center rounded-full border border-border bg-background text-muted-foreground shadow-sm transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
                   >

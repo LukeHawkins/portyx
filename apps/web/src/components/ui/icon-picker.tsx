@@ -79,28 +79,39 @@ export function IconPicker({ icon, iconUrl, onChange }: IconPickerProps) {
     "rounded-md px-2 py-0.5 font-medium text-[0.65rem] uppercase tracking-[0.16em] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40";
 
   return (
-    <div className="flex flex-col gap-1.5">
-      {/* Trigger */}
-      <button
-        type="button"
-        onClick={() => setOpen((v) => !v)}
-        className="flex items-center gap-2 rounded-lg border border-border bg-foreground/[0.04] px-2.5 py-1.5 text-left text-sm transition-colors hover:bg-foreground/[0.06] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/30"
-      >
-        <PickerTriggerIcon slug={slug} lucideName={lucideName} iconUrl={iconUrl} />
-        <span className="flex-1 truncate text-muted-foreground">{triggerLabel}</span>
+    // biome-ignore lint/a11y/noStaticElementInteractions: Escape bubbles up from the focusable controls inside
+    <div
+      className="flex flex-col gap-1.5"
+      onKeyDown={(e) => {
+        // Escape closes only the picker, never the form dialog around it.
+        if (e.key !== "Escape" || !open) return;
+        e.preventDefault();
+        e.stopPropagation();
+        setOpen(false);
+      }}
+    >
+      {/* Trigger + clear: sibling buttons, never nested */}
+      <div className="relative">
+        <button
+          type="button"
+          onClick={() => setOpen((v) => !v)}
+          aria-expanded={open}
+          className={`flex w-full items-center gap-2 rounded-lg border border-border bg-foreground/[0.04] py-1.5 pl-2.5 text-left text-sm transition-colors hover:bg-foreground/[0.06] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/30 ${hasValue ? "pr-8" : "pr-2.5"}`}
+        >
+          <PickerTriggerIcon slug={slug} lucideName={lucideName} iconUrl={iconUrl} />
+          <span className="flex-1 truncate text-muted-foreground">{triggerLabel}</span>
+        </button>
         {hasValue && (
-          <span
+          <button
+            type="button"
             onClick={clear}
-            role="button"
-            tabIndex={0}
             aria-label="Clear icon"
-            onKeyDown={(e) => e.key === "Enter" && clear(e as unknown as React.MouseEvent)}
-            className="grid size-4 shrink-0 place-items-center rounded text-muted-foreground/60 hover:text-foreground"
+            className="-translate-y-1/2 absolute top-1/2 right-2 grid size-5 shrink-0 place-items-center rounded text-muted-foreground/60 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
           >
             <X className="size-3" />
-          </span>
+          </button>
         )}
-      </button>
+      </div>
 
       {/* Expanded picker */}
       {open && (
@@ -112,6 +123,7 @@ export function IconPicker({ icon, iconUrl, onChange }: IconPickerProps) {
                 key={t}
                 type="button"
                 onClick={() => setTab(t)}
+                aria-pressed={tab === t}
                 className={`${tabBtn} ${
                   tab === t
                     ? "bg-foreground/[0.09] text-foreground"
@@ -141,6 +153,7 @@ export function IconPicker({ icon, iconUrl, onChange }: IconPickerProps) {
                   ref={searchRef}
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
+                  aria-label={tab === "brands" ? "Search brands" : "Search icons"}
                   placeholder={tab === "brands" ? "Search brands…" : "Search icons…"}
                   className="w-full rounded-md border border-border bg-foreground/[0.04] py-1 pl-6 pr-2 text-sm placeholder:text-muted-foreground/50 focus-visible:border-accent/40 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent/30"
                 />
@@ -210,6 +223,8 @@ function SIGridItem({
       type="button"
       onClick={onSelect}
       title={icon.title}
+      aria-label={icon.title}
+      aria-pressed={selected}
       className={`grid aspect-square size-full place-items-center rounded-lg p-1.5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40 ${
         selected ? "bg-accent/20 ring-1 ring-accent/40" : "hover:bg-foreground/[0.06]"
       }`}
@@ -240,6 +255,8 @@ function LucideGridItem({
       type="button"
       onClick={onSelect}
       title={name}
+      aria-label={name}
+      aria-pressed={selected}
       className={`grid aspect-square size-full place-items-center rounded-lg p-1.5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40 ${
         selected ? "bg-accent/20 ring-1 ring-accent/40" : "hover:bg-foreground/[0.06]"
       }`}
