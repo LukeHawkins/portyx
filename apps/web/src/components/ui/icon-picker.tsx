@@ -183,7 +183,7 @@ export function IconPicker({ icon, iconUrl, onChange }: IconPickerProps) {
                   ))
                 )}
               </div>
-              {tab !== "url" && !q && (
+              {!q && (
                 <p className="text-center text-[0.65rem] text-muted-foreground/40">
                   Showing 60 — search to find more
                 </p>
