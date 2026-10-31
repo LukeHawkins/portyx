@@ -46,9 +46,11 @@ export type { ServiceStatus, ServicesResponse } from "./services";
 export type { ShortcutsResponse, ShortcutView } from "./shortcuts";
 export type { TodoItem, TodosResponse } from "./todos";
 export {
+  type BackgroundCheck,
   type BackgroundMode,
   type BackgroundSettings,
   type ChooseFolderResponse,
+  checkBackgroundPatch,
   DEFAULT_BACKGROUND,
   GRADIENT_PRESETS,
   type GradientPreset,

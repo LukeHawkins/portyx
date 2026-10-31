@@ -1,5 +1,5 @@
 import { isAbsolute } from "node:path";
-import { type AccentColor, GRADIENT_PRESETS, type SettingsPatch } from "@shared";
+import { type AccentColor, checkBackgroundPatch, type SettingsPatch } from "@shared";
 
 /**
  * Thrown when a `PATCH /api/config` body is malformed. The route layer turns it
@@ -52,37 +52,13 @@ function validateLocation(value: unknown): SettingsPatch["location"] {
   return out;
 }
 
-const BACKGROUND_MODES = ["gradient", "color", "image"] as const;
-const HEX_COLOR = /^#[0-9a-fA-F]{6}$/;
 const MAX_DIR_LENGTH = 1024;
 
+/** The route-layer form of the shared background check: failures become `ValidationError`. */
 export function validateBackground(value: unknown): SettingsPatch["background"] {
-  if (!isObject(value)) throw new ValidationError("background must be an object");
-  const out: NonNullable<SettingsPatch["background"]> = {};
-  for (const key of Object.keys(value)) {
-    if (key === "mode") {
-      const mode = BACKGROUND_MODES.find((m) => m === value.mode);
-      if (!mode)
-        throw new ValidationError("background.mode must be 'gradient', 'color' or 'image'");
-      out.mode = mode;
-    } else if (key === "gradient") {
-      const gradient = GRADIENT_PRESETS.find((g) => g === value.gradient);
-      if (!gradient) {
-        throw new ValidationError(
-          `background.gradient must be one of: ${GRADIENT_PRESETS.join(", ")}`,
-        );
-      }
-      out.gradient = gradient;
-    } else if (key === "color") {
-      if (typeof value.color !== "string" || !HEX_COLOR.test(value.color)) {
-        throw new ValidationError("background.color must be a #rrggbb hex colour");
-      }
-      out.color = value.color;
-    } else {
-      throw new ValidationError(`unknown background field: ${key}`);
-    }
-  }
-  return out;
+  const result = checkBackgroundPatch(value);
+  if (!result.ok) throw new ValidationError(result.message);
+  return result.value;
 }
 
 /** The wallpapers folder is untrusted input: null, or an absolute path with no NUL byte. */

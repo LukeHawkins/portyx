@@ -2,8 +2,8 @@ import { randomUUID } from "node:crypto";
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { homedir, userInfo } from "node:os";
 import { join } from "node:path";
-import { validateBackground } from "@daemon/routes/config-validation";
 import {
+  checkBackgroundPatch,
   DEFAULT_BACKGROUND,
   type PortyxConfig,
   type ServicePin,
@@ -60,7 +60,11 @@ export type ShortcutPatch = Partial<{
  * DEFAULT_* env vars (see `.env.example`), falling back to London.
  */
 function defaultDisplayName(): string {
-  try { return userInfo().username; } catch { return ""; }
+  try {
+    return userInfo().username;
+  } catch {
+    return "";
+  }
 }
 
 export function defaultConfig(): PortyxConfig {
@@ -169,11 +173,9 @@ function validBackgroundFields(value: unknown): Partial<Settings["background"]> 
   if (!isObject(value)) return {};
   const out: Partial<Settings["background"]> = {};
   for (const key of Object.keys(value)) {
-    try {
-      Object.assign(out, validateBackground({ [key]: value[key] }));
-    } catch {
-      // Invalid or unknown field: ignored, the default applies.
-    }
+    const checked = checkBackgroundPatch({ [key]: value[key] });
+    // Invalid or unknown field: ignored, the default applies.
+    if (checked.ok) Object.assign(out, checked.value);
   }
   return out;
 }
@@ -307,7 +309,8 @@ export class ConfigStore {
       if (next === null) return null;
       await this.write(next);
       // Import and restore change settings too (e.g. searchHistory off clears the history).
-      for (const listener of this.settingsListeners) await listener(current.settings, next.settings);
+      for (const listener of this.settingsListeners)
+        await listener(current.settings, next.settings);
       return next;
     });
   }
@@ -329,7 +332,8 @@ export class ConfigStore {
         settings: mergeSettings(current.settings, patch),
       };
       await this.write(next);
-      for (const listener of this.settingsListeners) await listener(current.settings, next.settings);
+      for (const listener of this.settingsListeners)
+        await listener(current.settings, next.settings);
       return next;
     });
   }

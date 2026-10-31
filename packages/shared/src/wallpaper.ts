@@ -27,6 +27,53 @@ export const DEFAULT_BACKGROUND: BackgroundSettings = {
   color: "#0b0d12",
 };
 
+const BACKGROUND_MODES: readonly BackgroundMode[] = ["gradient", "color", "image"];
+const HEX_COLOR = /^#[0-9a-fA-F]{6}$/;
+
+/** Outcome of `checkBackgroundPatch`: the typed fields, or the first problem found. */
+export type BackgroundCheck =
+  | { ok: true; value: Partial<BackgroundSettings> }
+  | { ok: false; message: string };
+
+/**
+ * Pure check of an untrusted background patch. Strict: unknown keys and wrong
+ * types fail rather than being dropped. Shared so the daemon's config store
+ * (service layer) and the PATCH validator (route layer) use one rule.
+ */
+export function checkBackgroundPatch(value: unknown): BackgroundCheck {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+    return { ok: false, message: "background must be an object" };
+  }
+  const input = value as Record<string, unknown>;
+  const out: Partial<BackgroundSettings> = {};
+  for (const key of Object.keys(input)) {
+    if (key === "mode") {
+      const mode = BACKGROUND_MODES.find((m) => m === input.mode);
+      if (!mode) {
+        return { ok: false, message: "background.mode must be 'gradient', 'color' or 'image'" };
+      }
+      out.mode = mode;
+    } else if (key === "gradient") {
+      const gradient = GRADIENT_PRESETS.find((g) => g === input.gradient);
+      if (!gradient) {
+        return {
+          ok: false,
+          message: `background.gradient must be one of: ${GRADIENT_PRESETS.join(", ")}`,
+        };
+      }
+      out.gradient = gradient;
+    } else if (key === "color") {
+      if (typeof input.color !== "string" || !HEX_COLOR.test(input.color)) {
+        return { ok: false, message: "background.color must be a #rrggbb hex colour" };
+      }
+      out.color = input.color;
+    } else {
+      return { ok: false, message: `unknown background field: ${key}` };
+    }
+  }
+  return { ok: true, value: out };
+}
+
 /** Why the wallpapers folder cannot be listed. */
 export type WallpaperDirError = "not_found" | "not_a_directory" | "unreadable";
 

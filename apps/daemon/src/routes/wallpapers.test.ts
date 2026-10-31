@@ -92,25 +92,6 @@ test("a PATCHed wallpapersDir is used by the next list, with no restart", async 
   }
 });
 
-test("PATCH /api/config with wallpapersDir is refused from a foreign Origin", async () => {
-  const patch = (origin?: string) =>
-    app.request("/api/config", {
-      method: "PATCH",
-      headers: { "content-type": "application/json", ...(origin ? { origin } : {}) },
-      body: JSON.stringify({ wallpapersDir: srcDir }),
-    });
-  expect((await patch("https://evil.example")).status).toBe(403);
-  expect((await patch("http://localhost:37293")).status).toBe(200);
-  expect((await patch()).status).toBe(200);
-  // Settings that do not touch the folder are not guarded.
-  const other = await app.request("/api/config", {
-    method: "PATCH",
-    headers: { "content-type": "application/json", origin: "https://evil.example" },
-    body: JSON.stringify({ theme: "light" }),
-  });
-  expect(other.status).toBe(200);
-});
-
 test("GET /api/wallpapers/:name serves a downscaled JPEG", async () => {
   const res = await app.request("/api/wallpapers/tiny.png");
   expect(res.status).toBe(200);

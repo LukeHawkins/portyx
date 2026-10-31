@@ -92,15 +92,6 @@ test("DELETE clears the history", async () => {
   expect((await list()).entries).toEqual([]);
 });
 
-test("mutating routes refuse a foreign Origin and accept the dev origin", async () => {
-  const evil = { origin: "http://evil.example" };
-  expect((await post({ kind: "search", value: "a" }, evil)).status).toBe(403);
-  expect((await app.request("/api/history", { method: "DELETE", headers: evil })).status).toBe(403);
-  expect((await list()).entries).toEqual([]);
-  const dev = { origin: "http://localhost:37293" };
-  expect((await post({ kind: "search", value: "a" }, dev)).status).toBe(204);
-});
-
 test("a history value is never logged", async () => {
   const spies = [spyOn(console, "log"), spyOn(console, "warn"), spyOn(console, "error")];
   await post({ kind: "search", value: "secret-query" });

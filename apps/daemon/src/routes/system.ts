@@ -1,4 +1,3 @@
-import { rejectCrossOrigin } from "@daemon/routes/origin-guard";
 import type { ChooseFolderResponse } from "@shared";
 import { Hono } from "hono";
 
@@ -37,8 +36,6 @@ function disableIdleTimeout(env: unknown, req: Request): void {
 export function systemRoutes(spawn: SpawnFn = realSpawn, timeoutMs = DIALOG_TIMEOUT_MS): Hono {
   let dialogOpen = false;
   return new Hono().post("/choose-folder", async (c) => {
-    const refused = rejectCrossOrigin(c);
-    if (refused) return refused;
     if (dialogOpen) {
       return c.json({ error: "a folder dialog is already open", code: "dialog_open" }, 409);
     }

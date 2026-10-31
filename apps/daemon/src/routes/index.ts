@@ -8,14 +8,18 @@ export { historyRoutes } from "./history";
 export { validateHistoryRecord } from "./history-validation";
 export { nowPlayingRoutes } from "./nowplaying";
 export { validateNowPlayingCommand } from "./nowplaying-validation";
-export { DEV_WEB_ORIGIN, isAllowedOrigin, rejectCrossOrigin } from "./origin-guard";
+export { DEV_WEB_ORIGIN, requestGuard } from "./request-guard";
 export {
   validatePort,
   validateServiceCreate,
   validateServicePatch,
 } from "./service-validation";
 export { serviceRoutes } from "./services";
-export { validateShortcutCreate, validateShortcutOrder, validateShortcutPatch } from "./shortcut-validation";
+export {
+  validateShortcutCreate,
+  validateShortcutOrder,
+  validateShortcutPatch,
+} from "./shortcut-validation";
 export { shortcutRoutes } from "./shortcuts";
 export { type SpawnFn, type SpawnResult, systemRoutes } from "./system";
 export { validateTodoCreate, validateTodoPatch } from "./todo-validation";

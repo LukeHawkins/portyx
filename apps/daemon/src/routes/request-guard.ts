@@ -1,0 +1,76 @@
+import type { Context, MiddlewareHandler } from "hono";
+
+/** The Vite dev server origin: the only cross-origin caller the daemon allows. */
+export const DEV_WEB_ORIGIN = "http://localhost:37293";
+
+const WRITE_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
+/** `localhost`, `127.0.0.1` or `[::1]`, with an optional port. Nothing else (no userinfo, no path). */
+const LOOPBACK_HOST = /^(localhost|127\.0\.0\.1|\[::1\])(:\d{1,5})?$/;
+
+function refuse(c: Context, status: 403 | 415, error: string, code: string): Response {
+  return c.json({ error, code }, status);
+}
+
+/**
+ * The `Host` the client asked for, lower-cased. Browsers always send `Host`; the
+ * request URL (built by the server from the same header) covers callers that omit it,
+ * such as `app.request` in tests. A missing header cannot come from a browser.
+ */
+function requestHost(c: Context): string {
+  const header = c.req.header("host");
+  if (header !== undefined) return header.toLowerCase();
+  try {
+    return new URL(c.req.url).host.toLowerCase();
+  } catch {
+    return "";
+  }
+}
+
+/** True when the request carries a body: a length above 0, or chunked transfer, or a type. */
+function hasBody(c: Context): boolean {
+  const length = c.req.header("content-length");
+  if (length !== undefined && length.trim() !== "0") return true;
+  return (
+    c.req.header("transfer-encoding") !== undefined || c.req.header("content-type") !== undefined
+  );
+}
+
+function isJson(contentType: string | undefined): boolean {
+  if (contentType === undefined) return false;
+  return contentType.split(";")[0]?.trim().toLowerCase() === "application/json";
+}
+
+/**
+ * The daemon's single request guard, mounted once for `/api/*`. The daemon is the
+ * trust boundary and CORS does not stop a website from sending a write, so every
+ * request must pass 3 rules, in order:
+ *
+ * 1. `Host` is loopback (any method). A DNS-rebinding page on `http://evil.tld:<port>`
+ *    sends a matching `Origin` and `Host`, so a same-origin check alone passes it. Only
+ *    the `Host` allow-list stops it, for reads as well as writes.
+ * 2. On a write, an `Origin` header (when present) is `http://<Host>` or the dev web
+ *    origin. Another localhost port, a look-alike and `null` are refused. No `Origin`
+ *    (curl, scripts) passes.
+ * 3. A write that has a body must send `application/json`. `text/plain` is a CORS
+ *    "simple" type, so a cross-site page could post it with no preflight.
+ *
+ * No mutating route takes a non-JSON body, so there is no per-route exception.
+ */
+export function requestGuard(): MiddlewareHandler {
+  return async (c, next) => {
+    const host = requestHost(c);
+    if (!LOOPBACK_HOST.test(host)) {
+      return refuse(c, 403, "request host refused", "bad_host");
+    }
+    if (WRITE_METHODS.has(c.req.method)) {
+      const origin = c.req.header("origin");
+      if (origin !== undefined && origin !== `http://${host}` && origin !== DEV_WEB_ORIGIN) {
+        return refuse(c, 403, "cross-origin request refused", "cross_origin");
+      }
+      if (hasBody(c) && !isJson(c.req.header("content-type"))) {
+        return refuse(c, 415, "request body must be application/json", "unsupported_media_type");
+      }
+    }
+    await next();
+  };
+}

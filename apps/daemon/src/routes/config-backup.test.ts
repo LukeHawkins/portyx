@@ -467,43 +467,6 @@ test("import flushes a backup of the state it replaces", async () => {
   expect(saved.config.shortcuts).toHaveLength(2); // the pre-import state
 });
 
-test("import and restore refuse a non-loopback Origin (403) and write nothing", async () => {
-  await seed();
-  const doc = await exportDoc();
-  const before = await store.read();
-  for (const origin of ["https://evil.example", "http://127.0.0.1.evil.example", "null"]) {
-    expect((await post("/api/config/import", doc, { origin })).status).toBe(403);
-    expect((await post("/api/config/restore", {}, { origin })).status).toBe(403);
-  }
-  expect(await store.read()).toEqual(before);
-});
-
-test("import and restore accept loopback origins and no Origin", async () => {
-  await seed();
-  const doc = await exportDoc();
-  for (const origin of ["http://localhost:37293", "http://127.0.0.1:37292", "http://[::1]:37292"]) {
-    expect((await post("/api/config/import", doc, { origin })).status).toBe(200);
-  }
-});
-
-test("PATCH backupDir from a foreign Origin is 403 and writes nothing; other patches are not guarded", async () => {
-  const patch = (body: unknown, origin: string) =>
-    app.request("/api/config", {
-      method: "PATCH",
-      headers: { ...json, origin },
-      body: JSON.stringify(body),
-    });
-
-  const res = await patch({ backupDir: "/tmp/evil" }, "https://evil.example");
-  expect(res.status).toBe(403);
-  expect((await store.read()).settings.backupDir).toBeNull();
-  await rm("/tmp/evil", { recursive: true, force: true });
-
-  // Same patch from the dev origin works; a non-backupDir patch from anywhere is unchanged behaviour.
-  expect((await patch({ backupDir: bkRoot }, "http://localhost:37293")).status).toBe(200);
-  expect((await patch({ theme: "light" }, "https://evil.example")).status).toBe(200);
-});
-
 test("changing settings through the API ends up in the backup folder", async () => {
   const t = build(dir);
   const b = new BackupService(t.store, { validate: validateConfigExport, debounceMs: 20 });

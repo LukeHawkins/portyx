@@ -51,18 +51,6 @@ test("any other failure returns 500 with a short error", async () => {
   expect((await post(junk)).status).toBe(500);
 });
 
-test("a foreign Origin gets 403 and never spawns", async () => {
-  let spawned = false;
-  const app = appWith(async () => {
-    spawned = true;
-    return { code: 0, stdout: "/x\n", stderr: "" };
-  });
-  const res = await post(app, { origin: "https://evil.example" });
-  expect(res.status).toBe(403);
-  expect(spawned).toBe(false);
-  expect((await post(app, { origin: "http://localhost:37293" })).status).toBe(200);
-});
-
 test("the dialog is killed after the timeout and returns path null", async () => {
   let aborted = false;
   const app = appWith(

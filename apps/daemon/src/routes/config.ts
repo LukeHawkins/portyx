@@ -1,5 +1,4 @@
 import { ValidationError, validateSettingsPatch } from "@daemon/routes/config-validation";
-import { rejectCrossOrigin } from "@daemon/routes/origin-guard";
 import type { BackupService, ConfigStore, EventBus } from "@daemon/services";
 import { detectLocationByIp } from "@daemon/services";
 import {
@@ -13,7 +12,6 @@ import {
 import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { validateConfigExport } from "./config-import-validation";
-import { rejectForeignOrigin } from "./origin-guard";
 
 /** Import bodies above this are refused (a real config is a few KB). */
 const IMPORT_MAX_BYTES = 1024 * 1024;
@@ -24,9 +22,8 @@ const IMPORT_MAX_BYTES = 1024 * 1024;
  * edge; on success the new config is broadcast over the event bus so every open tab
  * converges. `afterReplace` re-scans services and shortcuts after a wholesale
  * replace (import / restore), the same refresh their own CRUD routes trigger.
- *
- * Writes that make the daemon act on the file system (import, restore, setting
- * `backupDir`) refuse a request from a non-loopback browser origin.
+
+ * Cross-site and DNS-rebinding protection is the global request guard, not this file.
  */
 export function configRoutes(
   store: ConfigStore,
@@ -94,8 +91,6 @@ export function configRoutes(
           c.json({ error: "import body is larger than 1 MB", code: "payload_too_large" }, 413),
       }),
       async (c) => {
-        const refused = rejectForeignOrigin(c);
-        if (refused) return refused;
         let doc: unknown;
         try {
           doc = await c.req.json();
@@ -111,8 +106,6 @@ export function configRoutes(
     )
     .get("/backup", async (c) => c.json(await backup.status()))
     .post("/restore", async (c) => {
-      const refused = rejectForeignOrigin(c);
-      if (refused) return refused;
       let request: unknown;
       try {
         request = await c.req.json();
@@ -148,19 +141,6 @@ export function configRoutes(
         body = await c.req.json();
       } catch {
         return c.json({ error: "request body must be valid JSON", code: "bad_request" }, 400);
-      }
-
-      // A website must not be able to point the daemon's backup writes at a folder it picks.
-      if (typeof body === "object" && body !== null && "backupDir" in body) {
-        const refused = rejectForeignOrigin(c);
-        if (refused) return refused;
-      }
-
-      // The wallpapers folder makes the daemon read an arbitrary directory, so a
-      // cross-site page must not be able to set it.
-      if (typeof body === "object" && body !== null && "wallpapersDir" in body) {
-        const refused = rejectCrossOrigin(c);
-        if (refused) return refused;
       }
 
       let patch: ReturnType<typeof validateSettingsPatch>;
