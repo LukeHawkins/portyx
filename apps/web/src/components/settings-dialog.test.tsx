@@ -49,6 +49,7 @@ const defaultConfig: PortyxConfig = {
     gateway: { baseUrl: "http://localhost:8787" },
     overlayOpacity: 1,
     searchHistory: true,
+    tabPriority: ["search", "quick-launch", "shortcuts"],
   },
 };
 
@@ -118,7 +119,11 @@ test("close button calls onClose", () => {
 test("Escape key calls onClose", () => {
   const onClose = mock(() => {});
   renderDialog(onClose);
-  fireEvent.keyDown(document, { key: "Escape" });
+  // Escape on a native modal dialog fires `cancel` on the dialog.
+  fireEvent(
+    screen.getByRole("dialog", { name: "Settings" }),
+    new Event("cancel", { cancelable: true }),
+  );
   expect(onClose).toHaveBeenCalledTimes(1);
 });
 
@@ -261,4 +266,25 @@ test("weather Save is disabled while the PATCH is pending, then matches the save
   await waitFor(() => expect(weatherSave().button.textContent).toBe("Save"));
   expect(weatherSave().button.disabled).toBe(true);
   fetchStub.mockImplementation(orig as never);
+});
+
+test("Advanced disclosure reports aria-expanded", () => {
+  renderDialog();
+  const toggle = screen.getByText(/Advanced/i).closest("button") as HTMLButtonElement;
+  expect(toggle.getAttribute("aria-expanded")).toBe("false");
+  fireEvent.click(toggle);
+  expect(toggle.getAttribute("aria-expanded")).toBe("true");
+});
+
+test("an invalid latitude shows validation text next to the form", () => {
+  renderDialog();
+  fireEvent.change(screen.getByLabelText("Latitude"), { target: { value: "abc" } });
+  expect(screen.getByText("Latitude and longitude must be numbers.")).toBeTruthy();
+});
+
+test("an invalid gateway URL shows validation text", () => {
+  renderDialog();
+  openAdvanced();
+  fireEvent.change(screen.getByLabelText("Base URL"), { target: { value: "not a url" } });
+  expect(screen.getByText(/Enter a full URL/)).toBeTruthy();
 });

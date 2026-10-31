@@ -1,9 +1,11 @@
 import type { PortyxConfig } from "@shared";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { ModalDialog } from "@web/components/ui/modal-dialog";
 import { patchConfig } from "@web/lib/api";
+import { useTabIndex } from "@web/lib/use-tab-index";
 import { useUiStore } from "@web/store/ui";
 import { Info, Moon, Settings, Sun, X } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useId, useState } from "react";
 import { createPortal } from "react-dom";
 
 /**
@@ -17,6 +19,7 @@ export function ControlsStrip({ onSettingsOpen }: { onSettingsOpen: () => void }
   const queryClient = useQueryClient();
   const isDark = theme === "dark";
   const [aboutOpen, setAboutOpen] = useState(false);
+  const tabIndex = useTabIndex("controls");
 
   const themeMutation = useMutation({
     mutationFn: patchConfig,
@@ -42,7 +45,7 @@ export function ControlsStrip({ onSettingsOpen }: { onSettingsOpen: () => void }
       >
         <button
           type="button"
-          tabIndex={-1}
+          tabIndex={tabIndex}
           onClick={handleThemeToggle}
           aria-label={isDark ? "Switch to light theme" : "Switch to dark theme"}
           className={btn}
@@ -51,14 +54,14 @@ export function ControlsStrip({ onSettingsOpen }: { onSettingsOpen: () => void }
         </button>
         <button
           type="button"
-          tabIndex={-1}
+          tabIndex={tabIndex}
           onClick={() => setAboutOpen(true)}
           aria-label="About Portyx"
           className={btn}
         >
           <Info className="size-4" aria-hidden />
         </button>
-        <button type="button" tabIndex={-1} onClick={onSettingsOpen} aria-label="Open settings" className={btn}>
+        <button type="button" tabIndex={tabIndex} onClick={onSettingsOpen} aria-label="Open settings" className={btn}>
           <Settings className="size-4" aria-hidden />
         </button>
       </div>
@@ -69,34 +72,15 @@ export function ControlsStrip({ onSettingsOpen }: { onSettingsOpen: () => void }
 }
 
 function AboutModal({ onClose }: { onClose: () => void }) {
-  const panelRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    function onKey(e: KeyboardEvent) {
-      if (e.key === "Escape") onClose();
-    }
-    document.addEventListener("keydown", onKey);
-    panelRef.current?.focus();
-    return () => document.removeEventListener("keydown", onKey);
-  }, [onClose]);
+  const titleId = useId();
 
   return (
-    // biome-ignore lint/a11y/noStaticElementInteractions: backdrop click closes modal
-    <div
-      className="fixed inset-0 z-40 flex items-center justify-center p-4"
-      style={{ background: "oklch(0.05 0.01 265 / 0.65)" }}
-      onClick={(e) => e.target === e.currentTarget && onClose()}
-      onKeyDown={(e) => e.key === "Enter" && e.target === e.currentTarget && onClose()}
+    <ModalDialog
+      titleId={titleId}
+      onClose={onClose}
+      className="relative w-full max-w-sm rounded-2xl p-8"
     >
-      <div
-        ref={panelRef}
-        tabIndex={-1}
-        role="dialog"
-        aria-modal="true"
-        aria-label="About Portyx"
-        className="glass relative flex w-full max-w-sm flex-col gap-7 rounded-2xl p-8 outline-none"
-        style={{ animation: "tile-enter 220ms cubic-bezier(0.16,1,0.3,1) both" }}
-      >
+      <div className="flex flex-col gap-7">
         <button
           type="button"
           onClick={onClose}
@@ -107,7 +91,7 @@ function AboutModal({ onClose }: { onClose: () => void }) {
         </button>
 
         <div className="flex flex-col gap-1.5">
-          <p className="font-display text-3xl text-foreground leading-none tracking-tight">
+          <p id={titleId} className="font-display text-3xl text-foreground leading-none tracking-tight">
             Portyx
           </p>
           <p className="font-medium text-[0.6rem] text-muted-foreground/60 uppercase tracking-[0.22em]">
@@ -133,6 +117,6 @@ function AboutModal({ onClose }: { onClose: () => void }) {
           </a>
         </div>
       </div>
-    </div>
+    </ModalDialog>
   );
 }

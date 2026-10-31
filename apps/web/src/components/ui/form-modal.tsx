@@ -1,5 +1,6 @@
 import { X } from "lucide-react";
-import { type ReactNode, useEffect, useRef } from "react";
+import { type ReactNode, useId } from "react";
+import { ModalDialog } from "./modal-dialog";
 
 interface FormModalProps {
   title: string;
@@ -10,46 +11,23 @@ interface FormModalProps {
 }
 
 /**
- * Fixed glass modal overlay for add/edit forms. Same pattern as SettingsDialog:
- * dark backdrop, glass panel with tile-enter animation, Escape + backdrop-click
- * to dismiss. Rendered as a sibling of the tile's GlassCard so it escapes the
- * backdrop-filter stacking context.
+ * Glass modal for add/edit forms, built on `ModalDialog` (native `<dialog>`: focus trap, inert
+ * page, Escape, backdrop click, focus return).
  */
 export function FormModal({ title, onClose, children, maxWidth = "max-w-sm" }: FormModalProps) {
-  const panelRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    function onKey(e: KeyboardEvent) {
-      if (e.key === "Escape") onClose();
-    }
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
-  }, [onClose]);
-
-  useEffect(() => {
-    panelRef.current?.focus();
-  }, []);
-
+  const titleId = useId();
   return (
-    // biome-ignore lint/a11y/noStaticElementInteractions: modal backdrop — Escape also closes
-    <div
-      className="fixed inset-0 z-30 flex items-center justify-center p-4"
-      style={{ background: "oklch(0.05 0.01 265 / 0.7)" }}
-      onClick={(e) => e.target === e.currentTarget && onClose()}
-      onKeyDown={(e) => e.key === "Enter" && e.target === e.currentTarget && onClose()}
+    <ModalDialog
+      titleId={titleId}
+      onClose={onClose}
+      className={`relative w-full ${maxWidth} rounded-2xl`}
     >
-      <div
-        ref={panelRef}
-        tabIndex={-1}
-        role="dialog"
-        aria-modal="true"
-        aria-label={title}
-        className={`glass relative flex w-full ${maxWidth} flex-col rounded-2xl outline-none`}
-        style={{ animation: "tile-enter 200ms cubic-bezier(0.16,1,0.3,1) both" }}
-      >
+      <div className="flex flex-col">
         {/* Header */}
         <div className="flex shrink-0 items-center justify-between border-b border-border px-5 py-3.5">
-          <h2 className="font-medium text-sm tracking-wide text-foreground">{title}</h2>
+          <h2 id={titleId} className="font-medium text-sm tracking-wide text-foreground">
+            {title}
+          </h2>
           <button
             type="button"
             onClick={onClose}
@@ -63,6 +41,6 @@ export function FormModal({ title, onClose, children, maxWidth = "max-w-sm" }: F
         {/* Body */}
         <div className="p-5">{children}</div>
       </div>
-    </div>
+    </ModalDialog>
   );
 }

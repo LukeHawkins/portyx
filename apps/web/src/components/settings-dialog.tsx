@@ -2,14 +2,26 @@ import type { AccentColor, PortyxConfig } from "@shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { BackgroundSection } from "@web/components/settings-background-section";
 import { SettingsBackupSection } from "@web/components/settings-backup-section";
+import { KeyboardSection } from "@web/components/settings-keyboard-section";
 import { SettingsSearchSection } from "@web/components/settings-search-section";
+import { ModalDialog } from "@web/components/ui/modal-dialog";
 import { canSave, SaveButton } from "@web/components/ui/save-button";
 import { inputCls, SectionLabel } from "@web/components/ui/settings-primitives";
 import { ToggleRow } from "@web/components/ui/toggle-row";
 import { detectLocation, fetchConfig, patchConfig } from "@web/lib/api";
 import { useUiStore } from "@web/store/ui";
 import { Check, ChevronDown, X } from "lucide-react";
-import { type FormEvent, useEffect, useRef, useState } from "react";
+import { type FormEvent, useId, useState } from "react";
+
+/** Validation text under a field; shown only once the user changed something and the value is invalid. */
+function FieldProblem({ id, text }: { id: string; text: string | null }) {
+  if (!text) return null;
+  return (
+    <p id={id} role="alert" className="text-[0.65rem] text-destructive">
+      {text}
+    </p>
+  );
+}
 
 /** Display name — saved on submit. */
 function DisplayNameSection({
@@ -135,6 +147,15 @@ function LocationSection({
   const locDirty =
     label.trim() !== (loc?.label ?? "") || latNum !== loc?.lat || lonNum !== loc?.lon;
 
+  const locProblem =
+    locDirty && !locValid
+      ? label.trim() === ""
+        ? "Enter a label."
+        : !Number.isFinite(latNum) || !Number.isFinite(lonNum)
+          ? "Latitude and longitude must be numbers."
+          : null
+      : null;
+
   function submit(e: FormEvent) {
     e.preventDefault();
     if (!canSave({ dirty: locDirty, valid: locValid, pending })) return;
@@ -201,6 +222,7 @@ function LocationSection({
                 />
               </div>
             </div>
+            <FieldProblem id="settings-location-problem" text={locProblem} />
             <div className="flex justify-end pt-1">
               <SaveButton dirty={locDirty} valid={locValid} pending={pending} />
             </div>
@@ -243,6 +265,11 @@ function IntervalsSection({
     onPatch({ intervals: { services: svcMs, nowPlaying: npMs, weather: wxMs } });
   }
 
+  const ivProblem =
+    ivDirty && !ivValid
+      ? "Use a number of seconds: 1 to 300 for services and now playing, 1 to 21600 for weather."
+      : null;
+
   const fields: Array<{ id: string; label: string; value: string; set: (v: string) => void }> = [
     { id: "settings-iv-services", label: "Services (s)", value: services, set: setServices },
     {
@@ -279,6 +306,7 @@ function IntervalsSection({
         <p className="text-[0.65rem] text-muted-foreground/60">
           1 s minimum. Max 300 s for services / now playing, 6 h for weather.
         </p>
+        <FieldProblem id="settings-iv-problem" text={ivProblem} />
         <div className="flex justify-end">
           <SaveButton dirty={ivDirty} valid={ivValid} pending={pending} />
         </div>
@@ -304,6 +332,9 @@ function GatewaySection({
   const gwValid = trimmed === "" || URL.canParse(trimmed);
   const gwDirty = trimmed !== (configData?.settings.gateway.baseUrl ?? "").trim();
 
+  const gwProblem =
+    gwDirty && !gwValid ? "Enter a full URL, for example http://localhost:8787." : null;
+
   function submit(e: FormEvent) {
     e.preventDefault();
     if (!canSave({ dirty: gwDirty, valid: gwValid, pending })) return;
@@ -323,9 +354,12 @@ function GatewaySection({
             value={baseUrl}
             onChange={(e) => setBaseUrl(e.target.value)}
             placeholder="Leave empty to use local gateway"
+            aria-invalid={gwProblem ? true : undefined}
+            aria-describedby={gwProblem ? "settings-gateway-problem" : undefined}
             className={inputCls}
           />
         </div>
+        <FieldProblem id="settings-gateway-problem" text={gwProblem} />
         <div className="flex justify-end">
           <SaveButton dirty={gwDirty} valid={gwValid} pending={pending} />
         </div>
@@ -401,6 +435,7 @@ function AdvancedSection({
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
+        aria-expanded={open}
         className="flex w-full items-center justify-between rounded-md py-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
       >
         <p className="font-medium text-[0.6rem] uppercase tracking-[0.18em] text-muted-foreground/80">
@@ -544,8 +579,6 @@ function AccentColorSection({
 export function SettingsDialog({ onClose }: { onClose: () => void }) {
   const config = useQuery({ queryKey: ["config"], queryFn: fetchConfig });
   const queryClient = useQueryClient();
-  const panelRef = useRef<HTMLDivElement>(null);
-
   const mutation = useMutation({
     mutationFn: patchConfig,
     onSuccess: (newConfig, patch) => {
@@ -557,120 +590,101 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
     },
   });
 
-  // Close on Escape.
-  useEffect(() => {
-    function onKey(e: KeyboardEvent) {
-      if (e.key === "Escape") onClose();
-    }
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
-  }, [onClose]);
-
-  // Focus the panel on mount for keyboard navigation.
-  useEffect(() => {
-    panelRef.current?.focus();
-  }, []);
+  const titleId = useId();
 
   return (
-    // biome-ignore lint/a11y/noStaticElementInteractions: modal backdrop — Escape also closes the dialog
-    <div
-      className="fixed inset-0 z-30 flex items-center justify-center p-4"
-      style={{ background: "oklch(0.05 0.01 265 / 0.7)" }}
-      onClick={(e) => e.target === e.currentTarget && onClose()}
-      onKeyDown={(e) => e.key === "Enter" && e.target === e.currentTarget && onClose()}
+    <ModalDialog
+      titleId={titleId}
+      onClose={onClose}
+      className="flex max-h-[85dvh] w-full max-w-lg flex-col overflow-hidden rounded-2xl"
     >
-      {/* Panel */}
-      <div
-        ref={panelRef}
-        tabIndex={-1}
-        role="dialog"
-        aria-modal="true"
-        aria-label="Settings"
-        className="glass relative flex max-h-[85dvh] w-full max-w-lg flex-col overflow-hidden rounded-2xl outline-none"
-        style={{ animation: "tile-enter 250ms cubic-bezier(0.16,1,0.3,1) both" }}
-      >
-        {/* Header */}
-        <div className="flex shrink-0 items-center justify-between border-b border-border px-6 py-4">
-          <h2 className="font-medium text-sm tracking-wide text-foreground">Settings</h2>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close settings"
-            className="grid size-7 place-items-center rounded-md text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50"
-          >
-            <X className="size-4" aria-hidden />
-          </button>
-        </div>
-
-        {/* Scrollable body */}
-        <div className="flex flex-col gap-6 overflow-y-auto px-6 py-5">
-          <DisplayNameSection
-            configData={config.data}
-            onPatch={mutation.mutate}
-            pending={mutation.isPending}
-          />
-
-          <div className="border-t border-border" />
-
-          <BackgroundSection
-            configData={config.data}
-            onPatch={mutation.mutate}
-            pending={mutation.isPending}
-          />
-
-          <div className="border-t border-border" />
-
-          <OverlaySection configData={config.data} onPatch={mutation.mutate} />
-
-          <div className="border-t border-border" />
-
-          <LocationSection
-            configData={config.data}
-            onPatch={mutation.mutate}
-            pending={mutation.isPending}
-          />
-
-          <div className="border-t border-border" />
-
-          <AdvancedSection
-            configData={config.data}
-            onPatch={mutation.mutate}
-            pending={mutation.isPending}
-          />
-
-          <div className="border-t border-border" />
-
-          <ShortcutsSection onPatch={mutation.mutate} />
-
-          <div className="border-t border-border" />
-
-          <SettingsSearchSection />
-
-          <div className="border-t border-border" />
-
-          <EffectsSection onPatch={mutation.mutate} />
-
-          <div className="border-t border-border" />
-
-          <AccentColorSection onPatch={mutation.mutate} />
-
-          <div className="border-t border-border" />
-
-          <SettingsBackupSection configData={config.data} />
-
-          {mutation.isError && (
-            <p className="text-destructive text-sm">
-              {mutation.error instanceof Error
-                ? mutation.error.message
-                : "Save failed — check the daemon is running."}
-            </p>
-          )}
-
-          <p className="pb-1 text-[0.65rem] text-muted-foreground/50">
-            Services and shortcuts are managed directly in their tiles.
-          </p>
-        </div>
+      {/* Header */}
+      <div className="flex shrink-0 items-center justify-between border-b border-border px-6 py-4">
+        <h2 id={titleId} className="font-medium text-sm tracking-wide text-foreground">
+          Settings
+        </h2>
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label="Close settings"
+          className="grid size-7 place-items-center rounded-md text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50"
+        >
+          <X className="size-4" aria-hidden />
+        </button>
       </div>
-    </div>
+
+      {/* Scrollable body */}
+      <div className="flex flex-col gap-6 overflow-y-auto px-6 py-5">
+        <DisplayNameSection
+          configData={config.data}
+          onPatch={mutation.mutate}
+          pending={mutation.isPending}
+        />
+
+        <div className="border-t border-border" />
+
+        <BackgroundSection
+          configData={config.data}
+          onPatch={mutation.mutate}
+          pending={mutation.isPending}
+        />
+
+        <div className="border-t border-border" />
+
+        <OverlaySection configData={config.data} onPatch={mutation.mutate} />
+
+        <div className="border-t border-border" />
+
+        <LocationSection
+          configData={config.data}
+          onPatch={mutation.mutate}
+          pending={mutation.isPending}
+        />
+
+        <div className="border-t border-border" />
+
+        <AdvancedSection
+          configData={config.data}
+          onPatch={mutation.mutate}
+          pending={mutation.isPending}
+        />
+
+        <div className="border-t border-border" />
+
+        <ShortcutsSection onPatch={mutation.mutate} />
+
+        <div className="border-t border-border" />
+
+        <SettingsSearchSection />
+
+        <div className="border-t border-border" />
+
+        <KeyboardSection />
+
+        <div className="border-t border-border" />
+
+        <EffectsSection onPatch={mutation.mutate} />
+
+        <div className="border-t border-border" />
+
+        <AccentColorSection onPatch={mutation.mutate} />
+
+        <div className="border-t border-border" />
+
+        <SettingsBackupSection configData={config.data} />
+
+        {mutation.isError && (
+          <p role="alert" className="text-destructive text-sm">
+            {mutation.error instanceof Error
+              ? mutation.error.message
+              : "Save failed — check the daemon is running."}
+          </p>
+        )}
+
+        <p className="pb-1 text-[0.65rem] text-muted-foreground/50">
+          Services and shortcuts are managed directly in their tiles.
+        </p>
+      </div>
+    </ModalDialog>
   );
 }
