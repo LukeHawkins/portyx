@@ -42,6 +42,7 @@ export {
   type NowPlayingState,
   type NowPlayingTrack,
 } from "./nowplaying";
+export { FOLDER_PATH_MAX, isAbsoluteFolderPath } from "./paths";
 export type { ServiceStatus, ServicesResponse } from "./services";
 export type { ShortcutsResponse, ShortcutView } from "./shortcuts";
 export type { TodoItem, TodosResponse } from "./todos";

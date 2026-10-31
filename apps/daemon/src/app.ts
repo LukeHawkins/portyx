@@ -120,7 +120,7 @@ export function createApp(store: ConfigStore, bus: EventBus, options: AppOptions
     if (prev.searchHistory && !next.searchHistory) await history.clear();
   });
 
-  // Dev only: the Vite dev server (5173) calls the daemon cross-origin. In prod
+  // Dev only: the Vite dev server (37293) calls the daemon cross-origin. In prod
   // the SPA is same-origin so this never fires; either way it's locked to one origin.
   app.use("/api/*", cors({ origin: DEV_WEB_ORIGIN }));
   // The one security guard: Host, Origin and content type checks for every /api route.
@@ -131,12 +131,18 @@ export function createApp(store: ConfigStore, bus: EventBus, options: AppOptions
   app.route("/api/history", historyRoutes(store, history));
   app.route(
     "/api/config",
-    configRoutes(store, bus, backup, async () => {
-      // After a wholesale replace, re-scan like the service/shortcut CRUD routes do.
-      await monitor.refresh();
-      await shortcutMonitor.refresh();
-      void shortcutMonitor.warm().catch(() => {});
-    }),
+    configRoutes(
+      store,
+      bus,
+      backup,
+      async () => {
+        // After a wholesale replace, re-scan like the service/shortcut CRUD routes do.
+        await monitor.refresh();
+        await shortcutMonitor.refresh();
+        void shortcutMonitor.warm().catch(() => {});
+      },
+      async () => (await wallpapers.listing()).wallpapers,
+    ),
   );
   app.route(
     "/api/events",

@@ -6,7 +6,7 @@ import {
   type WallpaperDirError,
 } from "@shared";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { FolderField } from "@web/components/ui/folder-field";
+import { FolderField, validateFolder } from "@web/components/ui/folder-field";
 import { focusRing, SectionLabel } from "@web/components/ui/settings-primitives";
 import { fetchWallpapers, type patchConfig, wallpaperUrl } from "@web/lib/api";
 import { GRADIENT_CSS, GRADIENT_LABELS, SOLID_COLORS } from "@web/lib/backgrounds";
@@ -74,6 +74,7 @@ function FolderRow({
       value={savedDir}
       placeholder={effectiveDir ?? "/Users/you/Pictures/Wallpapers"}
       hint="Press Enter to save the path."
+      validate={validateFolder}
       onSave={save}
     />
   );

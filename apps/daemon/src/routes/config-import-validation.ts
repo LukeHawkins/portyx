@@ -22,8 +22,8 @@ function pick(value: Record<string, unknown>, keys: readonly string[]): Record<s
   return out;
 }
 
-// `backupDir` is deliberately absent: the backup folder belongs to this Mac, not to the file.
-// `wallpapersDir` is validated like any setting, but the caller keeps this Mac's value.
+// `backupDir` and `wallpapersDir` are deliberately absent: those folders belong to this Mac,
+// not to the file, so a value in a file is ignored (never validated).
 const SETTINGS_KEYS = [
   "theme",
   "showShortcutLabels",
@@ -31,7 +31,6 @@ const SETTINGS_KEYS = [
   "accentColor",
   "displayName",
   "background",
-  "wallpapersDir",
   "wallpaper",
   "location",
   "intervals",

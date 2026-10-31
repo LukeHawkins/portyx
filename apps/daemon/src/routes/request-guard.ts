@@ -7,6 +7,11 @@ const WRITE_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 /** `localhost`, `127.0.0.1` or `[::1]`, with an optional port. Nothing else (no userinfo, no path). */
 const LOOPBACK_HOST = /^(localhost|127\.0\.0\.1|\[::1\])(:\d{1,5})?$/;
 
+/** The Vite dev origin is a caller only outside production. Read per request so tests can flip it. */
+function isDevOrigin(origin: string): boolean {
+  return origin === DEV_WEB_ORIGIN && process.env.NODE_ENV !== "production";
+}
+
 function refuse(c: Context, status: 403 | 415, error: string, code: string): Response {
   return c.json({ error, code }, status);
 }
@@ -64,7 +69,7 @@ export function requestGuard(): MiddlewareHandler {
     }
     if (WRITE_METHODS.has(c.req.method)) {
       const origin = c.req.header("origin");
-      if (origin !== undefined && origin !== `http://${host}` && origin !== DEV_WEB_ORIGIN) {
+      if (origin !== undefined && origin !== `http://${host}` && !isDevOrigin(origin)) {
         return refuse(c, 403, "cross-origin request refused", "cross_origin");
       }
       if (hasBody(c) && !isJson(c.req.header("content-type"))) {

@@ -246,3 +246,56 @@ test("the rules run in order: Host, then Origin, then content type", async () =>
     "unsupported_media_type",
   );
 });
+
+// Host rule edge cases, through the real app
+
+test("Host look-alikes are refused: trailing dot, 0.0.0.0, 127.0.0.2, letters in the port", async () => {
+  for (const host of [
+    "localhost.",
+    "localhost.:5050",
+    "0.0.0.0:5050",
+    "127.0.0.2:5050",
+    "localhost:50a0",
+    "localhost:",
+    "localhost:123456",
+    "[::2]:5050",
+    "[::1",
+  ]) {
+    await expectCode(await call("/api/health", { host }), 403, "bad_host");
+  }
+});
+
+test("Host is case-insensitive and accepts [::1] with a port", async () => {
+  expect((await call("/api/health", { host: "LOCALHOST:5050" })).status).toBe(200);
+  expect((await call("/api/health", { host: "[::1]:5050" })).status).toBe(200);
+  // The Origin is compared to the lower-cased Host.
+  expect(
+    (await patchTheme({ host: "LOCALHOST:5050", origin: "http://localhost:5050" })).status,
+  ).toBe(200);
+});
+
+test("with no Host header the request URL host is used", async () => {
+  const send = (url: string) => app.request(url, { headers: {} });
+  expect((await send("http://localhost:5050/api/health")).status).toBe(200);
+  expect((await send("http://127.0.0.1/api/health")).status).toBe(200);
+  await expectCode(await send("http://evil.example/api/health"), 403, "bad_host");
+});
+
+// The dev origin exists only outside production
+
+test("the dev origin is refused for writes in production and allowed outside it", async () => {
+  const prev = process.env.NODE_ENV;
+  try {
+    process.env.NODE_ENV = "production";
+    await expectCode(await patchTheme({ origin: DEV_WEB_ORIGIN }), 403, "cross_origin");
+    // The request's own origin still passes in production.
+    expect((await patchTheme({ origin: `http://${HOST}` })).status).toBe(200);
+    process.env.NODE_ENV = "development";
+    expect((await patchTheme({ origin: DEV_WEB_ORIGIN })).status).toBe(200);
+    delete process.env.NODE_ENV;
+    expect((await patchTheme({ origin: DEV_WEB_ORIGIN })).status).toBe(200);
+  } finally {
+    if (prev === undefined) delete process.env.NODE_ENV;
+    else process.env.NODE_ENV = prev;
+  }
+});

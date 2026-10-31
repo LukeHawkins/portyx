@@ -140,3 +140,26 @@ test("GET is empty when history is off, even if entries are on disk", async () =
   await config.write({ ...current, settings: { ...current.settings, searchHistory: false } });
   expect((await list()).entries).toEqual([]);
 });
+
+test("a failing history clear does not fail the settings PATCH or skip the config event", async () => {
+  const events: string[] = [];
+  const bus = new EventBus();
+  bus.subscribe((e) => events.push(e.type));
+  const failing = new HistoryStore(dir);
+  failing.clear = async () => {
+    throw new Error("disk full");
+  };
+  const local = createApp(config, bus, { history: failing });
+  const errors = spyOn(console, "error").mockImplementation(() => {});
+  try {
+    const res = await local.request("/api/config", {
+      method: "PATCH",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ searchHistory: false }),
+    });
+    expect(res.status).toBe(200);
+    expect(events).toContain("config");
+  } finally {
+    errors.mockRestore();
+  }
+});

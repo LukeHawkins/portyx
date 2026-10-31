@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, test } from "bun:test";
+import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -233,6 +233,34 @@ test("replaceWith (import / restore) notifies settings listeners", async () => {
     settings: { ...current.settings, searchHistory: false },
   }));
   expect(seen).toEqual([[true, false]]);
+});
+
+test("a throwing settings listener never fails the write and later listeners still run", async () => {
+  const store = new ConfigStore(dir);
+  const seen: boolean[] = [];
+  store.onSettingsChange(() => {
+    throw new Error("boom");
+  });
+  store.onSettingsChange(async () => {
+    await Promise.reject(new Error("async boom"));
+  });
+  store.onSettingsChange((_prev, next) => {
+    seen.push(next.searchHistory);
+  });
+  const errors = spyOn(console, "error").mockImplementation(() => {});
+  try {
+    const patched = await store.patchSettings({ searchHistory: false });
+    expect(patched.settings.searchHistory).toBe(false);
+    const replaced = await store.replaceWith((current) => ({
+      ...current,
+      settings: { ...current.settings, searchHistory: true },
+    }));
+    expect(replaced?.settings.searchHistory).toBe(true);
+    expect(seen).toEqual([false, true]);
+    expect((await new ConfigStore(dir).read()).settings.searchHistory).toBe(true);
+  } finally {
+    errors.mockRestore();
+  }
 });
 
 test("migration: an old config with a wallpaper keeps its look as mode image", async () => {

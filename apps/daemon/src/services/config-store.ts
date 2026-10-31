@@ -309,10 +309,20 @@ export class ConfigStore {
       if (next === null) return null;
       await this.write(next);
       // Import and restore change settings too (e.g. searchHistory off clears the history).
-      for (const listener of this.settingsListeners)
-        await listener(current.settings, next.settings);
+      await this.notifySettings(current.settings, next.settings);
       return next;
     });
+  }
+
+  /** Run the settings listeners. A listener error is logged, never thrown: the write is done. */
+  private async notifySettings(prev: Settings, next: Settings): Promise<void> {
+    for (const listener of this.settingsListeners) {
+      try {
+        await listener(prev, next);
+      } catch (err) {
+        console.error("settings listener failed:", err instanceof Error ? err.message : "error");
+      }
+    }
   }
 
   /**
@@ -332,8 +342,7 @@ export class ConfigStore {
         settings: mergeSettings(current.settings, patch),
       };
       await this.write(next);
-      for (const listener of this.settingsListeners)
-        await listener(current.settings, next.settings);
+      await this.notifySettings(current.settings, next.settings);
       return next;
     });
   }

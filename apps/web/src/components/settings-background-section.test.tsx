@@ -119,6 +119,17 @@ test("saving the folder the default already points to keeps the selected image",
   expect(patches).toEqual([{ wallpapersDir: "/env" }]);
 });
 
+test("a relative or .. image folder is refused in the field and not saved", () => {
+  const patches = renderSection("image", { dir: "/old", wallpapers: [], error: null }, "/old");
+  const input = screen.getByLabelText<HTMLInputElement>(/Image folder/);
+  for (const value of ["relative/x", "/a/../b"]) {
+    fireEvent.change(input, { target: { value } });
+    fireEvent.submit(input);
+    expect(screen.getByText(/absolute path/)).toBeTruthy();
+  }
+  expect(patches).toEqual([]);
+});
+
 test("dragging the custom colour sends one PATCH with the last value", async () => {
   const patches = renderSection("color", { dir: null, wallpapers: [], error: null });
   const input = screen.getByLabelText("Custom background colour");

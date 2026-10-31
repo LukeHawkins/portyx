@@ -30,11 +30,12 @@ export function configRoutes(
   bus: EventBus,
   backup: BackupService,
   afterReplace: () => Promise<void>,
+  wallpaperNames: () => Promise<string[]>,
 ): Hono {
   /**
    * Replace the whole document through the store mutex and tell every tab. The backup
    * and wallpapers folders stay this Mac's own (`backupDir` and `wallpapersDir` are never
-   * taken from a file). `onlyIfFresh`
+   * taken from a file; `wallpaper` survives only if it exists in this Mac's folder). `onlyIfFresh`
    * makes the freshness check and the write one atomic step. Resolves to `null` when
    * refused.
    */
@@ -44,6 +45,13 @@ export function configRoutes(
   ): Promise<PortyxConfig | null> {
     // Back up the state just before it is replaced (no-op when backup is off or fresh).
     await backup.flush();
+    // A wallpaper filename only means something inside this Mac's folder: keep the file's
+    // only if that folder has it. Listed before the write, with the store's own listing.
+    const names = incoming.settings.wallpaper ? await wallpaperNames().catch(() => []) : [];
+    const wallpaper =
+      incoming.settings.wallpaper && names.includes(incoming.settings.wallpaper)
+        ? incoming.settings.wallpaper
+        : null;
     const next = await store.replaceWith((current) => {
       if (onlyIfFresh && (current.shortcuts.length > 0 || current.services.length > 0)) return null;
       return {
@@ -52,6 +60,7 @@ export function configRoutes(
           ...incoming.settings,
           backupDir: current.settings.backupDir,
           wallpapersDir: current.settings.wallpapersDir,
+          wallpaper,
         },
       };
     });

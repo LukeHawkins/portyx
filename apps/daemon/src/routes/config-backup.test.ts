@@ -402,6 +402,68 @@ test("import keeps this machine's wallpapersDir and accepts the file's backgroun
   expect((await post("/api/config/import", doc)).status).toBe(400);
 });
 
+test("import ignores a junk wallpapersDir in the file", async () => {
+  await seed();
+  await store.patchSettings({ wallpapersDir: "/Users/me/Pictures" });
+  const doc = await exportDoc();
+  for (const junk of ["relative/x", "/a/../b", 5, "/a\0b"]) {
+    (doc.config.settings as unknown as Record<string, unknown>).wallpapersDir = junk;
+    const res = await post("/api/config/import", doc);
+    expect(res.status).toBe(200);
+    expect(((await res.json()) as PortyxConfig).settings.wallpapersDir).toBe("/Users/me/Pictures");
+  }
+});
+
+test("import keeps the file's wallpaper only if this Mac's folder has it, else null", async () => {
+  await seed();
+  const wpDir = await mkdtemp(join(tmpdir(), "portyx-imp-wp-"));
+  try {
+    await writeFile(join(wpDir, "here.png"), "x");
+    await store.patchSettings({ wallpapersDir: wpDir });
+    const doc = await exportDoc();
+    doc.config.settings.background = { mode: "image", gradient: "dusk", color: "#112233" };
+    doc.config.settings.wallpaper = "here.png";
+    let res = await post("/api/config/import", doc);
+    expect(((await res.json()) as PortyxConfig).settings.wallpaper).toBe("here.png");
+    doc.config.settings.wallpaper = "missing.png";
+    res = await post("/api/config/import", doc);
+    const settings = ((await res.json()) as PortyxConfig).settings;
+    expect(settings.wallpaper).toBeNull();
+    expect(settings.background).toEqual({ mode: "image", gradient: "dusk", color: "#112233" });
+    expect((await new ConfigStore(dir).read()).settings.wallpaper).toBeNull();
+  } finally {
+    await rm(wpDir, { recursive: true, force: true });
+  }
+});
+
+test("restore keeps the backup's wallpaper only if this Mac's folder has it, else null", async () => {
+  await seed();
+  await store.patchSettings({ wallpaper: "bk.png" });
+  await backup.run();
+  const wpDir = await mkdtemp(join(tmpdir(), "portyx-imp-wp-"));
+  try {
+    const { t, cleanup } = await freshMac();
+    try {
+      await t.store.patchSettings({ backupDir: bkRoot, wallpapersDir: wpDir });
+      const res = await post2(t, { file: await restoreFile(t) });
+      expect(((await res.json()) as PortyxConfig).settings.wallpaper).toBeNull();
+    } finally {
+      await cleanup();
+    }
+    await writeFile(join(wpDir, "bk.png"), "x");
+    const { t: t2, cleanup: cleanup2 } = await freshMac();
+    try {
+      await t2.store.patchSettings({ backupDir: bkRoot, wallpapersDir: wpDir });
+      const res = await post2(t2, { file: await restoreFile(t2) });
+      expect(((await res.json()) as PortyxConfig).settings.wallpaper).toBe("bk.png");
+    } finally {
+      await cleanup2();
+    }
+  } finally {
+    await rm(wpDir, { recursive: true, force: true });
+  }
+});
+
 test("restore keeps this machine's wallpapersDir", async () => {
   await seed();
   await store.patchSettings({ wallpapersDir: "/Users/other/Pictures" });

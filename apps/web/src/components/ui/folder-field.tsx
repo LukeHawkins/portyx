@@ -1,3 +1,4 @@
+import { isAbsoluteFolderPath } from "@shared";
 import { useMutation } from "@tanstack/react-query";
 import { focusRing, inputCls } from "@web/components/ui/settings-primitives";
 import { chooseFolder } from "@web/lib/api";
@@ -92,4 +93,10 @@ export function FolderField({
       {children}
     </form>
   );
+}
+
+/** The `validate` rule for a settings folder: the same shared check the daemon applies. */
+export function validateFolder(path: string | null): string | null {
+  if (path === null || isAbsoluteFolderPath(path)) return null;
+  return 'Use an absolute path that starts with / and has no ".." part';
 }

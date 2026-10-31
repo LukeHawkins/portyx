@@ -1,6 +1,6 @@
 import type { BackupStatus, PortyxConfig } from "@shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { FolderField } from "@web/components/ui/folder-field";
+import { FolderField, validateFolder } from "@web/components/ui/folder-field";
 import { primaryBtnCls, SectionLabel } from "@web/components/ui/settings-primitives";
 import {
   CONFIG_EXPORT_URL,
@@ -67,10 +67,6 @@ export function SettingsBackupSection({ configData }: { configData: PortyxConfig
     setMessage(null);
     importMutation.reset();
     setPendingFile(file);
-  }
-
-  function validateDir(path: string | null): string | null {
-    return path && !path.startsWith("/") ? "Use an absolute path that starts with /" : null;
   }
 
   const importFailed = importMutation.isError;
@@ -164,7 +160,7 @@ export function SettingsBackupSection({ configData }: { configData: PortyxConfig
           label="Backup folder"
           value={savedDir}
           placeholder="/Users/you/Cloud/portyx (empty = off)"
-          validate={validateDir}
+          validate={validateFolder}
           error={
             dirMutation.isError
               ? dirMutation.error instanceof Error

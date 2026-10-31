@@ -160,3 +160,10 @@ test("wallpapersDir rejects relative, NUL, empty, too long and non-string values
     expect(() => validateSettingsPatch({ wallpapersDir: bad })).toThrow(ValidationError);
   }
 });
+
+test("backupDir and wallpapersDir share one rule, including no .. segment", () => {
+  for (const key of ["backupDir", "wallpapersDir"]) {
+    expect(() => validateSettingsPatch({ [key]: "/a/../b" })).toThrow(ValidationError);
+    expect(() => validateSettingsPatch({ [key]: "/a/b..c" })).not.toThrow();
+  }
+});

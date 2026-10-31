@@ -1,5 +1,10 @@
-import { isAbsolute } from "node:path";
-import { type AccentColor, checkBackgroundPatch, type SettingsPatch } from "@shared";
+import {
+  type AccentColor,
+  checkBackgroundPatch,
+  FOLDER_PATH_MAX,
+  isAbsoluteFolderPath,
+  type SettingsPatch,
+} from "@shared";
 
 /**
  * Thrown when a `PATCH /api/config` body is malformed. The route layer turns it
@@ -52,8 +57,6 @@ function validateLocation(value: unknown): SettingsPatch["location"] {
   return out;
 }
 
-const MAX_DIR_LENGTH = 1024;
-
 /** The route-layer form of the shared background check: failures become `ValidationError`. */
 export function validateBackground(value: unknown): SettingsPatch["background"] {
   const result = checkBackgroundPatch(value);
@@ -61,16 +64,14 @@ export function validateBackground(value: unknown): SettingsPatch["background"] 
   return result.value;
 }
 
-/** The wallpapers folder is untrusted input: null, or an absolute path with no NUL byte. */
-function validateWallpapersDir(value: unknown): string | null {
+/** A settings folder is untrusted input: null, or a path that passes the shared rule. */
+function validateFolderDir(value: unknown, field: string): string | null {
   if (value === null) return null;
-  if (typeof value !== "string")
-    throw new ValidationError("wallpapersDir must be a string or null");
-  if (value.length < 1 || value.length > MAX_DIR_LENGTH) {
-    throw new ValidationError(`wallpapersDir must be 1 to ${MAX_DIR_LENGTH} characters`);
+  if (typeof value !== "string" || !isAbsoluteFolderPath(value)) {
+    throw new ValidationError(
+      `${field} must be null or an absolute path of 1 to ${FOLDER_PATH_MAX} characters with no NUL byte and no ".." segment`,
+    );
   }
-  if (value.includes("\0")) throw new ValidationError("wallpapersDir must not contain a NUL byte");
-  if (!value.startsWith("/")) throw new ValidationError("wallpapersDir must be an absolute path");
   return value;
 }
 
@@ -133,7 +134,6 @@ function validateGateway(value: unknown): SettingsPatch["gateway"] {
 }
 
 const MAX_COLOR_LENGTH = 64;
-const MAX_BACKUP_DIR_LENGTH = 1024;
 
 function validateColorString(value: unknown, field: string): string {
   if (typeof value !== "string" || value === "" || value.length > MAX_COLOR_LENGTH) {
@@ -156,24 +156,6 @@ function validateAccentColor(value: unknown): AccentColor | null {
     accent: validateColorString(value.accent, "accentColor.accent"),
     fg: validateColorString(value.fg, "accentColor.fg"),
   };
-}
-
-/** A backup folder is an absolute path: no NUL byte, bounded length. `null` = use env / off. */
-function validateBackupDir(value: unknown): string | null {
-  if (value === null) return null;
-  if (
-    typeof value !== "string" ||
-    value === "" ||
-    value.length > MAX_BACKUP_DIR_LENGTH ||
-    value.includes("\0") ||
-    !isAbsolute(value) ||
-    value.split(/[\\/]/).includes("..")
-  ) {
-    throw new ValidationError(
-      `backupDir must be null or an absolute path of at most ${MAX_BACKUP_DIR_LENGTH} characters with no NUL byte and no ".." segment`,
-    );
-  }
-  return value;
 }
 
 function validateBoolean(value: unknown, field: string): boolean {
@@ -208,7 +190,7 @@ export function validateSettingsPatch(body: unknown): SettingsPatch {
         patch.accentColor = validateAccentColor(body.accentColor);
         break;
       case "backupDir":
-        patch.backupDir = validateBackupDir(body.backupDir);
+        patch.backupDir = validateFolderDir(body.backupDir, "backupDir");
         break;
       case "displayName":
         if (typeof body.displayName !== "string") {
@@ -226,7 +208,7 @@ export function validateSettingsPatch(body: unknown): SettingsPatch {
         patch.background = validateBackground(body.background);
         break;
       case "wallpapersDir":
-        patch.wallpapersDir = validateWallpapersDir(body.wallpapersDir);
+        patch.wallpapersDir = validateFolderDir(body.wallpapersDir, "wallpapersDir");
         break;
       case "location":
         patch.location = validateLocation(body.location);
