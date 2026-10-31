@@ -132,12 +132,15 @@
    lib/backgrounds.ts: dark and low-saturation, independent of the theme tokens,
    so the page reads as intended before an image loads or when the daemon is offline. */
 
+/* backdrop-filter: write ONLY the standard property. The CSS build adds -webkit-
+   itself, but drops the standard one when a hand-written -webkit- twin sits beside
+   it (Chromium then shows no blur). */
+
 /* Desaturates + darkens + vignettes the image so the result is the near-black,
    low-saturation nebula the identity calls for — and any wallpaper survives it
    with the glass chrome legible (DESIGN.md §2). */
 .wallpaper-scrim {
-  backdrop-filter: saturate(0.6);
-  -webkit-backdrop-filter: saturate(0.6);
+  backdrop-filter: saturate(var(--scrim-sat, 0.6));
   background:
     linear-gradient(
       to bottom,
@@ -151,8 +154,7 @@
 /* Light mode: a pale wash instead of a dark overlay so the wallpaper reads as
    a light, airy backdrop behind the frosted cards. */
 .light .wallpaper-scrim {
-  backdrop-filter: saturate(0.8);
-  -webkit-backdrop-filter: saturate(0.8);
+  backdrop-filter: saturate(var(--scrim-sat, 0.8));
   background:
     linear-gradient(
       to bottom,
@@ -300,7 +302,6 @@
 .glass {
   background-color: var(--glass-fill);
   backdrop-filter: blur(var(--glass-blur)) saturate(140%);
-  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(140%);
   border: 1px solid var(--glass-border);
   border-radius: var(--radius);
   box-shadow:
@@ -400,6 +401,5 @@
   .glass {
     background-color: var(--surface-solid);
     backdrop-filter: none;
-    -webkit-backdrop-filter: none;
   }
 }

@@ -72,7 +72,7 @@ test("gradient mode shows the preset and no image, even with a wallpaper selecte
   expect(el.getAttribute("data-background-value")).toBe("dusk");
   expect(painted(lastClient)).toContain(GRADIENT_CSS.dusk.slice(0, 60));
   expect(painted(lastClient)).not.toContain(GRADIENT_CSS.midnight.slice(0, 60));
-  expect(GRADIENT_CSS.dusk).toContain("oklch(0.15 0.014 295)");
+  expect(GRADIENT_CSS.dusk).toContain("oklch(0.22 0.05 305)");
   expect(el.querySelector("img")).toBeNull();
 });
 

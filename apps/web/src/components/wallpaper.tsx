@@ -1,7 +1,12 @@
 import { DEFAULT_BACKGROUND } from "@shared";
 import { useQuery } from "@tanstack/react-query";
 import { fetchConfig, wallpaperUrl } from "@web/lib/api";
-import { GRADIENT_CSS, readCachedBackground, writeCachedBackground } from "@web/lib/backgrounds";
+import {
+  GRADIENT_CSS,
+  readCachedBackground,
+  scrimVars,
+  writeCachedBackground,
+} from "@web/lib/backgrounds";
 import { type CSSProperties, useEffect, useState } from "react";
 
 /**
@@ -48,7 +53,7 @@ export function Wallpaper() {
       )}
       <div
         className="wallpaper-scrim absolute inset-0"
-        style={{ "--scrim-alpha": overlayOpacity } as CSSProperties}
+        style={scrimVars(background.mode, overlayOpacity) as CSSProperties}
       />
     </div>
   );
