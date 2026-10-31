@@ -14,6 +14,19 @@ export type {
 export type { DaemonEvent } from "./events";
 export type { HealthResponse } from "./health";
 export {
+  frecency,
+  HISTORY_HALF_LIFE_MS,
+  HISTORY_KINDS,
+  HISTORY_MAX_ENTRIES,
+  HISTORY_VALUE_MAX,
+  HISTORY_VISITS_KEPT,
+  type HistoryEntry,
+  type HistoryKind,
+  type HistoryRecord,
+  type HistoryResponse,
+  isHttpUrl,
+} from "./history";
+export {
   NOW_PLAYING_COMMANDS,
   type NowPlayingCommand,
   type NowPlayingState,

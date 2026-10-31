@@ -7,9 +7,11 @@ export {
   type ServicePinInput,
   type ShortcutInput,
   type ShortcutPatch,
+  writeJsonAtomic,
 } from "./config-store";
 export { EventBus } from "./event-bus";
 export { detectLocationByIp } from "./geo-detect";
+export { HistoryStore } from "./history-store";
 export { createMutex, type Mutex } from "./mutex";
 export {
   defaultProbes as defaultNowPlayingProbes,

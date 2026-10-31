@@ -21,6 +21,7 @@ Quick reference for every technology choice and *why* it was made for Portyx. Ad
 | **Zustand** | Minimal client/UI state (theme, panel edit modes), tiny API. | Redux — overkill |
 | **TanStack Query** | Server state from the daemon: caching, background refetch, mutations. Pairs with SSE for live pushes. | Manual fetch + state — reinvents caching/loading |
 | **Lucide** (`lucide-react`) | Clean, consistent, tree-shakeable icons. | Heavier icon sets |
+| **`@leeoniya/ufuzzy`** (fuzzy search) | The search bar ranks shortcuts and portyx history by fuzzy match with one-typo tolerance. uFuzzy is the fastest and best-ranking in its own 162k-item benchmark, has no dependencies, and adds about 8 KB minified. It is the only search dependency (SPIKE-2026-10-31.md section 2). | Fuse.js, FlexSearch, MiniSearch — slower or larger, and weaker ranking on short names; a hand-written substring match — no typo tolerance, no ranking |
 
 ## Daemon (`apps/daemon`)
 

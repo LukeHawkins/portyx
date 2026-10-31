@@ -57,12 +57,15 @@
 
 ## Core Data Model
 
-User state spans two JSON documents the daemon persists — `config.json` and `todos.json` (kept apart because to-dos churn and grow far more than config, and the other monitors re-read config):
+User state spans three JSON documents the daemon persists — `config.json`, `todos.json` and `history.json` (kept apart because to-dos churn and grow far more than config, and the other monitors re-read config):
 
 - `services[]` — pinned localhost services: `{ id, name?, port, autoDiscovered, icon? }` (name overrides the auto-detected title).
 - `shortcuts[]` — `{ id, kind: "url" | "app" | "utility", target, name?, iconUrl?, icon?, category, pinned }` (name/icon overrides auto-fetched favicon/title).
-- `settings` — `{ theme, wallpaper, location: { lat, lon, label }, intervals, gateway: { baseUrl }, overlayOpacity }`.
+- `settings` — `{ theme, wallpaper, location: { lat, lon, label }, intervals, gateway: { baseUrl }, overlayOpacity, searchHistory }`. `searchHistory` (boolean, default true, an old config gains it) turns search history on or off.
 - `todos[]` (in `todos.json`) — `{ id, title, completed, createdAt, reminderId?, pending?, error? }`. `reminderId` links to the Apple Reminders item; `pending`/`error` track the sync state of the latest local change.
+- `entries[]` (in `history.json`) — portyx's own search history: `{ kind: "shortcut" | "url" | "search", value, visits[], count }`. Written next to `config.json` (same `PORTYX_CONFIG_DIR`), atomically, by `HistoryStore`. It records only what the user opened or typed through portyx. It is never browser history: portyx reads no Safari data. Capped at 500 entries (lowest frecency evicted), 10 visits kept per entry. A corrupt file is renamed to `history.json.corrupt-<timestamp>`, never deleted. Entry values are never logged.
+
+**History routes** (`/api/history`): `GET` returns `{ entries }` (shortcut entries whose shortcut no longer exists are left out); `POST` takes `{ kind, value }`, validates it (`url` must be http or https, `search` is trimmed and whitespace-collapsed, `shortcut` must be an existing id, `value` at most 2048 chars, body at most 16 KB) and returns 204 or 400; `DELETE` clears the history and returns 204. `POST` and `DELETE` refuse a foreign `Origin` with 403. When `settings.searchHistory` is false, `POST` returns 409 `history_disabled` and writes nothing, and `GET` returns `{ entries: [] }`. A settings change from true to false clears the store and deletes `history.json` (a `ConfigStore.onSettingsChange` listener wired in `createApp`; idempotent).
 
 Live runtime state (current service up/down, current track) is derived on the daemon and never persisted.
 

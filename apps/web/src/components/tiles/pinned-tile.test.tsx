@@ -1,16 +1,17 @@
-import { afterEach, expect, test } from "bun:test";
+import { afterEach, beforeEach, expect, mock, test } from "bun:test";
 import type { ShortcutsResponse } from "@shared";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { PinnedTile } from "@web/components/tiles/pinned-tile";
 
 afterEach(cleanup);
 
-function renderWith(shortcuts: ShortcutsResponse["shortcuts"]) {
+function renderWith(shortcuts: ShortcutsResponse["shortcuts"], searchHistory = true) {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false, staleTime: Number.POSITIVE_INFINITY } },
   });
   queryClient.setQueryData<ShortcutsResponse>(["shortcuts"], { shortcuts });
+  queryClient.setQueryData(["config"], { settings: { searchHistory } });
   render(
     <QueryClientProvider client={queryClient}>
       <PinnedTile />
@@ -40,4 +41,72 @@ test("invites pinning when nothing is pinned", () => {
     { id: "b", kind: "app", target: "Slack", category: "Work", pinned: false, name: "Slack" },
   ]);
   expect(screen.getByText(/Pin a shortcut/)).toBeTruthy();
+});
+
+// --- history recording ---
+
+const origFetch = globalThis.fetch;
+let recorded: { kind: string; value: string; keepalive?: boolean }[] = [];
+let stopNav: (e: Event) => void;
+beforeEach(() => {
+  recorded = [];
+  globalThis.fetch = mock((url: string, init?: RequestInit) => {
+    if (String(url).endsWith("/api/history") && init?.method === "POST") {
+      recorded.push({ ...JSON.parse(String(init.body)), keepalive: init.keepalive });
+    }
+    return Promise.resolve(new Response(null, { status: 204 }));
+  }) as unknown as typeof fetch;
+  // Stop happy-dom from really navigating on anchor clicks.
+  stopNav = (e) => e.preventDefault();
+  document.addEventListener("click", stopNav);
+});
+afterEach(() => {
+  globalThis.fetch = origFetch;
+  document.removeEventListener("click", stopNav);
+});
+
+const recordable: ShortcutsResponse["shortcuts"] = [
+  {
+    id: "u1",
+    kind: "url",
+    target: "https://github.com",
+    category: "Dev",
+    pinned: true,
+    name: "GitHub",
+  },
+  { id: "a1", kind: "app", target: "Slack", category: "Work", pinned: true, name: "Slack" },
+];
+
+test("records a use on anchor click and on middle-click, without blocking the link", async () => {
+  renderWith(recordable);
+  const link = screen.getByLabelText("Launch GitHub");
+  const click = fireEvent.click(link);
+  // fireEvent returns false when preventDefault ran: only our test listener may do that.
+  expect(click).toBe(false);
+  fireEvent(link, new MouseEvent("auxclick", { button: 1, bubbles: true }));
+  fireEvent(link, new MouseEvent("auxclick", { button: 2, bubbles: true }));
+  await Promise.resolve();
+  expect(recorded).toEqual([
+    { kind: "shortcut", value: "u1", keepalive: true },
+    { kind: "shortcut", value: "u1", keepalive: true },
+  ]);
+});
+
+test("records a use when an app shortcut launches", async () => {
+  renderWith(recordable);
+  fireEvent.click(screen.getByLabelText("Launch Slack"));
+  await Promise.resolve();
+  expect(recorded).toEqual([{ kind: "shortcut", value: "a1", keepalive: true }]);
+});
+
+test("records nothing while search history is off", async () => {
+  renderWith(recordable, false);
+  fireEvent.click(screen.getByLabelText("Launch GitHub"));
+  fireEvent(
+    screen.getByLabelText("Launch GitHub"),
+    new MouseEvent("auxclick", { button: 1, bubbles: true }),
+  );
+  fireEvent.click(screen.getByLabelText("Launch Slack"));
+  await Promise.resolve();
+  expect(recorded).toEqual([]);
 });

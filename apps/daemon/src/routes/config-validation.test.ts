@@ -76,3 +76,10 @@ test("rejects a non-http(s) gateway baseUrl scheme", () => {
     /http or https/,
   );
 });
+
+test("validateSettingsPatch accepts a boolean searchHistory only", () => {
+  expect(validateSettingsPatch({ searchHistory: false })).toEqual({ searchHistory: false });
+  for (const bad of ["false", 0, null, undefined]) {
+    expect(() => validateSettingsPatch({ searchHistory: bad })).toThrow();
+  }
+});

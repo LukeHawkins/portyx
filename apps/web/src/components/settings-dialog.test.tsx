@@ -42,6 +42,7 @@ const defaultConfig: PortyxConfig = {
     intervals: { services: 5000, nowPlaying: 2000, weather: 900000 },
     gateway: { baseUrl: "http://localhost:8787" },
     overlayOpacity: 1,
+    searchHistory: true,
   },
 };
 

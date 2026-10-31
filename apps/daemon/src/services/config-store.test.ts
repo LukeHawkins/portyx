@@ -160,3 +160,25 @@ test("concurrent mutations all land (writes are serialized)", async () => {
   expect(config.shortcuts).toHaveLength(1);
   expect(config.settings.theme).toBe("light");
 });
+
+test("searchHistory defaults to true, and an old config without it gains it", async () => {
+  expect(defaultConfig().settings.searchHistory).toBe(true);
+  await writeFile(
+    join(dir, "config.json"),
+    JSON.stringify({ services: [], shortcuts: [], settings: { theme: "light" } }),
+  );
+  const config = await new ConfigStore(dir).read();
+  expect(config.settings.theme).toBe("light");
+  expect(config.settings.searchHistory).toBe(true);
+});
+
+test("a stored searchHistory:false survives a reload, and patchSettings notifies listeners", async () => {
+  const store = new ConfigStore(dir);
+  const seen: boolean[][] = [];
+  store.onSettingsChange((prev, next) => {
+    seen.push([prev.searchHistory, next.searchHistory]);
+  });
+  await store.patchSettings({ searchHistory: false });
+  expect(seen).toEqual([[true, false]]);
+  expect((await new ConfigStore(dir).read()).settings.searchHistory).toBe(false);
+});

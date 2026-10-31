@@ -4,6 +4,7 @@ import {
   configRoutes,
   eventRoutes,
   healthRoutes,
+  historyRoutes,
   nowPlayingRoutes,
   serviceRoutes,
   shortcutRoutes,
@@ -14,6 +15,7 @@ import {
 import {
   ConfigStore,
   EventBus,
+  HistoryStore,
   NowPlayingMonitor,
   ServiceMonitor,
   ShortcutIcons,
@@ -70,6 +72,8 @@ export interface AppOptions {
    * store (and never call `start()`, so no `osascript` runs).
    */
   todos?: TodoSync;
+  /** Search history store. Defaults to one next to `config.json`; tests inject a throwaway one. */
+  history?: HistoryStore;
 }
 
 /**
@@ -86,6 +90,11 @@ export function createApp(store: ConfigStore, bus: EventBus, options: AppOptions
   const nowPlaying = options.nowPlaying ?? new NowPlayingMonitor(bus);
   const weather = options.weather ?? new WeatherService(store, bus);
   const todos = options.todos ?? new TodoSync(new TodoStore(), bus);
+  const history = options.history ?? new HistoryStore();
+  // Switching search history off deletes what was stored.
+  store.onSettingsChange(async (prev, next) => {
+    if (prev.searchHistory && !next.searchHistory) await history.clear();
+  });
 
   // Dev only: the Vite dev server (5173) calls the daemon cross-origin. In prod
   // the SPA is same-origin so this never fires; either way it's locked to one origin.
@@ -93,6 +102,7 @@ export function createApp(store: ConfigStore, bus: EventBus, options: AppOptions
 
   app.route("/api/apps", appRoutes());
   app.route("/api/health", healthRoutes());
+  app.route("/api/history", historyRoutes(store, history, DEV_WEB_ORIGIN));
   app.route("/api/config", configRoutes(store, bus));
   app.route(
     "/api/events",

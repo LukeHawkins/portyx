@@ -15,6 +15,7 @@ import {
 } from "@web/lib/api";
 import { LUCIDE_ICONS } from "@web/lib/lucide-icons";
 import { useSIIcon } from "@web/lib/si-icons";
+import { useRecordShortcut } from "@web/lib/use-record-shortcut";
 import { cn } from "@web/lib/utils";
 import { BUILTIN_UTILITIES, findUtility } from "@web/lib/utilities";
 import { useUiStore } from "@web/store/ui";
@@ -42,6 +43,7 @@ export function ShortcutsTile({ style, className }: { style?: CSSProperties; cla
     onSuccess: (data) => queryClient.setQueryData<ShortcutsResponse>(["shortcuts"], data),
   });
   const launch = useMutation({ mutationFn: (id: string) => launchShortcut(id) });
+  const { record } = useRecordShortcut();
 
   const editing = useUiStore((s) => s.shortcutsEditing);
   const setEditing = useUiStore((s) => s.setShortcutsEditing);
@@ -134,6 +136,7 @@ export function ShortcutsTile({ style, className }: { style?: CSSProperties; cla
                 busy={launch.isPending}
                 dragOverId={dragOverId}
                 onLaunch={(id, kind, target) => {
+                  void record(id);
                   if (kind === "utility") openModalById(target);
                   else if (kind === "url") window.location.href = target;
                   else launch.mutate(id);
@@ -250,6 +253,7 @@ interface ShortcutItemProps {
 /** One launch tile: a brand icon + label. Launches on click; edits when editing. */
 function ShortcutItem({ shortcut, editing, busy, isDragOver, onLaunch, onEdit, onRemove, onDragStart, onDragOver, onDragLeave, onDrop, onDragEnd }: ShortcutItemProps) {
   const showLabels = useUiStore((s) => s.showShortcutLabels);
+  const { anchorProps } = useRecordShortcut();
   const tileRef = useRef<HTMLElement | null>(null);
   const timerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const [tooltipPos, setTooltipPos] = useState<{ x: number; y: number; bottom: number } | null>(null);
@@ -286,6 +290,7 @@ function ShortcutItem({ shortcut, editing, busy, isDragOver, onLaunch, onEdit, o
         <a
           ref={(el) => { tileRef.current = el; }}
           href={shortcut.target}
+          {...anchorProps(shortcut.id)}
           tabIndex={3}
           aria-label={`Launch ${shortcut.name}`}
           onMouseEnter={handleMouseEnter}

@@ -4,6 +4,7 @@ import { ShortcutForm, ShortcutIcon } from "@web/components/tiles/shortcuts-tile
 import { FormModal } from "@web/components/ui/form-modal";
 import { GlassCard, TileHeader } from "@web/components/ui/glass-card";
 import { fetchShortcuts, launchShortcut, reorderShortcuts, updateShortcut } from "@web/lib/api";
+import { useRecordShortcut } from "@web/lib/use-record-shortcut";
 import { useUiStore } from "@web/store/ui";
 import { cn } from "@web/lib/utils";
 import { Pin, X } from "lucide-react";
@@ -26,6 +27,7 @@ export function PinnedTile({ style, className }: { style?: CSSProperties; classN
   const setDraggingPinnedId = useUiStore((s) => s.setDraggingPinnedId);
 
   const launch = useMutation({ mutationFn: (id: string) => launchShortcut(id) });
+  const { record, anchorProps } = useRecordShortcut();
   const edit = useMutation({
     mutationFn: (action: () => Promise<ShortcutsResponse>) => action(),
     onSuccess: (data) => queryClient.setQueryData<ShortcutsResponse>(["shortcuts"], data),
@@ -83,6 +85,7 @@ export function PinnedTile({ style, className }: { style?: CSSProperties; classN
                 {!editing && s.kind === "url" ? (
                   <a
                     href={s.target}
+                    {...anchorProps(s.id)}
                     tabIndex={2}
                     aria-label={`Launch ${s.name}`}
                     title={s.name}
@@ -95,6 +98,7 @@ export function PinnedTile({ style, className }: { style?: CSSProperties; classN
                     type="button"
                     onClick={() => {
                       if (editing) { setForm(s.id); return; }
+                      void record(s.id);
                       if (s.kind === "utility") openModalById(s.target);
                       else launch.mutate(s.id);
                     }}
