@@ -160,3 +160,41 @@ test("concurrent mutations all land (writes are serialized)", async () => {
   expect(config.shortcuts).toHaveLength(1);
   expect(config.settings.theme).toBe("light");
 });
+
+test("an old-shape config.json (no backup/UI settings) loads, gains the defaults and keeps user data", async () => {
+  const old = {
+    services: [{ id: "s1", port: 3000, autoDiscovered: false, name: "web" }],
+    shortcuts: [
+      { id: "k1", kind: "url", target: "https://example.com", category: "G", pinned: true },
+    ],
+    settings: { theme: "light", displayName: "Luke", wallpaper: "a.jpg", overlayOpacity: 1.5 },
+  };
+  await writeFile(join(dir, "config.json"), JSON.stringify(old), "utf8");
+
+  const config = await new ConfigStore(dir).read();
+  expect(config.settings.showShortcutLabels).toBe(true);
+  expect(config.settings.showClockSweep).toBe(true);
+  expect(config.settings.accentColor).toBeNull();
+  expect(config.settings.backupDir).toBeNull();
+  expect(config.settings.theme).toBe("light");
+  expect(config.settings.displayName).toBe("Luke");
+  expect(config.settings.wallpaper).toBe("a.jpg");
+  expect(config.settings.overlayOpacity).toBe(1.5);
+  expect(config.services).toEqual(old.services);
+  expect(config.shortcuts).toEqual(old.shortcuts as typeof config.shortcuts);
+});
+
+test("a saved non-default value of each new setting survives a reload", async () => {
+  const store = new ConfigStore(dir);
+  await store.patchSettings({
+    showShortcutLabels: false,
+    showClockSweep: false,
+    accentColor: { accent: "#f00", fg: "#fff" },
+    backupDir: "/tmp/portyx-bk",
+  });
+  const s = (await new ConfigStore(dir).read()).settings;
+  expect(s.showShortcutLabels).toBe(false);
+  expect(s.showClockSweep).toBe(false);
+  expect(s.accentColor).toEqual({ accent: "#f00", fg: "#fff" });
+  expect(s.backupDir).toBe("/tmp/portyx-bk");
+});

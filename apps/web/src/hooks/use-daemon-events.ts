@@ -6,7 +6,9 @@ import type {
   TodosResponse,
   WeatherState,
 } from "@shared";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { fetchConfig } from "@web/lib/api";
+import { syncConfigToStore } from "@web/lib/config-sync";
 import { useUiStore } from "@web/store/ui";
 import { useEffect } from "react";
 
@@ -25,7 +27,14 @@ import { useEffect } from "react";
  */
 export function useDaemonEvents(): void {
   const queryClient = useQueryClient();
-  const setTheme = useUiStore((s) => s.setTheme);
+
+  // Initial load (and any refetch): config.json is the source of truth for the synced
+  // UI prefs. SSE frames below apply the same sync for live changes from other tabs.
+  const config = useQuery({ queryKey: ["config"], queryFn: fetchConfig });
+  useEffect(() => {
+    if (config.data) void syncConfigToStore(config.data, queryClient);
+  }, [config.data, queryClient]);
+
   const setConnected = useUiStore((s) => s.setConnected);
 
   useEffect(() => {
@@ -54,7 +63,7 @@ export function useDaemonEvents(): void {
 
       on<PortyxConfig>("config", (config) => {
         queryClient.setQueryData<PortyxConfig>(["config"], config);
-        setTheme(config.settings.theme);
+        void syncConfigToStore(config, queryClient);
       });
       on<ServicesResponse>("services", (data) =>
         queryClient.setQueryData<ServicesResponse>(["services"], data),
@@ -106,5 +115,5 @@ export function useDaemonEvents(): void {
       delete document.documentElement.dataset.tabHidden;
       disconnect();
     };
-  }, [queryClient, setTheme, setConnected]);
+  }, [queryClient, setConnected]);
 }

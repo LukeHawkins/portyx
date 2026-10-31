@@ -39,7 +39,11 @@ const sampleConfig: PortyxConfig = {
   shortcuts: [],
   settings: {
     theme: "light",
-      displayName: "testuser",
+    showShortcutLabels: true,
+    showClockSweep: true,
+    accentColor: null,
+    backupDir: null,
+    displayName: "testuser",
     wallpaper: null,
     location: { lat: 0, lon: 0, label: "Nowhere" },
     intervals: { services: 5000, nowPlaying: 2000, weather: 900000 },
@@ -63,7 +67,15 @@ beforeEach(() => {
   FakeEventSource.last = null;
   Object.defineProperty(document, "hidden", { configurable: true, get: () => false });
   queryClient = new QueryClient();
-  useUiStore.setState({ theme: "dark", connected: true });
+  localStorage.clear();
+  localStorage.setItem("portyx.prefsMigrated", "1");
+  useUiStore.setState({
+    theme: "dark",
+    connected: true,
+    showShortcutLabels: true,
+    showClockSweep: true,
+    accentColor: null,
+  });
 });
 
 afterEach(() => {
@@ -154,4 +166,25 @@ test("closes on hide and reconnects on show", () => {
   expect(FakeEventSource.last).not.toBe(opened);
   expect(FakeEventSource.last?.closed).toBe(false);
   expect("tabHidden" in document.documentElement.dataset).toBe(false);
+});
+
+test("a config frame syncs labels, clock sweep and accent into the store", () => {
+  mountHook();
+  const accent = { accent: "oklch(0.72 0.18 155)", fg: "oklch(0.18 0.03 210)" };
+  FakeEventSource.last?.emit(
+    "config",
+    JSON.stringify({
+      ...sampleConfig,
+      settings: {
+        ...sampleConfig.settings,
+        showShortcutLabels: false,
+        showClockSweep: false,
+        accentColor: accent,
+      },
+    }),
+  );
+  const s = useUiStore.getState();
+  expect(s.showShortcutLabels).toBe(false);
+  expect(s.showClockSweep).toBe(false);
+  expect(s.accentColor).toEqual(accent);
 });

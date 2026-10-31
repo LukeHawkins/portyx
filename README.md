@@ -24,6 +24,20 @@ bun run dev                        # web on :5173 (proxying /api → daemon on :
 
 To run it always-on as your Safari new tab, see [`DEVOPS.md`](DEVOPS.md).
 
+## Where your data lives and how to move it to a new Mac
+
+| Data | Location |
+|---|---|
+| Shortcuts, pinned services, settings | `~/Library/Application Support/portyx/config.json` (or `PORTYX_CONFIG_DIR`) |
+| To-dos | `todos.json` in the same folder (also synced to Apple Reminders) |
+| Favicon and title cache | `~/Library/Caches/portyx/` (rebuilt on its own) |
+
+A general Mac backup often skips `Application Support`, so portyx has its own backup:
+
+- **Export:** Settings, "Export config" saves one JSON file. "Import config" loads it.
+- **Automatic backup:** pick a backup folder in Settings (a synced folder such as iCloud or a Cloud drive is best), or set `PORTYX_BACKUP_DIR` in `.env.local` before you run `ops/install.sh`. The daemon then saves a timestamped copy after each change and keeps the newest 20.
+- **New Mac:** install portyx, set the same backup folder, and open the app. A fresh config offers "Restore from backup". Or use "Import config" with an exported file.
+
 ## Commands
 
 See [`.claude/COMMANDS.md`](.claude/COMMANDS.md) for the full list with gotchas.

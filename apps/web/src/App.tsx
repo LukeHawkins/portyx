@@ -1,6 +1,7 @@
 import { Dashboard } from "@web/components/dashboard";
 import { AssistantModal } from "@web/components/modals/assistant-modal";
 import { MeetingNotesModal } from "@web/components/modals/meeting-notes-modal";
+import { RestoreNotice } from "@web/components/restore-notice";
 import { SettingsDialog } from "@web/components/settings-dialog";
 import { Wallpaper } from "@web/components/wallpaper";
 import { useApplyTheme } from "@web/hooks/use-apply-theme";
@@ -22,6 +23,7 @@ export function App() {
   return (
     <>
       <Wallpaper />
+      <RestoreNotice />
       <Dashboard onSettingsOpen={() => setSettingsOpen(true)} />
       {settingsOpen && <SettingsDialog onClose={() => setSettingsOpen(false)} />}
       {openModal === "assistant" && <AssistantModal onClose={closeModal} />}

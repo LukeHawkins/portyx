@@ -8,10 +8,12 @@ import {
   serviceRoutes,
   shortcutRoutes,
   todoRoutes,
+  validateConfigExport,
   wallpaperRoutes,
   weatherRoutes,
 } from "@daemon/routes";
 import {
+  BackupService,
   ConfigStore,
   EventBus,
   NowPlayingMonitor,
@@ -70,6 +72,16 @@ export interface AppOptions {
    * store (and never call `start()`, so no `osascript` runs).
    */
   todos?: TodoSync;
+  /**
+   * Config backup service. Defaults to one over `store` (inert until `start()`, so
+   * tests never subscribe or write); tests inject one with a throwaway folder.
+   */
+  backup?: BackupService;
+}
+
+/** The backup service for a store: validation rules come from the import validator. */
+export function createBackupService(store: ConfigStore): BackupService {
+  return new BackupService(store, { validate: validateConfigExport });
 }
 
 /**
@@ -86,6 +98,7 @@ export function createApp(store: ConfigStore, bus: EventBus, options: AppOptions
   const nowPlaying = options.nowPlaying ?? new NowPlayingMonitor(bus);
   const weather = options.weather ?? new WeatherService(store, bus);
   const todos = options.todos ?? new TodoSync(new TodoStore(), bus);
+  const backup = options.backup ?? createBackupService(store);
 
   // Dev only: the Vite dev server (5173) calls the daemon cross-origin. In prod
   // the SPA is same-origin so this never fires; either way it's locked to one origin.
@@ -93,7 +106,15 @@ export function createApp(store: ConfigStore, bus: EventBus, options: AppOptions
 
   app.route("/api/apps", appRoutes());
   app.route("/api/health", healthRoutes());
-  app.route("/api/config", configRoutes(store, bus));
+  app.route(
+    "/api/config",
+    configRoutes(store, bus, backup, async () => {
+      // After a wholesale replace, re-scan like the service/shortcut CRUD routes do.
+      await monitor.refresh();
+      await shortcutMonitor.refresh();
+      void shortcutMonitor.warm().catch(() => {});
+    }),
+  );
   app.route(
     "/api/events",
     eventRoutes(store, bus, monitor, shortcutMonitor, nowPlaying, weather, todos),
@@ -187,6 +208,12 @@ export const weather = new WeatherService(store, bus);
 export const todoStore = new TodoStore();
 export const todos = new TodoSync(todoStore, bus);
 
+/**
+ * The running daemon's config backup service. The server entry calls `start()` after
+ * binding (subscribe to config writes + one check). Inert until then.
+ */
+export const backup = createBackupService(store);
+
 // Resolve the SPA bundle relative to this file so it's correct regardless of the
 // process working directory (launchd runs the daemon from `apps/daemon`).
 const webDist = process.env.PORTYX_WEB_DIST ?? join(import.meta.dir, "../../web/dist");
@@ -203,5 +230,6 @@ export const app = createApp(store, bus, {
   nowPlaying,
   weather,
   todos,
+  backup,
   webDist: process.env.NODE_ENV === "production" ? webDist : undefined,
 });

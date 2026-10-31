@@ -1,4 +1,5 @@
-import type { SettingsPatch } from "@shared";
+import { isAbsolute } from "node:path";
+import type { AccentColor, SettingsPatch } from "@shared";
 
 /**
  * Thrown when a `PATCH /api/config` body is malformed. The route layer turns it
@@ -109,6 +110,55 @@ function validateGateway(value: unknown): SettingsPatch["gateway"] {
   return out;
 }
 
+const MAX_COLOR_LENGTH = 64;
+const MAX_BACKUP_DIR_LENGTH = 1024;
+
+function validateColorString(value: unknown, field: string): string {
+  if (typeof value !== "string" || value === "" || value.length > MAX_COLOR_LENGTH) {
+    throw new ValidationError(
+      `${field} must be a non-empty string of at most ${MAX_COLOR_LENGTH} characters`,
+    );
+  }
+  return value;
+}
+
+function validateAccentColor(value: unknown): AccentColor | null {
+  if (value === null) return null;
+  if (!isObject(value)) throw new ValidationError("accentColor must be an object or null");
+  for (const key of Object.keys(value)) {
+    if (key !== "accent" && key !== "fg") {
+      throw new ValidationError(`unknown accentColor field: ${key}`);
+    }
+  }
+  return {
+    accent: validateColorString(value.accent, "accentColor.accent"),
+    fg: validateColorString(value.fg, "accentColor.fg"),
+  };
+}
+
+/** A backup folder is an absolute path: no NUL byte, bounded length. `null` = use env / off. */
+function validateBackupDir(value: unknown): string | null {
+  if (value === null) return null;
+  if (
+    typeof value !== "string" ||
+    value === "" ||
+    value.length > MAX_BACKUP_DIR_LENGTH ||
+    value.includes("\0") ||
+    !isAbsolute(value) ||
+    value.split(/[\\/]/).includes("..")
+  ) {
+    throw new ValidationError(
+      `backupDir must be null or an absolute path of at most ${MAX_BACKUP_DIR_LENGTH} characters with no NUL byte and no ".." segment`,
+    );
+  }
+  return value;
+}
+
+function validateBoolean(value: unknown, field: string): boolean {
+  if (typeof value !== "boolean") throw new ValidationError(`${field} must be a boolean`);
+  return value;
+}
+
 /**
  * Validate an untrusted `PATCH /api/config` body into a typed `SettingsPatch`.
  * Strict: unknown keys and wrong types are rejected rather than silently
@@ -125,6 +175,18 @@ export function validateSettingsPatch(body: unknown): SettingsPatch {
           throw new ValidationError("theme must be 'dark' or 'light'");
         }
         patch.theme = body.theme;
+        break;
+      case "showShortcutLabels":
+        patch.showShortcutLabels = validateBoolean(body.showShortcutLabels, "showShortcutLabels");
+        break;
+      case "showClockSweep":
+        patch.showClockSweep = validateBoolean(body.showClockSweep, "showClockSweep");
+        break;
+      case "accentColor":
+        patch.accentColor = validateAccentColor(body.accentColor);
+        break;
+      case "backupDir":
+        patch.backupDir = validateBackupDir(body.backupDir);
         break;
       case "displayName":
         if (typeof body.displayName !== "string") {

@@ -1,8 +1,15 @@
+export {
+  BackupService,
+  type BackupServiceOptions,
+  backupFileName,
+  isBackupFile,
+} from "./backup-service";
 export { type BoundedFetchOptions, boundedFetch } from "./bounded-fetch";
 export {
   ConfigStore,
   defaultConfig,
   defaultConfigDir,
+  mergeSettings,
   type ServicePatchInput,
   type ServicePinInput,
   type ShortcutInput,
@@ -41,6 +48,7 @@ export {
   type ReminderRecord,
   RemindersError,
   type RemindersProbes,
+  remindersDisabled,
 } from "./reminders";
 export { ServiceMonitor, type ServiceMonitorOptions } from "./service-monitor";
 export {

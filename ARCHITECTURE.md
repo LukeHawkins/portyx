@@ -61,8 +61,25 @@ User state spans two JSON documents the daemon persists — `config.json` and `t
 
 - `services[]` — pinned localhost services: `{ id, name?, port, autoDiscovered, icon? }` (name overrides the auto-detected title).
 - `shortcuts[]` — `{ id, kind: "url" | "app" | "utility", target, name?, iconUrl?, icon?, category, pinned }` (name/icon overrides auto-fetched favicon/title).
-- `settings` — `{ theme, wallpaper, location: { lat, lon, label }, intervals, gateway: { baseUrl }, overlayOpacity }`.
+- `settings` — `{ theme, showShortcutLabels, showClockSweep, accentColor: { accent, fg } | null, backupDir: string | null, displayName, wallpaper, location: { lat, lon, label }, intervals, gateway: { baseUrl }, overlayOpacity }`.
 - `todos[]` (in `todos.json`) — `{ id, title, completed, createdAt, reminderId?, pending?, error? }`. `reminderId` links to the Apple Reminders item; `pending`/`error` track the sync state of the latest local change.
+
+### Config export, import and backup
+
+`ConfigExport` (`packages/shared/src/backup.ts`) is the one envelope: `{ format: "portyx-config", version, exportedAt, config }`. Export, import and every backup file use it.
+
+| Route | Behaviour |
+|---|---|
+| `GET /api/config/export` | The current config as a `ConfigExport`, with `Content-Disposition: attachment; filename="portyx-config-YYYY-MM-DD.json"`. |
+| `POST /api/config/import` | Body limit 1 MB (413 above). Validates the whole document first (`routes/config-import-validation.ts`, which reuses the shortcut, service and settings validators). Any issue gives 400 `ImportErrorResponse` and nothing is written. Success replaces services, shortcuts and settings through the atomic store write, publishes the `config` event, re-scans services and shortcuts (their SSE events), and returns the new `PortyxConfig`. A wrong `format` or a `version` above `CONFIG_EXPORT_VERSION` is rejected. Missing settings take defaults; unknown fields are dropped. |
+| `GET /api/config/backup` | `BackupStatus`: effective folder, newest backup time, file count, last write error, and the restore offer. |
+| `POST /api/config/restore` | Restores the backup named in `BackupStatus.restore` through the same validate-then-write path. 409 when the config is not fresh (a config is fresh when it has no shortcuts and no services); 404 when no backup holds data. |
+
+`BackupService` (`services/backup-service.ts`) backs up after every config write. `ConfigStore.onWrite` notifies it, so settings, shortcut and service CRUD, import and restore all trigger it. The write is debounced about 2 s, and one check runs at daemon start. The folder is `settings.backupDir`, else env `PORTYX_BACKUP_DIR`, else backup is off. Each backup is `<dir>/config-<UTC timestamp>.json`, written to a temp file in the same folder and renamed. The write is skipped when the newest backup already holds the same config. Rotation keeps the newest `BACKUP_KEEP` files and deletes only names that match `config-<timestamp>.json` exactly, never the file just written and never any other file in the folder. A write error is held in the status and never crashes the daemon or blocks a config write. The restore offer picks the newest valid backup that holds shortcuts or services.
+
+**Origin guard.** Import, restore and any `PATCH /api/config` that sets `backupDir` return 403 for a request with a non-loopback `Origin` header (`routes/origin-guard.ts`). CORS alone does not stop a website from sending a write to `127.0.0.1`. Requests with no `Origin` (curl, scripts) pass.
+
+**Reminders kill switch.** `PORTYX_DISABLE_REMINDERS=1` stops all Apple Reminders access: no poll loop, no write-through, and the `osascript` spawn in `reminders.ts` refuses. To-dos then live only in `todos.json`. A to-do with no `reminderId` stays `pending`, so use a separate `PORTYX_CONFIG_DIR` for such a daemon.
 
 Live runtime state (current service up/down, current track) is derived on the daemon and never persisted.
 

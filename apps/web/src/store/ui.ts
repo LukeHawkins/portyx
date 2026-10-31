@@ -1,12 +1,13 @@
+import type { AccentColor, Settings } from "@shared";
 import { create } from "zustand";
 
 type Theme = "dark" | "light";
 
 /** Where the chosen theme persists (also read by the no-flash script in index.html). */
 const STORAGE_KEY = "portyx.theme";
-const LABELS_KEY = "portyx.showShortcutLabels";
-const SWEEP_KEY = "portyx.showClockSweep";
-const ACCENT_KEY = "portyx.accentColor";
+export const LABELS_KEY = "portyx.showShortcutLabels";
+export const SWEEP_KEY = "portyx.showClockSweep";
+export const ACCENT_KEY = "portyx.accentColor";
 
 function readStoredTheme(): Theme {
   if (typeof localStorage === "undefined") return "dark";
@@ -17,18 +18,17 @@ function persistTheme(theme: Theme): void {
   if (typeof localStorage !== "undefined") localStorage.setItem(STORAGE_KEY, theme);
 }
 
-export interface AccentColor {
-  /** CSS color value for --accent (oklch or hex). */
-  accent: string;
-  /** CSS color value for --accent-foreground. */
-  fg: string;
-}
+/** The settings the store mirrors from `config.json` (the source of truth). */
+export type SyncedSettings = Pick<
+  Settings,
+  "theme" | "showShortcutLabels" | "showClockSweep" | "accentColor"
+>;
 
 interface UiState {
   theme: Theme;
   toggleTheme: () => void;
   setTheme: (theme: Theme) => void;
-  /** Accent colour override. Null = default monochrome (white/black). Persists to localStorage. */
+  /** Accent colour override. Null = default monochrome (white/black). Source of truth: config.json; localStorage is the no-flash cache. */
   accentColor: AccentColor | null;
   setAccentColor: (v: AccentColor | null) => void;
   /** Whether the SSE channel to the daemon is currently open (offline indicator). */
@@ -50,6 +50,8 @@ interface UiState {
   /** Whether the ambient clock sweep effect is shown on the centre tile. Persists to localStorage. */
   showClockSweep: boolean;
   setShowClockSweep: (v: boolean) => void;
+  /** Fold settings from `config.json` into the store and refresh the localStorage cache. */
+  applySettings: (settings: SyncedSettings) => void;
 }
 
 /**
@@ -66,6 +68,16 @@ function readStoredAccent(): AccentColor | null {
   try { return JSON.parse(raw) as AccentColor; } catch { return null; }
 }
 
+function cacheAccent(v: AccentColor | null): void {
+  if (typeof localStorage === "undefined") return;
+  if (v) localStorage.setItem(ACCENT_KEY, JSON.stringify(v));
+  else localStorage.removeItem(ACCENT_KEY);
+}
+
+function cacheBool(key: string, v: boolean): void {
+  if (typeof localStorage !== "undefined") localStorage.setItem(key, String(v));
+}
+
 export const useUiStore = create<UiState>((set) => ({
   theme: readStoredTheme(),
   toggleTheme: () =>
@@ -80,10 +92,7 @@ export const useUiStore = create<UiState>((set) => ({
   },
   accentColor: readStoredAccent(),
   setAccentColor: (v) => {
-    if (typeof localStorage !== "undefined") {
-      if (v) localStorage.setItem(ACCENT_KEY, JSON.stringify(v));
-      else localStorage.removeItem(ACCENT_KEY);
-    }
+    cacheAccent(v);
     set({ accentColor: v });
   },
   // Optimistically connected: the SSE hook flips this false on error, true on open,
@@ -98,7 +107,7 @@ export const useUiStore = create<UiState>((set) => ({
       ? localStorage.getItem(LABELS_KEY) !== "false"
       : true,
   setShowShortcutLabels: (v) => {
-    if (typeof localStorage !== "undefined") localStorage.setItem(LABELS_KEY, String(v));
+    cacheBool(LABELS_KEY, v);
     set({ showShortcutLabels: v });
   },
   shortcutsEditing: false,
@@ -110,7 +119,19 @@ export const useUiStore = create<UiState>((set) => ({
       ? localStorage.getItem(SWEEP_KEY) !== "false"
       : true,
   setShowClockSweep: (v) => {
-    if (typeof localStorage !== "undefined") localStorage.setItem(SWEEP_KEY, String(v));
+    cacheBool(SWEEP_KEY, v);
     set({ showClockSweep: v });
+  },
+  applySettings: (settings) => {
+    persistTheme(settings.theme);
+    cacheBool(LABELS_KEY, settings.showShortcutLabels);
+    cacheBool(SWEEP_KEY, settings.showClockSweep);
+    cacheAccent(settings.accentColor);
+    set({
+      theme: settings.theme,
+      showShortcutLabels: settings.showShortcutLabels,
+      showClockSweep: settings.showClockSweep,
+      accentColor: settings.accentColor,
+    });
   },
 }));

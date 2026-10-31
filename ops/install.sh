@@ -44,6 +44,17 @@ if [[ -z "$WALLPAPERS_DIR" ]]; then
   echo "warning: WALLPAPERS_DIR not set — wallpapers will be unavailable in production." >&2
 fi
 
+# Read PORTYX_BACKUP_DIR (optional) the same way: env, else .env.local. Empty = backup off
+# until the user picks a folder in Settings.
+PORTYX_BACKUP_DIR="${PORTYX_BACKUP_DIR:-}"
+if [[ -z "$PORTYX_BACKUP_DIR" && -f "$ENV_FILE" ]]; then
+  PORTYX_BACKUP_DIR="$(grep -E '^[[:space:]]*PORTYX_BACKUP_DIR=' "$ENV_FILE" | tail -1 \
+    | sed -E 's/^[[:space:]]*PORTYX_BACKUP_DIR=//; s/[[:space:]]+#.*$//; s/^"(.*)"$/\1/; s/^'\''(.*)'\''$/\1/' || true)"
+fi
+if [[ -z "$PORTYX_BACKUP_DIR" ]]; then
+  echo "note: PORTYX_BACKUP_DIR not set — config backup stays off until you choose a folder in Settings." >&2
+fi
+
 DAEMON_LABEL="eu.lukehawkins.portyx.daemon"
 DAEMON_DST="$LAUNCH_AGENTS/$DAEMON_LABEL.plist"
 echo "› Rendering daemon plist → $DAEMON_DST"
@@ -52,6 +63,7 @@ sed -e "s|__BUN__|$BUN|g" \
     -e "s|__WORKDIR__|$REPO_ROOT|g" \
     -e "s|__HOME__|$HOME|g" \
     -e "s|__WALLPAPERS_DIR__|$WALLPAPERS_DIR|g" \
+    -e "s|__PORTYX_BACKUP_DIR__|$PORTYX_BACKUP_DIR|g" \
     "$REPO_ROOT/ops/launchd/$DAEMON_LABEL.plist" > "$DAEMON_DST"
 reload_agent "$DAEMON_DST"
 echo "✓ $DAEMON_LABEL — serving http://localhost:5050"

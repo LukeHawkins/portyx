@@ -12,6 +12,10 @@ const config: PortyxConfig = {
   shortcuts: [],
   settings: {
     theme: "dark",
+    showShortcutLabels: true,
+    showClockSweep: true,
+    accentColor: null,
+    backupDir: null,
       displayName: "testuser",
     wallpaper: null,
     location: { lat: 0, lon: 0, label: "X" },

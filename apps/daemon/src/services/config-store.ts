@@ -64,6 +64,10 @@ export function defaultConfig(): PortyxConfig {
     shortcuts: [],
     settings: {
       theme: "dark",
+      showShortcutLabels: true,
+      showClockSweep: true,
+      accentColor: null,
+      backupDir: null,
       displayName: defaultDisplayName(),
       wallpaper: null,
       location: {
@@ -152,6 +156,14 @@ function withDefaults(parsed: PersistedConfig): PortyxConfig {
       : d.shortcuts,
     settings: {
       theme: s.theme ?? d.settings.theme,
+      showShortcutLabels:
+        typeof s.showShortcutLabels === "boolean"
+          ? s.showShortcutLabels
+          : d.settings.showShortcutLabels,
+      showClockSweep:
+        typeof s.showClockSweep === "boolean" ? s.showClockSweep : d.settings.showClockSweep,
+      accentColor: s.accentColor !== undefined ? s.accentColor : d.settings.accentColor,
+      backupDir: s.backupDir !== undefined ? s.backupDir : d.settings.backupDir,
       displayName: s.displayName ?? d.settings.displayName,
       wallpaper: s.wallpaper !== undefined ? s.wallpaper : d.settings.wallpaper,
       location: { ...d.settings.location, ...s.location },
@@ -163,9 +175,13 @@ function withDefaults(parsed: PersistedConfig): PortyxConfig {
 }
 
 /** Apply a validated settings patch, merging nested objects field-by-field. */
-function mergeSettings(current: Settings, patch: SettingsPatch): Settings {
+export function mergeSettings(current: Settings, patch: SettingsPatch): Settings {
   return {
     theme: patch.theme ?? current.theme,
+    showShortcutLabels: patch.showShortcutLabels ?? current.showShortcutLabels,
+    showClockSweep: patch.showClockSweep ?? current.showClockSweep,
+    accentColor: patch.accentColor !== undefined ? patch.accentColor : current.accentColor,
+    backupDir: patch.backupDir !== undefined ? patch.backupDir : current.backupDir,
     displayName: patch.displayName !== undefined ? patch.displayName : current.displayName,
     wallpaper: patch.wallpaper !== undefined ? patch.wallpaper : current.wallpaper,
     location: { ...current.location, ...patch.location },
@@ -187,6 +203,8 @@ export class ConfigStore {
   // Serializes every mutator's read-modify-write so two concurrent route calls
   // (e.g. add a shortcut + patch settings) can't last-writer-wins the document.
   private readonly mutate: Mutex = createMutex();
+  // Post-write observers (the backup service). Fire-and-forget: they can never block or fail a write.
+  private readonly listeners = new Set<(config: PortyxConfig) => void>();
 
   constructor(dir: string = defaultConfigDir()) {
     this.dir = dir;
@@ -215,6 +233,34 @@ export class ConfigStore {
     await writeFile(tmp, `${JSON.stringify(config, null, 2)}\n`, "utf8");
     await rename(tmp, this.file);
     this.cache = config;
+    for (const listener of this.listeners) {
+      try {
+        listener(config);
+      } catch {
+        // An observer failure must never fail a config write.
+      }
+    }
+  }
+
+  /** Observe every persisted config. Returns an unsubscribe function. */
+  onWrite(listener: (config: PortyxConfig) => void): () => void {
+    this.listeners.add(listener);
+    return () => this.listeners.delete(listener);
+  }
+
+  /**
+   * Replace the whole document (import / restore) inside the store mutex. `build`
+   * sees the current config and returns the replacement, or `null` to refuse; the
+   * check and the write are one step, so a concurrent mutation is never overwritten.
+   * Resolves to the new config, or `null` when refused.
+   */
+  replaceWith(build: (current: PortyxConfig) => PortyxConfig | null): Promise<PortyxConfig | null> {
+    return this.mutate(async () => {
+      const next = build(await this.read());
+      if (next === null) return null;
+      await this.write(next);
+      return next;
+    });
   }
 
   /** Merge a validated settings patch and persist, returning the new config. */

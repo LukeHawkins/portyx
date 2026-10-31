@@ -1,0 +1,117 @@
+import { afterAll, afterEach, beforeAll, beforeEach, expect, mock, test } from "bun:test";
+import type { BackupStatus, PortyxConfig } from "@shared";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { backupStatusText, SettingsBackupSection } from "./settings-backup-section";
+
+afterEach(cleanup);
+
+const config: PortyxConfig = {
+  services: [],
+  shortcuts: [{ id: "a", kind: "url", target: "https://a.example", category: "x", pinned: false }],
+  settings: {
+    theme: "dark",
+    showShortcutLabels: true,
+    showClockSweep: true,
+    accentColor: null,
+    backupDir: null,
+    displayName: "testuser",
+    wallpaper: null,
+    location: { lat: 0, lon: 0, label: "Nowhere" },
+    intervals: { services: 5000, nowPlaying: 2000, weather: 900000 },
+    gateway: { baseUrl: "http://localhost:8787" },
+    overlayOpacity: 1,
+  },
+} as unknown as PortyxConfig;
+
+const off: BackupStatus = { dir: null, lastBackupAt: null, count: 0, error: null, restore: null };
+
+let importResponse: () => Response;
+const calls: string[] = [];
+const origFetch = globalThis.fetch;
+
+beforeAll(() => {
+  globalThis.fetch = mock(async (url: string) => {
+    calls.push(String(url));
+    if (String(url).endsWith("/api/config/backup")) return Response.json(off);
+    if (String(url).endsWith("/api/config/import")) return importResponse();
+    return Response.json(config);
+  }) as unknown as typeof fetch;
+});
+afterAll(() => {
+  globalThis.fetch = origFetch;
+});
+beforeEach(() => {
+  calls.length = 0;
+});
+
+function mount() {
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  queryClient.setQueryData<PortyxConfig>(["config"], config);
+  render(
+    <QueryClientProvider client={queryClient}>
+      <SettingsBackupSection configData={config} />
+    </QueryClientProvider>,
+  );
+  return queryClient;
+}
+
+function chooseFile(content: string) {
+  const input = screen.getByLabelText("Config file to import");
+  const file = new File([content], "bad.json", { type: "application/json" });
+  fireEvent.change(input, { target: { files: [file] } });
+}
+
+test("choosing a file asks for confirmation and does not POST yet", async () => {
+  mount();
+  chooseFile("{}");
+  await screen.findByText("This replaces all shortcuts, services and settings.");
+  expect(calls.some((u) => u.endsWith("/api/config/import"))).toBe(false);
+});
+
+test("a 400 lists the issues and leaves the current config untouched", async () => {
+  importResponse = () =>
+    Response.json(
+      {
+        error: "Config is invalid",
+        code: "invalid_config",
+        details: { issues: ["settings.theme: bad", "shortcuts: bad"] },
+      },
+      { status: 400 },
+    );
+  const queryClient = mount();
+  chooseFile("{}");
+  fireEvent.click(await screen.findByText("Replace everything"));
+
+  await screen.findByText("settings.theme: bad");
+  expect(screen.getByText("shortcuts: bad")).toBeTruthy();
+  expect(screen.getByText(/current config is unchanged/)).toBeTruthy();
+  expect(queryClient.getQueryData<PortyxConfig>(["config"])).toBe(config);
+});
+
+test("a file that is not JSON is rejected before any POST", async () => {
+  mount();
+  chooseFile("{not json");
+  fireEvent.click(await screen.findByText("Replace everything"));
+  await screen.findByText("The file is not valid JSON");
+  expect(calls.some((u) => u.endsWith("/api/config/import"))).toBe(false);
+});
+
+test("a good import stores the returned config", async () => {
+  const next = { ...config, shortcuts: [] } as PortyxConfig;
+  importResponse = () => Response.json(next);
+  const queryClient = mount();
+  chooseFile("{}");
+  fireEvent.click(await screen.findByText("Replace everything"));
+  await waitFor(() => expect(queryClient.getQueryData<PortyxConfig>(["config"])).toEqual(next));
+});
+
+test("backupStatusText covers off, error and a healthy backup", () => {
+  expect(backupStatusText(off)).toBe("Backup is off");
+  expect(backupStatusText({ ...off, dir: "/b", error: "disk full" })).toBe(
+    "Backup failed: disk full",
+  );
+  expect(
+    backupStatusText({ ...off, dir: "/b", lastBackupAt: "2026-10-31T10:00:00.000Z", count: 3 }),
+  ).toContain("3 copies");
+});

@@ -1,7 +1,8 @@
-import type { PortyxConfig } from "@shared";
+import type { AccentColor, PortyxConfig } from "@shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { SettingsBackupSection } from "@web/components/settings-backup-section";
 import { detectLocation, fetchConfig, fetchWallpapers, patchConfig, wallpaperUrl } from "@web/lib/api";
-import { type AccentColor, useUiStore } from "@web/store/ui";
+import { useUiStore } from "@web/store/ui";
 import { Check, ChevronDown, X } from "lucide-react";
 import { type FormEvent, useEffect, useRef, useState } from "react";
 
@@ -442,8 +443,12 @@ function ToggleRow({
   );
 }
 
-/** Shortcuts display preferences — stored in localStorage, no daemon round-trip needed. */
-function ShortcutsSection() {
+/** Shortcuts display preferences — saved to config.json (localStorage is only the cache). */
+function ShortcutsSection({
+  onPatch,
+}: {
+  onPatch: (patch: Parameters<typeof patchConfig>[0]) => void;
+}) {
   const showLabels = useUiStore((s) => s.showShortcutLabels);
   const setShowLabels = useUiStore((s) => s.setShowShortcutLabels);
 
@@ -453,14 +458,21 @@ function ShortcutsSection() {
       <ToggleRow
         label="Show icon labels"
         checked={showLabels}
-        onToggle={() => setShowLabels(!showLabels)}
+        onToggle={() => {
+          setShowLabels(!showLabels);
+          onPatch({ showShortcutLabels: !showLabels });
+        }}
       />
     </div>
   );
 }
 
-/** Visual effects — stored in localStorage, no daemon round-trip needed. */
-function EffectsSection() {
+/** Visual effects — saved to config.json (localStorage is only the cache). */
+function EffectsSection({
+  onPatch,
+}: {
+  onPatch: (patch: Parameters<typeof patchConfig>[0]) => void;
+}) {
   const showSweep = useUiStore((s) => s.showClockSweep);
   const setSweep = useUiStore((s) => s.setShowClockSweep);
 
@@ -470,7 +482,10 @@ function EffectsSection() {
       <ToggleRow
         label="Clock sweep"
         checked={showSweep}
-        onToggle={() => setSweep(!showSweep)}
+        onToggle={() => {
+          setSweep(!showSweep);
+          onPatch({ showClockSweep: !showSweep });
+        }}
       />
       <p className="mt-1.5 px-1 text-[0.65rem] text-muted-foreground/50">
         Ambient rotating glow and hour markers around the clock card.
@@ -525,8 +540,12 @@ const ACCENT_PRESETS: Array<AccentColor & { label: string; swatch: string }> = [
   { label: "Emerald", accent: "oklch(0.72 0.18 155)",  fg: "oklch(0.18 0.03 210)", swatch: "oklch(0.72 0.18 155)" },
 ];
 
-/** Accent colour picker — presets + default monochrome option. Stored in localStorage. */
-function AccentColorSection() {
+/** Accent colour picker — presets + default monochrome option. Saved to config.json. */
+function AccentColorSection({
+  onPatch,
+}: {
+  onPatch: (patch: Parameters<typeof patchConfig>[0]) => void;
+}) {
   const accentColor = useUiStore((s) => s.accentColor);
   const setAccentColor = useUiStore((s) => s.setAccentColor);
 
@@ -537,7 +556,10 @@ function AccentColorSection() {
         {/* Default monochrome swatch */}
         <button
           type="button"
-          onClick={() => setAccentColor(null)}
+          onClick={() => {
+            setAccentColor(null);
+            onPatch({ accentColor: null });
+          }}
           aria-label="Default monochrome accent"
           aria-pressed={accentColor === null}
           className={`relative size-7 rounded-full border-2 transition-[border-color,box-shadow] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50 ${
@@ -559,7 +581,11 @@ function AccentColorSection() {
             <button
               key={preset.label}
               type="button"
-              onClick={() => setAccentColor({ accent: preset.accent, fg: preset.fg })}
+              onClick={() => {
+                const next = { accent: preset.accent, fg: preset.fg };
+                setAccentColor(next);
+                onPatch({ accentColor: next });
+              }}
               aria-label={`${preset.label} accent`}
               aria-pressed={isSelected}
               title={preset.label}
@@ -692,15 +718,19 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
 
           <div className="border-t border-border" />
 
-          <ShortcutsSection />
+          <ShortcutsSection onPatch={mutation.mutate} />
 
           <div className="border-t border-border" />
 
-          <EffectsSection />
+          <EffectsSection onPatch={mutation.mutate} />
 
           <div className="border-t border-border" />
 
-          <AccentColorSection />
+          <AccentColorSection onPatch={mutation.mutate} />
+
+          <div className="border-t border-border" />
+
+          <SettingsBackupSection configData={config.data} />
 
           {mutation.isError && (
             <p className="text-destructive text-sm">

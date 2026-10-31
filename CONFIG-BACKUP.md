@@ -1,6 +1,12 @@
 # CONFIG-BACKUP.md: user data is lost when the Mac is wiped
 
-Status: **open problem**. No fix is built yet. Pick this up in the "finish and release" work (Homebrew distribution, see [PLAN.md](PLAN.md) Phase 16).
+Status: **built 2026-10-31** (branch `config-backup`). Items 1 to 5 below are done: export and import in Settings, automatic backup to a folder the user picks, the UI prefs moved into `config.json`, restore on first run, and `PORTYX_BACKUP_DIR` in `ops/install.sh` + README. The Homebrew formula (PLAN.md Phase 20) must pass the backup folder the same way.
+
+Review decisions recorded at build time:
+- A fresh config (no shortcuts and no services) is never backed up, so a new Mac cannot rotate out the real backups.
+- Import and restore keep this Mac's `backupDir`; the folder belongs to the machine, not to the file.
+- Import rejects a file without `config.shortcuts` and `config.services` arrays.
+- Rotation deletes only files named `config-<timestamp>.json`, never other files in the folder.
 
 ## What happened (2026-10-12)
 
@@ -40,6 +46,6 @@ A general Mac backup does not know about `Application Support`. A user who reins
 - Backup writes are atomic, rotate at N, and never delete the newest copy.
 - First run with an empty config and a backup present offers the restore.
 
-## Until the fix exists
+## Before this was built (history)
 
-Copy `~/Library/Application Support/portyx/config.json` to Cloud by hand after you add or change shortcuts.
+The workaround was to copy `~/Library/Application Support/portyx/config.json` to Cloud by hand after each shortcut change. Now set the backup folder in Settings → Backup instead.

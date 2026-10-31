@@ -21,3 +21,26 @@ test("setTheme sets and persists the given theme", () => {
   expect(useUiStore.getState().theme).toBe("light");
   expect(localStorage.getItem("portyx.theme")).toBe("light");
 });
+
+test("applySettings mirrors config settings into the store and the localStorage cache", () => {
+  const accent = { accent: "oklch(0.64 0.2 10)", fg: "oklch(0.96 0.004 265)" };
+  useUiStore.getState().applySettings({
+    theme: "light",
+    showShortcutLabels: false,
+    showClockSweep: false,
+    accentColor: accent,
+  });
+  const s = useUiStore.getState();
+  expect([s.theme, s.showShortcutLabels, s.showClockSweep, s.accentColor]).toEqual([
+    "light",
+    false,
+    false,
+    accent,
+  ]);
+  expect(localStorage.getItem("portyx.showShortcutLabels")).toBe("false");
+  expect(localStorage.getItem("portyx.showClockSweep")).toBe("false");
+  expect(JSON.parse(localStorage.getItem("portyx.accentColor") ?? "null")).toEqual(accent);
+
+  useUiStore.getState().applySettings({ ...s, accentColor: null });
+  expect(localStorage.getItem("portyx.accentColor")).toBeNull();
+});

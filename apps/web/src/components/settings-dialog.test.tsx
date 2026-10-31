@@ -36,7 +36,11 @@ const defaultConfig: PortyxConfig = {
   shortcuts: [],
   settings: {
     theme: "dark",
-      displayName: "testuser",
+    showShortcutLabels: true,
+    showClockSweep: true,
+    accentColor: null,
+    backupDir: null,
+    displayName: "testuser",
     wallpaper: null,
     location: { lat: 51.5074, lon: -0.1278, label: "London" },
     intervals: { services: 5000, nowPlaying: 2000, weather: 900000 },

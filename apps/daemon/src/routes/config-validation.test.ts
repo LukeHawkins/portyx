@@ -76,3 +76,45 @@ test("rejects a non-http(s) gateway baseUrl scheme", () => {
     /http or https/,
   );
 });
+
+test("accepts the backup/UI settings", () => {
+  expect(
+    validateSettingsPatch({
+      showShortcutLabels: false,
+      showClockSweep: true,
+      accentColor: { accent: "oklch(0.7 0.1 200)", fg: "#fff" },
+      backupDir: "/Users/x/Cloud/portyx",
+    }),
+  ).toEqual({
+    showShortcutLabels: false,
+    showClockSweep: true,
+    accentColor: { accent: "oklch(0.7 0.1 200)", fg: "#fff" },
+    backupDir: "/Users/x/Cloud/portyx",
+  });
+  expect(validateSettingsPatch({ accentColor: null, backupDir: null })).toEqual({
+    accentColor: null,
+    backupDir: null,
+  });
+});
+
+test("rejects bad backup/UI settings", () => {
+  expect(() => validateSettingsPatch({ showShortcutLabels: "yes" })).toThrow(ValidationError);
+  expect(() => validateSettingsPatch({ showClockSweep: 1 })).toThrow(ValidationError);
+  expect(() => validateSettingsPatch({ accentColor: { accent: "", fg: "x" } })).toThrow(/accent/);
+  expect(() => validateSettingsPatch({ accentColor: { accent: "x" } })).toThrow(/fg/);
+  expect(() => validateSettingsPatch({ accentColor: { accent: "x".repeat(65), fg: "x" } })).toThrow(
+    ValidationError,
+  );
+  expect(() => validateSettingsPatch({ accentColor: { accent: "a", fg: "b", z: 1 } })).toThrow(
+    /unknown accentColor/,
+  );
+  expect(() => validateSettingsPatch({ backupDir: "relative/dir" })).toThrow(/backupDir/);
+  expect(() => validateSettingsPatch({ backupDir: "" })).toThrow(/backupDir/);
+  expect(() => validateSettingsPatch({ backupDir: "/a/../b" })).toThrow(/backupDir/);
+  expect(() => validateSettingsPatch({ backupDir: "/a/.." })).toThrow(/backupDir/);
+  // A dotted name is fine; only a ".." segment is refused.
+  expect(validateSettingsPatch({ backupDir: "/a/..b/c.." })).toEqual({ backupDir: "/a/..b/c.." });
+  expect(() => validateSettingsPatch({ backupDir: "/a\0b" })).toThrow(/backupDir/);
+  expect(() => validateSettingsPatch({ backupDir: `/${"a".repeat(1024)}` })).toThrow(/backupDir/);
+  expect(() => validateSettingsPatch({ backupDir: 5 })).toThrow(/backupDir/);
+});

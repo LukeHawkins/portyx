@@ -1,5 +1,6 @@
 export { appRoutes } from "./apps";
 export { configRoutes } from "./config";
+export { validateConfigExport } from "./config-import-validation";
 export { ValidationError, validateSettingsPatch } from "./config-validation";
 export { eventRoutes } from "./events";
 export { healthRoutes } from "./health";

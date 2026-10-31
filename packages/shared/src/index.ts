@@ -1,5 +1,15 @@
 export type { AppEntry, AppsResponse } from "./apps";
+export {
+  BACKUP_KEEP,
+  type BackupStatus,
+  CONFIG_EXPORT_FORMAT,
+  CONFIG_EXPORT_VERSION,
+  type ConfigExport,
+  type ImportErrorResponse,
+  type RestoreRequest,
+} from "./backup";
 export type {
+  AccentColor,
   GatewaySettings,
   GeoLocation,
   PortyxConfig,

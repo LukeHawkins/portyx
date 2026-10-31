@@ -92,6 +92,10 @@ bash ops/install.sh                # 4. install/reload the launchd agent on :878
 
 - **File**: `.env.local` (dev) — never committed. Template: `.env.example` (keep in sync when adding a var).
 - `VITE_*` vars are **build-time** — Vite inlines them at `vite build`; changing one means a rebuild, not a restart. They're read from the repo-root `.env.local` via Vite's `envDir` (set in `apps/web/vite.config.ts`, since the file lives at the root not in `apps/web`). The AI assistant needs `VITE_GATEWAY_URL` + `VITE_GATEWAY_TOKEN` (the same value as `LLM_GATEWAY_TOKEN`) set there before `ops/install.sh` builds the SPA, or it ships with no token and the gateway 401s.
+- `PORTYX_BACKUP_DIR` (optional, daemon): absolute folder for automatic config backups (`config-<timestamp>.json`, newest 20 kept). Used only when `settings.backupDir` is not set in the app. Unset and no setting means backup is off. See [CONFIG-BACKUP.md](CONFIG-BACKUP.md).
+- `PORTYX_DISABLE_REMINDERS=1` (optional, daemon): the daemon never calls Apple Reminders (no poll, no `osascript`). To-dos use only the local `todos.json`. Set it on preview or test daemons that share the Mac with the real one. **Also give that daemon its own `PORTYX_CONFIG_DIR`**: new to-dos made while it runs stay `pending` (never synced), and a normal daemon on the same `todos.json` would later push them to Reminders.
+- `PORTYX_CONFIG_DIR` (optional, daemon): folder for `config.json` and `todos.json`. Default `~/Library/Application Support/portyx`.
+- `ops/install.sh` copies `PORTYX_BACKUP_DIR` (from the environment, else `.env.local`) into the daemon plist, like `WALLPAPERS_DIR`.
 - After changing an agent's env, reload it: `launchctl kickstart -k gui/$(id -u)/eu.lukehawkins.portyx.daemon` (or `.gateway`). Changing `LLM_GATEWAY_TOKEN`/`CLAUDE_MODEL` means re-running `bash ops/install.sh` so the rendered gateway plist picks up the new value.
 
 ## Observability

@@ -1,4 +1,14 @@
-import { app, bus, monitor, nowPlaying, shortcutMonitor, store, todos, weather } from "@daemon/app";
+import {
+  app,
+  backup,
+  bus,
+  monitor,
+  nowPlaying,
+  shortcutMonitor,
+  store,
+  todos,
+  weather,
+} from "@daemon/app";
 import { detectLocationByIp } from "@daemon/services";
 
 // Bind loopback only: the daemon is the machine's native trust boundary and must
@@ -31,6 +41,18 @@ bus.onActivity(
 // almost nothing idle, and gating it would refetch on every tab open. It pushes
 // fresh conditions over SSE; inert until started, so tests fire no real requests.
 weather.start();
+
+// Config backup: subscribe to config writes and run one start-up check. Failures are
+// recorded in the backup status and never crash the daemon.
+backup.start();
+
+// launchd stops the agent with SIGTERM. Flush a pending (debounced) backup first so a
+// change made in the last 2 s is not lost. `flush` never rejects.
+for (const signal of ["SIGTERM", "SIGINT"] as const) {
+  process.on(signal, () => {
+    void backup.flush().finally(() => process.exit(0));
+  });
+}
 
 // Auto-detect location once at startup when still at the London installation default.
 // Fires in the background and never blocks the server. Uses exact default coords as

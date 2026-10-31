@@ -58,9 +58,25 @@ export interface GatewaySettings {
   baseUrl: string;
 }
 
+/** Accent colour override. */
+export interface AccentColor {
+  /** CSS color value for --accent (oklch or hex). */
+  accent: string;
+  /** CSS color value for --accent-foreground. */
+  fg: string;
+}
+
 /** User preferences — the live-updating surface that converges across tabs. */
 export interface Settings {
   theme: Theme;
+  /** Whether shortcut tiles show their text label below the icon. Default true. */
+  showShortcutLabels: boolean;
+  /** Whether the ambient clock sweep effect is shown on the centre tile. Default true. */
+  showClockSweep: boolean;
+  /** Accent colour override. Null = default monochrome. Default null. */
+  accentColor: AccentColor | null;
+  /** Absolute folder for automatic config backups. Null = use PORTYX_BACKUP_DIR, else backup is off. Default null. */
+  backupDir: string | null;
   /** Display name shown in the UI. Defaults to the OS login username on first run. */
   displayName: string;
   /** Selected wallpaper filename (relative to WALLPAPERS_DIR), or null for the default. */
@@ -87,6 +103,10 @@ export interface PortyxConfig {
  */
 export type SettingsPatch = Partial<{
   theme: Theme;
+  showShortcutLabels: boolean;
+  showClockSweep: boolean;
+  accentColor: AccentColor | null;
+  backupDir: string | null;
   displayName: string;
   wallpaper: string | null;
   location: Partial<GeoLocation>;

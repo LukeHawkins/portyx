@@ -1,9 +1,12 @@
 import type {
   AppsResponse,
+  BackupStatus,
   HealthResponse,
+  ImportErrorResponse,
   NowPlayingCommand,
   NowPlayingState,
   PortyxConfig,
+  RestoreRequest,
   ServicesResponse,
   SettingsPatch,
   ShortcutKind,
@@ -262,4 +265,63 @@ export async function removeTodo(id: string): Promise<TodosResponse> {
   const res = await fetch(`/api/todos/${id}`, { method: "DELETE" });
   if (!res.ok) return throwApiError(res, "Remove to-do failed");
   return (await res.json()) as TodosResponse;
+}
+
+/** Thrown when an import or restore is rejected (400). Nothing was written. */
+export class ImportError extends Error {
+  readonly issues: string[];
+  constructor(issues: string[]) {
+    super("The file is not a valid portyx config");
+    this.name = "ImportError";
+    this.issues = issues;
+  }
+}
+
+/** Turn a failed import/restore response into an `ImportError` (400) or a plain Error. */
+async function throwImportError(res: Response, fallback: string): Promise<never> {
+  if (res.status === 400) {
+    const body = (await res.json().catch(() => null)) as ImportErrorResponse | null;
+    const issues = body?.details?.issues;
+    if (Array.isArray(issues)) throw new ImportError(issues);
+  }
+  return throwApiError(res, fallback);
+}
+
+/** Where the daemon serves the export; it sets `Content-Disposition`, so a plain link downloads it. */
+export const CONFIG_EXPORT_URL = "/api/config/export";
+
+/** Replace the whole config with the contents of an export file. Rejects with `ImportError` on 400. */
+export async function importConfig(file: File): Promise<PortyxConfig> {
+  let body: unknown;
+  try {
+    body = JSON.parse(await file.text());
+  } catch {
+    throw new ImportError(["The file is not valid JSON"]);
+  }
+  const res = await fetch("/api/config/import", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) return throwImportError(res, "Import failed");
+  return (await res.json()) as PortyxConfig;
+}
+
+/** Fetch the automatic backup status. */
+export async function fetchBackupStatus(): Promise<BackupStatus> {
+  const res = await fetch("/api/config/backup");
+  if (!res.ok) throw new Error(`Backup status failed: ${res.status}`);
+  return (await res.json()) as BackupStatus;
+}
+
+/** Restore the exact backup file the notice showed. Rejects with `ImportError` on 400. */
+export async function restoreConfig(file: string): Promise<PortyxConfig> {
+  const body: RestoreRequest = { file };
+  const res = await fetch("/api/config/restore", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) return throwImportError(res, "Restore failed");
+  return (await res.json()) as PortyxConfig;
 }

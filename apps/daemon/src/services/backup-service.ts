@@ -1,0 +1,283 @@
+import { randomUUID } from "node:crypto";
+import { mkdir, readdir, readFile, rename, stat, unlink, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import { isDeepStrictEqual } from "node:util";
+import {
+  BACKUP_KEEP,
+  type BackupStatus,
+  CONFIG_EXPORT_FORMAT,
+  CONFIG_EXPORT_VERSION,
+  type ConfigExport,
+  type PortyxConfig,
+} from "@shared";
+import type { ConfigStore } from "./config-store";
+import { createMutex, type Mutex } from "./mutex";
+
+/**
+ * Backup file names are `config-<UTC timestamp, filename-safe>.json`. The pattern is
+ * deliberately strict: rotation deletes ONLY names that match it, so a backup folder
+ * shared with other files (a Cloud folder) is never touched beyond our own copies.
+ */
+const BACKUP_FILE = /^config-\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}-\d{3}Z\.json$/;
+
+/** True when `name` is one of our backup files. */
+export function isBackupFile(name: string): boolean {
+  return BACKUP_FILE.test(name);
+}
+
+/** `config-2026-10-31T12-00-00-123Z.json` for the given instant (UTC, no `:` or `.`). */
+export function backupFileName(at: Date): string {
+  return `config-${at.toISOString().replace(/[:.]/g, "-")}.json`;
+}
+
+/** Result of validating an untrusted document (injected so services never import routes). */
+export type BackupValidator = (
+  doc: unknown,
+) => { ok: true; config: PortyxConfig } | { ok: false; issues: string[] };
+
+export interface BackupServiceOptions {
+  /** Validates a backup file's document. Required: the route layer owns the rules. */
+  validate: BackupValidator;
+  /** Env fallback folder, read at call time. Defaults to `PORTYX_BACKUP_DIR`. */
+  envDir?: () => string | undefined;
+  /** Quiet time after the last change before a write (ms). Default 2000. */
+  debounceMs?: number;
+  /** How many backup files to keep. Default `BACKUP_KEEP`. */
+  keep?: number;
+  /** Clock, injectable for tests. */
+  now?: () => Date;
+}
+
+function isObject(v: unknown): v is Record<string, unknown> {
+  return typeof v === "object" && v !== null && !Array.isArray(v);
+}
+
+/** A config with no shortcuts and no services: a fresh install, nothing worth restoring. */
+export function isFreshConfig(config: PortyxConfig): boolean {
+  return config.shortcuts.length === 0 && config.services.length === 0;
+}
+
+/**
+ * Automatic config backup. After each config write (debounced) it saves a
+ * `ConfigExport` to the effective folder, skips the write when the newest backup
+ * already holds the same config, and keeps the newest N files. Every failure is
+ * recorded in the status and swallowed: a backup can never crash the daemon or
+ * block a config write. Constructed inert; `start()` subscribes and runs one check.
+ */
+export class BackupService {
+  private readonly store: ConfigStore;
+  private readonly validate: BackupValidator;
+  private readonly envDir: () => string | undefined;
+  private readonly debounceMs: number;
+  private readonly keep: number;
+  private readonly now: () => Date;
+  private readonly serial: Mutex = createMutex();
+  private timer: ReturnType<typeof setTimeout> | null = null;
+  private unsubscribe: (() => void) | null = null;
+  private lastError: string | null = null;
+
+  constructor(store: ConfigStore, options: BackupServiceOptions) {
+    this.store = store;
+    this.validate = options.validate;
+    this.envDir = options.envDir ?? (() => process.env.PORTYX_BACKUP_DIR);
+    this.debounceMs = options.debounceMs ?? 2_000;
+    this.keep = options.keep ?? BACKUP_KEEP;
+    this.now = options.now ?? (() => new Date());
+  }
+
+  /** Subscribe to config writes and run the start-up check. Idempotent. */
+  start(): void {
+    if (this.unsubscribe) return;
+    this.unsubscribe = this.store.onWrite(() => this.schedule());
+    void this.run();
+  }
+
+  /** Unsubscribe and cancel any pending write. */
+  stop(): void {
+    this.unsubscribe?.();
+    this.unsubscribe = null;
+    if (this.timer) clearTimeout(this.timer);
+    this.timer = null;
+  }
+
+  /** Effective folder: `settings.backupDir`, else the env fallback, else null (off). */
+  async effectiveDir(): Promise<string | null> {
+    const config = await this.store.read();
+    return config.settings.backupDir || this.envDir() || null;
+  }
+
+  private schedule(): void {
+    if (this.timer) clearTimeout(this.timer);
+    this.timer = setTimeout(() => {
+      this.timer = null;
+      void this.run();
+    }, this.debounceMs);
+    this.timer.unref?.();
+  }
+
+  /** Back up now (skipped when off or unchanged). Never rejects. Serialized. */
+  run(): Promise<void> {
+    return this.serial(async () => {
+      try {
+        await this.backupOnce();
+      } catch (err) {
+        this.lastError = err instanceof Error ? err.message : String(err);
+      }
+    });
+  }
+
+  /**
+   * Cancel the debounce and back up now (skipped when off, fresh or unchanged). Called
+   * before an import / restore replaces the config, and on SIGTERM / SIGINT so a change
+   * inside the debounce window is never lost when launchd stops the daemon.
+   */
+  async flush(): Promise<void> {
+    if (this.timer) clearTimeout(this.timer);
+    this.timer = null;
+    await this.run();
+  }
+
+  private async backupOnce(): Promise<void> {
+    const dir = await this.effectiveDir();
+    if (!dir) return;
+    const config = await this.store.read();
+    // Never back up a fresh config (start-up, a settings PATCH before a restore, or a
+    // corrupt config.json that fell back to defaults): it would rotate real backups away.
+    if (isFreshConfig(config)) return;
+    await mkdir(dir, { recursive: true });
+
+    const files = await this.listFiles(dir);
+    const newest = files.at(-1);
+    if (newest) {
+      const doc = await this.readBackup(dir, newest);
+      const saved = isObject(doc) ? doc.config : undefined;
+      if (isDeepStrictEqual(saved, JSON.parse(JSON.stringify(config)))) {
+        this.lastError = null;
+        return;
+      }
+    }
+
+    // Pick a name that is not taken, so two writes in one millisecond never overwrite.
+    let at = this.now();
+    let name = backupFileName(at);
+    while (files.includes(name)) {
+      at = new Date(at.getTime() + 1);
+      name = backupFileName(at);
+    }
+    const body: ConfigExport = {
+      format: CONFIG_EXPORT_FORMAT,
+      version: CONFIG_EXPORT_VERSION,
+      exportedAt: at.toISOString(),
+      config,
+    };
+    // Temp file in the same folder, then rename: a crash never leaves a truncated backup.
+    // The temp name starts with "." and ends ".tmp", so it never matches a backup name.
+    const tmp = join(dir, `.${name}.${randomUUID()}.tmp`);
+    try {
+      await writeFile(tmp, `${JSON.stringify(body, null, 2)}\n`, "utf8");
+      await rename(tmp, join(dir, name));
+    } catch (err) {
+      await unlink(tmp).catch(() => {});
+      throw err;
+    }
+    this.lastError = null;
+
+    // Rotate: keep the newest N; never the file just written; only our own names.
+    const all = [...files, name].sort();
+    for (const old of all.slice(0, Math.max(0, all.length - this.keep))) {
+      if (old === name || !isBackupFile(old)) continue;
+      await unlink(join(dir, old)).catch(() => {});
+    }
+  }
+
+  /** Backup file names in `dir`, oldest first. A missing folder is an empty list. */
+  private async listFiles(dir: string): Promise<string[]> {
+    let names: string[];
+    try {
+      names = await readdir(dir);
+    } catch {
+      return [];
+    }
+    const out: string[] = [];
+    for (const name of names) {
+      if (!isBackupFile(name)) continue;
+      try {
+        if ((await stat(join(dir, name))).isFile()) out.push(name);
+      } catch {
+        // vanished meanwhile
+      }
+    }
+    return out.sort();
+  }
+
+  private async readBackup(dir: string, name: string): Promise<unknown> {
+    try {
+      return JSON.parse(await readFile(join(dir, name), "utf8"));
+    } catch {
+      return undefined;
+    }
+  }
+
+  /**
+   * The newest valid backup that holds user data (a backup of an empty config is not
+   * worth restoring), with its validated config. Null when none.
+   */
+  async restoreCandidate(): Promise<{
+    file: string;
+    exportedAt: string;
+    config: PortyxConfig;
+  } | null> {
+    const dir = await this.effectiveDir();
+    if (!dir) return null;
+    const files = await this.listFiles(dir);
+    for (const name of files.reverse()) {
+      const doc = await this.readBackup(dir, name);
+      const result = this.validate(doc);
+      if (!result.ok || isFreshConfig(result.config)) continue;
+      const exportedAt = isObject(doc) && typeof doc.exportedAt === "string" ? doc.exportedAt : "";
+      return { file: name, exportedAt, config: result.config };
+    }
+    return null;
+  }
+
+  /**
+   * Read one named backup for restore. `file` must be a strict-pattern backup name
+   * (so it can carry no path), directly in the effective folder, and must validate.
+   * Never falls back to another file.
+   */
+  async readRestorable(
+    file: string,
+  ): Promise<
+    | { ok: true; config: PortyxConfig }
+    | { ok: false; reason: "bad_name" | "not_found" | "invalid"; issues: string[] }
+  > {
+    if (!isBackupFile(file)) return { ok: false, reason: "bad_name", issues: [] };
+    const dir = await this.effectiveDir();
+    if (!dir || !(await this.listFiles(dir)).includes(file)) {
+      return { ok: false, reason: "not_found", issues: [] };
+    }
+    const result = this.validate(await this.readBackup(dir, file));
+    if (!result.ok) return { ok: false, reason: "invalid", issues: result.issues };
+    return { ok: true, config: result.config };
+  }
+
+  /** The `GET /api/config/backup` payload. */
+  async status(): Promise<BackupStatus> {
+    const dir = await this.effectiveDir();
+    if (!dir)
+      return { dir: null, lastBackupAt: null, count: 0, error: this.lastError, restore: null };
+    const files = await this.listFiles(dir);
+    const newest = files.at(-1);
+    let lastBackupAt: string | null = null;
+    if (newest) {
+      const doc = await this.readBackup(dir, newest);
+      if (isObject(doc) && typeof doc.exportedAt === "string") lastBackupAt = doc.exportedAt;
+    }
+    let restore: BackupStatus["restore"] = null;
+    if (isFreshConfig(await this.store.read())) {
+      const candidate = await this.restoreCandidate();
+      if (candidate) restore = { file: candidate.file, exportedAt: candidate.exportedAt };
+    }
+    return { dir, lastBackupAt, count: files.length, error: this.lastError, restore };
+  }
+}
