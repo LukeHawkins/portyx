@@ -76,3 +76,38 @@ test("rejects a non-http(s) gateway baseUrl scheme", () => {
     /http or https/,
   );
 });
+
+test("accepts a valid background patch and merges nothing it was not given", () => {
+  expect(validateSettingsPatch({ background: { mode: "color", color: "#0A1b2C" } })).toEqual({
+    background: { mode: "color", color: "#0A1b2C" },
+  });
+  expect(validateSettingsPatch({ background: { gradient: "aurora" } })).toEqual({
+    background: { gradient: "aurora" },
+  });
+});
+
+test("rejects a bad background mode, gradient, colour or field", () => {
+  expect(() => validateSettingsPatch({ background: { mode: "video" } })).toThrow(ValidationError);
+  expect(() => validateSettingsPatch({ background: { gradient: "nope" } })).toThrow(
+    ValidationError,
+  );
+  for (const color of ["red", "#fff", "#12345g", "#1234567", "112233", 5]) {
+    expect(() => validateSettingsPatch({ background: { color } })).toThrow(ValidationError);
+  }
+  expect(() => validateSettingsPatch({ background: { extra: 1 } })).toThrow(/unknown background/);
+  expect(() => validateSettingsPatch({ background: "x" })).toThrow(ValidationError);
+});
+
+test("wallpapersDir accepts null and an absolute path", () => {
+  expect(validateSettingsPatch({ wallpapersDir: null })).toEqual({ wallpapersDir: null });
+  expect(validateSettingsPatch({ wallpapersDir: "/Users/me/Pictures" })).toEqual({
+    wallpapersDir: "/Users/me/Pictures",
+  });
+  expect(validateSettingsPatch({ wallpapersDir: `/${"a".repeat(1023)}` })).toBeDefined();
+});
+
+test("wallpapersDir rejects relative, NUL, empty, too long and non-string values", () => {
+  for (const bad of ["relative/dir", "~/Pictures", "", "/a\0b", `/${"a".repeat(1024)}`, 5]) {
+    expect(() => validateSettingsPatch({ wallpapersDir: bad })).toThrow(ValidationError);
+  }
+});

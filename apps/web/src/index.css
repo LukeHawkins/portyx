@@ -128,15 +128,9 @@
 }
 
 /* --- Wallpaper layer (DESIGN.md §2) ------------------------------------- */
-/* Always a dark, low-saturation atmospheric base — independent of the theme
-   tokens so the page reads as the intended near-black even before an image
-   loads or when the daemon is offline. */
-.wallpaper-base {
-  background:
-    radial-gradient(120% 90% at 82% -10%, oklch(0.3 0.06 285 / 0.5), transparent 58%),
-    radial-gradient(95% 85% at -12% 112%, oklch(0.26 0.05 210 / 0.42), transparent 55%),
-    oklch(0.14 0.012 265);
-}
+/* The base paint (gradient preset or colour) is set inline by Wallpaper from
+   lib/backgrounds.ts: dark and low-saturation, independent of the theme tokens,
+   so the page reads as intended before an image loads or when the daemon is offline. */
 
 /* Desaturates + darkens + vignettes the image so the result is the near-black,
    low-saturation nebula the identity calls for — and any wallpaper survives it

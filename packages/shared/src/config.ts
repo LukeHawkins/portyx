@@ -4,6 +4,8 @@
  * web app and the daemon. See ARCHITECTURE.md "Core Data Model".
  */
 
+import type { BackgroundSettings } from "./wallpaper";
+
 export type Theme = "dark" | "light";
 
 /** A pinned localhost service. `name` overrides the auto-detected title. */
@@ -63,7 +65,11 @@ export interface Settings {
   theme: Theme;
   /** Display name shown in the UI. Defaults to the OS login username on first run. */
   displayName: string;
-  /** Selected wallpaper filename (relative to WALLPAPERS_DIR), or null for the default. */
+  /** What paints behind the dashboard. Default: DEFAULT_BACKGROUND (a gradient). */
+  background: BackgroundSettings;
+  /** Absolute folder the user picked for wallpaper images. Null = env WALLPAPERS_DIR, else no folder. Default null. */
+  wallpapersDir: string | null;
+  /** Selected image filename in the wallpapers folder. Shown only when `background.mode` is "image". */
   wallpaper: string | null;
   location: GeoLocation;
   intervals: RefreshIntervals;
@@ -88,6 +94,8 @@ export interface PortyxConfig {
 export type SettingsPatch = Partial<{
   theme: Theme;
   displayName: string;
+  background: Partial<BackgroundSettings>;
+  wallpapersDir: string | null;
   wallpaper: string | null;
   location: Partial<GeoLocation>;
   intervals: Partial<RefreshIntervals>;

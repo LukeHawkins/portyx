@@ -1,5 +1,6 @@
 import type {
   AppsResponse,
+  ChooseFolderResponse,
   HealthResponse,
   NowPlayingCommand,
   NowPlayingState,
@@ -262,4 +263,11 @@ export async function removeTodo(id: string): Promise<TodosResponse> {
   const res = await fetch(`/api/todos/${id}`, { method: "DELETE" });
   if (!res.ok) return throwApiError(res, "Remove to-do failed");
   return (await res.json()) as TodosResponse;
+}
+
+/** Show the native macOS folder dialog via the daemon. `path` is null when cancelled. */
+export async function chooseFolder(): Promise<ChooseFolderResponse> {
+  const res = await fetch("/api/system/choose-folder", { method: "POST" });
+  if (!res.ok) return throwApiError(res, "Could not open the folder dialog");
+  return (await res.json()) as ChooseFolderResponse;
 }

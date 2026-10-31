@@ -10,7 +10,7 @@ afterEach(cleanup);
 const fetchStub = mock((url: string, _opts?: RequestInit) => {
   if (String(url).endsWith("/api/wallpapers")) {
     return Promise.resolve(
-      new Response(JSON.stringify({ wallpapers: [] }), {
+      new Response(JSON.stringify({ dir: null, wallpapers: [], error: null }), {
         status: 200,
         headers: { "content-type": "application/json" },
       }),
@@ -38,6 +38,8 @@ const defaultConfig: PortyxConfig = {
     theme: "dark",
       displayName: "testuser",
     wallpaper: null,
+    wallpapersDir: null,
+    background: { mode: "gradient", gradient: "midnight", color: "#0b0d12" },
     location: { lat: 51.5074, lon: -0.1278, label: "London" },
     intervals: { services: 5000, nowPlaying: 2000, weather: 900000 },
     gateway: { baseUrl: "http://localhost:8787" },
@@ -62,7 +64,7 @@ test("renders all settings sections with a close button", () => {
   renderDialog();
   expect(screen.getByRole("dialog", { name: "Settings" })).toBeTruthy();
   expect(screen.getByLabelText("Close settings")).toBeTruthy();
-  expect(screen.getByText(/Wallpaper/i)).toBeTruthy();
+  expect(screen.getByText("Background")).toBeTruthy();
   expect(screen.getByText(/Weather Location/i)).toBeTruthy();
   // Intervals + Gateway are inside the collapsed Advanced accordion.
   expect(screen.getByText(/Advanced/i)).toBeTruthy();

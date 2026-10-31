@@ -1,4 +1,5 @@
 import { ValidationError, validateSettingsPatch } from "@daemon/routes/config-validation";
+import { rejectCrossOrigin } from "@daemon/routes/origin-guard";
 import type { ConfigStore, EventBus } from "@daemon/services";
 import { detectLocationByIp } from "@daemon/services";
 import { Hono } from "hono";
@@ -17,6 +18,13 @@ export function configRoutes(store: ConfigStore, bus: EventBus): Hono {
         body = await c.req.json();
       } catch {
         return c.json({ error: "request body must be valid JSON", code: "bad_request" }, 400);
+      }
+
+      // The wallpapers folder makes the daemon read an arbitrary directory, so a
+      // cross-site page must not be able to set it.
+      if (typeof body === "object" && body !== null && "wallpapersDir" in body) {
+        const refused = rejectCrossOrigin(c);
+        if (refused) return refused;
       }
 
       let patch: ReturnType<typeof validateSettingsPatch>;

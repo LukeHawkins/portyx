@@ -1,6 +1,7 @@
 import type { PortyxConfig } from "@shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { detectLocation, fetchConfig, fetchWallpapers, patchConfig, wallpaperUrl } from "@web/lib/api";
+import { BackgroundSection } from "@web/components/settings-background-section";
+import { detectLocation, fetchConfig, patchConfig } from "@web/lib/api";
 import { type AccentColor, useUiStore } from "@web/store/ui";
 import { Check, ChevronDown, X } from "lucide-react";
 import { type FormEvent, useEffect, useRef, useState } from "react";
@@ -98,70 +99,6 @@ function OverlaySection({
       <p className="mt-1.5 text-[0.65rem] text-muted-foreground/50">
         0% = transparent · 100% = default · 200% = double
       </p>
-    </div>
-  );
-}
-
-/** Wallpaper picker — click-to-select thumbnails. Saves immediately on selection. */
-function WallpaperSection({
-  configData,
-  onPatch,
-  pending,
-}: {
-  configData: PortyxConfig | undefined;
-  onPatch: (patch: Parameters<typeof patchConfig>[0]) => void;
-  pending: boolean;
-}) {
-  const wallpapers = useQuery({ queryKey: ["wallpapers"], queryFn: fetchWallpapers });
-  const selected = configData?.settings.wallpaper ?? null;
-  const items = wallpapers.data?.wallpapers ?? [];
-
-  const thumbCls =
-    "relative aspect-video w-full cursor-pointer overflow-hidden rounded-lg border-2 transition-[border-color,opacity] hover:opacity-90";
-
-  return (
-    <div>
-      <SectionLabel>Wallpaper</SectionLabel>
-      {items.length === 0 ? (
-        <p className="text-muted-foreground/70 text-sm">
-          {wallpapers.isLoading
-            ? "Loading…"
-            : "No wallpapers available — set WALLPAPERS_DIR in the daemon environment."}
-        </p>
-      ) : (
-        <div className="grid grid-cols-3 gap-2">
-          <button
-            type="button"
-            onClick={() => !pending && onPatch({ wallpaper: null })}
-            className={`${thumbCls} ${selected === null ? "border-accent" : "border-border hover:border-foreground/30"}`}
-            aria-label="No wallpaper (gradient only)"
-            aria-pressed={selected === null}
-          >
-            <div className="wallpaper-base h-full w-full" />
-            <span className="absolute inset-0 flex items-center justify-center text-foreground/60 text-xs">
-              None
-            </span>
-          </button>
-          {items.map((name) => (
-            <button
-              key={name}
-              type="button"
-              onClick={() => !pending && onPatch({ wallpaper: name })}
-              onMouseEnter={() => { const i = new Image(); i.src = wallpaperUrl(name); }}
-              className={`${thumbCls} ${selected === name ? "border-accent" : "border-border hover:border-foreground/30"}`}
-              aria-label={`Select wallpaper: ${name}`}
-              aria-pressed={selected === name}
-            >
-              <img
-                src={wallpaperUrl(name)}
-                alt={name}
-                className="h-full w-full object-cover"
-                loading="lazy"
-              />
-            </button>
-          ))}
-        </div>
-      )}
     </div>
   );
 }
@@ -589,7 +526,7 @@ function AccentColorSection() {
 }
 
 /**
- * Glass overlay panel for all user-configurable settings: wallpaper, weather
+ * Glass overlay panel for all user-configurable settings: background, weather
  * location, refresh intervals, and the LLM gateway URL. All sections persist via
  * PATCH /api/config and propagate to every open tab over SSE (DESIGN.md §8).
  * Services and shortcuts are managed directly in their tiles.
@@ -601,8 +538,12 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
 
   const mutation = useMutation({
     mutationFn: patchConfig,
-    onSuccess: (newConfig) => {
+    onSuccess: (newConfig, patch) => {
       queryClient.setQueryData<PortyxConfig>(["config"], newConfig);
+      // A new folder makes the cached image list stale.
+      if (patch.wallpapersDir !== undefined) {
+        void queryClient.invalidateQueries({ queryKey: ["wallpapers"] });
+      }
     },
   });
 
@@ -661,7 +602,7 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
 
           <div className="border-t border-border" />
 
-          <WallpaperSection
+          <BackgroundSection
             configData={config.data}
             onPatch={mutation.mutate}
             pending={mutation.isPending}

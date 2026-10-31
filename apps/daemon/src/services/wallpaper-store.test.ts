@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { WallpaperStore } from "./wallpaper-store";
@@ -65,4 +65,61 @@ test("optimised downscales to a cached JPEG and reuses the cache on repeat calls
   // Same source → same content-addressed cache path, served without reprocessing.
   const second = await store.optimised("tiny.png");
   expect(second?.path).toBe(first?.path);
+});
+
+test("listing reports the dir and the three error kinds", async () => {
+  await writeFile(join(srcDir, "a.png"), "x");
+  expect(await new WallpaperStore(srcDir, cacheDir).listing()).toEqual({
+    dir: srcDir,
+    wallpapers: ["a.png"],
+    error: null,
+  });
+  expect(await new WallpaperStore(null, cacheDir).listing()).toEqual({
+    dir: null,
+    wallpapers: [],
+    error: null,
+  });
+  const missing = join(srcDir, "nope");
+  expect((await new WallpaperStore(missing, cacheDir).listing()).error).toBe("not_found");
+  const file = join(srcDir, "a.png");
+  expect((await new WallpaperStore(file, cacheDir).listing()).error).toBe("not_a_directory");
+  const locked = join(srcDir, "locked");
+  await mkdir(locked, { mode: 0o000 });
+  const res = await new WallpaperStore(locked, cacheDir).listing();
+  expect(res.error).toBe("unreadable");
+  expect(res.dir).toBe(locked);
+  await chmod(locked, 0o700); // so afterEach can remove it
+});
+
+test("a changed folder takes effect on the next call, no restart", async () => {
+  const other = await mkdtemp(join(tmpdir(), "portyx-wp-other-"));
+  try {
+    await writeFile(join(srcDir, "one.png"), "x");
+    await writeFile(join(other, "two.png"), "x");
+    let current = srcDir;
+    const store = new WallpaperStore(() => current, cacheDir);
+    expect(await store.list()).toEqual(["one.png"]);
+    current = other;
+    expect(await store.list()).toEqual(["two.png"]);
+  } finally {
+    await rm(other, { recursive: true, force: true });
+  }
+});
+
+test("optimised refuses absolute paths, encoded traversal and symlinks out of the folder", async () => {
+  const outside = await mkdtemp(join(tmpdir(), "portyx-wp-outside-"));
+  try {
+    await writeFile(join(outside, "secret.png"), TINY_PNG);
+    await symlink(join(outside, "secret.png"), join(srcDir, "link.png"));
+    await symlink(outside, join(srcDir, "linkdir"));
+    const store = new WallpaperStore(srcDir, cacheDir);
+    expect(await store.optimised(join(outside, "secret.png"))).toBeNull();
+    expect(await store.optimised("..")).toBeNull();
+    expect(await store.optimised("../secret.png")).toBeNull();
+    expect(await store.optimised("..%2Fsecret.png")).toBeNull();
+    expect(await store.optimised("linkdir/secret.png")).toBeNull();
+    expect(await store.optimised("link.png")).toBeNull();
+  } finally {
+    await rm(outside, { recursive: true, force: true });
+  }
 });

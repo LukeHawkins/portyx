@@ -2,13 +2,15 @@ import { randomUUID } from "node:crypto";
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { homedir, userInfo } from "node:os";
 import { join } from "node:path";
-import type {
-  PortyxConfig,
-  ServicePin,
-  Settings,
-  SettingsPatch,
-  Shortcut,
-  ShortcutKind,
+import { validateBackground } from "@daemon/routes/config-validation";
+import {
+  DEFAULT_BACKGROUND,
+  type PortyxConfig,
+  type ServicePin,
+  type Settings,
+  type SettingsPatch,
+  type Shortcut,
+  type ShortcutKind,
 } from "@shared";
 import { createMutex, type Mutex } from "./mutex";
 
@@ -65,6 +67,8 @@ export function defaultConfig(): PortyxConfig {
     settings: {
       theme: "dark",
       displayName: defaultDisplayName(),
+      background: { ...DEFAULT_BACKGROUND },
+      wallpapersDir: null,
       wallpaper: null,
       location: {
         lat: Number(process.env.DEFAULT_LAT) || 51.5074,
@@ -137,6 +141,23 @@ function isValidShortcut(v: unknown): v is Shortcut {
   return true;
 }
 
+/**
+ * Keep only the persisted `background` fields that pass the PATCH validator, so
+ * a hand-edited bad id or colour falls back to the default for that field.
+ */
+function validBackgroundFields(value: unknown): Partial<Settings["background"]> {
+  if (!isObject(value)) return {};
+  const out: Partial<Settings["background"]> = {};
+  for (const key of Object.keys(value)) {
+    try {
+      Object.assign(out, validateBackground({ [key]: value[key] }));
+    } catch {
+      // Invalid or unknown field: ignored, the default applies.
+    }
+  }
+  return out;
+}
+
 /** Layer a persisted (possibly partial / older-schema) document over defaults. */
 function withDefaults(parsed: PersistedConfig): PortyxConfig {
   const d = defaultConfig();
@@ -153,6 +174,14 @@ function withDefaults(parsed: PersistedConfig): PortyxConfig {
     settings: {
       theme: s.theme ?? d.settings.theme,
       displayName: s.displayName ?? d.settings.displayName,
+      // Old configs have no `background`: keep the user's look (their wallpaper)
+      // when one was set, otherwise start on the default gradient.
+      background: {
+        ...d.settings.background,
+        ...(s.background === undefined && s.wallpaper != null ? { mode: "image" as const } : {}),
+        ...validBackgroundFields(s.background),
+      },
+      wallpapersDir: s.wallpapersDir !== undefined ? s.wallpapersDir : d.settings.wallpapersDir,
       wallpaper: s.wallpaper !== undefined ? s.wallpaper : d.settings.wallpaper,
       location: { ...d.settings.location, ...s.location },
       intervals: { ...d.settings.intervals, ...s.intervals },
@@ -167,6 +196,8 @@ function mergeSettings(current: Settings, patch: SettingsPatch): Settings {
   return {
     theme: patch.theme ?? current.theme,
     displayName: patch.displayName !== undefined ? patch.displayName : current.displayName,
+    background: { ...current.background, ...patch.background },
+    wallpapersDir: patch.wallpapersDir !== undefined ? patch.wallpapersDir : current.wallpapersDir,
     wallpaper: patch.wallpaper !== undefined ? patch.wallpaper : current.wallpaper,
     location: { ...current.location, ...patch.location },
     intervals: { ...current.intervals, ...patch.intervals },

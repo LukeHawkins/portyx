@@ -62,5 +62,6 @@ console.log(`portyx daemon listening on http://${hostname}:${port}`);
 export default {
   hostname,
   port,
-  fetch: app.fetch,
+  // Hand Bun's server to Hono (as `c.env.server`) so a route can lift the idle timeout.
+  fetch: (req: Request, server: unknown) => app.fetch(req, { server }),
 };

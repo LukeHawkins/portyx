@@ -1,29 +1,47 @@
+import { DEFAULT_BACKGROUND } from "@shared";
 import { useQuery } from "@tanstack/react-query";
-import type { CSSProperties } from "react";
-import { fetchConfig, fetchWallpapers, wallpaperUrl } from "@web/lib/api";
+import { fetchConfig, wallpaperUrl } from "@web/lib/api";
+import { GRADIENT_CSS, readCachedBackground, writeCachedBackground } from "@web/lib/backgrounds";
+import { type CSSProperties, useEffect, useState } from "react";
 
 /**
- * The full-bleed wallpaper layer. Renders the configured wallpaper (or the first
- * available one as a default) behind a dark scrim so the glass chrome stays
- * legible over any image — and falls back to a near-black cool gradient when no
- * wallpaper is available or the daemon is offline (DESIGN.md §2).
+ * The full-bleed background layer. Paints the configured gradient preset, solid
+ * colour, or selected image behind a scrim so the glass chrome stays legible
+ * (DESIGN.md §2). An image shows only when mode is "image" AND a wallpaper is
+ * selected; there is no first-image fallback. Before the config loads it paints
+ * the cached choice (localStorage), else the default gradient.
  */
 export function Wallpaper() {
   const config = useQuery({ queryKey: ["config"], queryFn: fetchConfig });
-  const wallpapers = useQuery({ queryKey: ["wallpapers"], queryFn: fetchWallpapers });
 
-  const selected = config.data?.settings.wallpaper ?? wallpapers.data?.wallpapers[0] ?? null;
+  // Paint the cached choice until the config loads (no flash of the default on a new tab).
+  const [cached] = useState(readCachedBackground);
+  const loaded = config.data?.settings;
+  const background = loaded
+    ? (loaded.background ?? DEFAULT_BACKGROUND)
+    : (cached?.background ?? DEFAULT_BACKGROUND);
+  const wallpaper = loaded ? loaded.wallpaper : (cached?.wallpaper ?? null);
+  const image = background.mode === "image" ? wallpaper : null;
   const overlayOpacity = config.data?.settings.overlayOpacity ?? 1;
+
+  useEffect(() => {
+    if (loaded) writeCachedBackground({ background, wallpaper });
+  }, [loaded, background, wallpaper]);
+
+  const base = background.mode === "color" ? background.color : GRADIENT_CSS[background.gradient];
 
   return (
     <div
-      className="wallpaper-base pointer-events-none fixed inset-0 -z-10 overflow-hidden"
+      className="pointer-events-none fixed inset-0 -z-10 overflow-hidden"
+      style={{ background: base }}
+      data-background-mode={background.mode}
+      data-background-value={background.mode === "color" ? background.color : background.gradient}
       aria-hidden
     >
-      {selected && (
+      {image && (
         <img
-          key={selected}
-          src={wallpaperUrl(selected)}
+          key={image}
+          src={wallpaperUrl(image)}
           alt=""
           className="wallpaper-img absolute inset-0 h-full w-full object-cover"
         />

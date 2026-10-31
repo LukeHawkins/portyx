@@ -1,7 +1,8 @@
 import { createHash } from "node:crypto";
-import { mkdir, readdir, rename, rm, stat } from "node:fs/promises";
+import { mkdir, readdir, realpath, rename, rm, stat } from "node:fs/promises";
 import { homedir } from "node:os";
-import { basename, extname, join } from "node:path";
+import { basename, dirname, extname, join } from "node:path";
+import type { WallpaperDirError, WallpaperListResponse } from "@shared";
 
 /** Image extensions we'll serve. `sips` handles all of these on macOS. */
 const SUPPORTED = new Set([".jpg", ".jpeg", ".png", ".webp", ".heic"]);
@@ -16,9 +17,27 @@ const MAX_EDGE = 2560;
 /** JPEG quality for the cached copy — high enough to be invisible behind glass. */
 const JPEG_QUALITY = 80;
 
+/**
+ * The effective wallpapers folder: the user's setting, else env WALLPAPERS_DIR
+ * (an install-time fallback), else none. Empty strings count as unset.
+ */
+export function effectiveWallpapersDir(settingsDir: string | null | undefined): string | null {
+  return settingsDir || process.env.WALLPAPERS_DIR || null;
+}
+
+/** Source of the folder, read on every call so a settings change needs no restart. */
+export type WallpaperDirSource = string | null | (() => string | null | Promise<string | null>);
+
 /** Source directory the daemon reads wallpapers from, or null if unconfigured. */
 export function defaultWallpapersDir(): string | null {
-  return process.env.WALLPAPERS_DIR ?? null;
+  return effectiveWallpapersDir(null);
+}
+
+function classifyDirError(err: unknown): WallpaperDirError {
+  const code = (err as NodeJS.ErrnoException | undefined)?.code;
+  if (code === "ENOENT") return "not_found";
+  if (code === "ENOTDIR") return "not_a_directory";
+  return "unreadable";
 }
 
 /**
@@ -36,6 +55,8 @@ export interface OptimisedWallpaper {
   /** Absolute path to the cached, downscaled JPEG. */
   path: string;
   contentType: string;
+  /** Strong ETag from the source's real path, mtime and size. Differs per folder. */
+  etag: string;
 }
 
 /**
@@ -45,42 +66,53 @@ export interface OptimisedWallpaper {
  * source's identity, so a wallpaper is only ever processed once until it changes.
  */
 export class WallpaperStore {
-  private readonly sourceDir: string | null;
+  private readonly source: WallpaperDirSource;
   private readonly cacheDir: string;
 
   constructor(
-    sourceDir: string | null = defaultWallpapersDir(),
+    source: WallpaperDirSource = defaultWallpapersDir,
     cacheDir = defaultWallpaperCacheDir(),
   ) {
-    this.sourceDir = sourceDir;
+    this.source = source;
     this.cacheDir = cacheDir;
+  }
+
+  private async currentDir(): Promise<string | null> {
+    return typeof this.source === "function" ? await this.source() : this.source;
+  }
+
+  /** The effective folder, its image files (sorted), and why it can't be listed (if so). */
+  async listing(): Promise<WallpaperListResponse> {
+    const dir = await this.currentDir();
+    if (!dir) return { dir: null, wallpapers: [], error: null };
+    try {
+      const entries = await readdir(dir, { withFileTypes: true });
+      const wallpapers = entries
+        .filter((e) => e.isFile() && SUPPORTED.has(extname(e.name).toLowerCase()))
+        .map((e) => e.name)
+        .sort((a, b) => a.localeCompare(b));
+      return { dir, wallpapers, error: null };
+    } catch (err) {
+      return { dir, wallpapers: [], error: classifyDirError(err) };
+    }
   }
 
   /** List supported image files at the top level of the source dir (sorted). */
   async list(): Promise<string[]> {
-    if (!this.sourceDir) return [];
-    try {
-      const entries = await readdir(this.sourceDir, { withFileTypes: true });
-      return entries
-        .filter((e) => e.isFile() && SUPPORTED.has(extname(e.name).toLowerCase()))
-        .map((e) => e.name)
-        .sort((a, b) => a.localeCompare(b));
-    } catch {
-      // Missing or unreadable dir → no wallpapers, not a crash.
-      return [];
-    }
+    return (await this.listing()).wallpapers;
   }
 
   /**
-   * Resolve an untrusted filename to an absolute source path inside the source
-   * dir, or null if it's unsafe/unsupported. The `basename` equality check
-   * rejects any path component (`../`, nested dirs), so the name can never escape.
+   * Resolve an untrusted filename to an absolute source path directly inside
+   * `dir`, or null if it's unsafe/unsupported. The `basename` equality check
+   * rejects any path component (`../`, nested dirs, absolute paths); NUL bytes
+   * are rejected too. Symlinks are checked later against the real path.
    */
-  private resolveSource(name: string): string | null {
-    if (!this.sourceDir) return null;
-    if (name === "" || name !== basename(name)) return null;
+  private resolveSource(dir: string, name: string): string | null {
+    if (name === "" || name !== basename(name) || name.includes("\0")) return null;
+    if (name === "." || name === "..") return null;
     if (!SUPPORTED.has(extname(name).toLowerCase())) return null;
-    return join(this.sourceDir, name);
+    return join(dir, name);
   }
 
   /**
@@ -88,11 +120,19 @@ export class WallpaperStore {
    * Returns null if the name is unsafe or the source file doesn't exist.
    */
   async optimised(name: string): Promise<OptimisedWallpaper | null> {
-    const src = this.resolveSource(name);
-    if (!src) return null;
+    const dir = await this.currentDir();
+    if (!dir) return null;
+    const lexical = this.resolveSource(dir, name);
+    if (!lexical) return null;
 
+    // A symlink inside the folder may point anywhere. Serve it only if its real
+    // path is still directly inside the folder's real path.
+    let src: string;
     let srcStat: Awaited<ReturnType<typeof stat>>;
     try {
+      const realDir = await realpath(dir);
+      src = await realpath(lexical);
+      if (dirname(src) !== realDir || !SUPPORTED.has(extname(src).toLowerCase())) return null;
       srcStat = await stat(src);
     } catch {
       return null;
@@ -101,20 +141,21 @@ export class WallpaperStore {
 
     // Key on identity (name + mtime + size + target): a re-saved source busts it.
     const key = createHash("sha1")
-      .update(`${name}:${srcStat.mtimeMs}:${srcStat.size}:${MAX_EDGE}:${JPEG_QUALITY}`)
+      .update(`${src}:${srcStat.mtimeMs}:${srcStat.size}:${MAX_EDGE}:${JPEG_QUALITY}`)
       .digest("hex");
     const out = join(this.cacheDir, `${key}.jpg`);
 
     try {
       const cached = await stat(out);
-      if (cached.isFile() && cached.size > 0) return { path: out, contentType: "image/jpeg" };
+      if (cached.isFile() && cached.size > 0)
+        return { path: out, contentType: "image/jpeg", etag: `"${key}"` };
     } catch {
       // Not cached yet — fall through and generate it.
     }
 
     await mkdir(this.cacheDir, { recursive: true });
     await downscale(src, out);
-    return { path: out, contentType: "image/jpeg" };
+    return { path: out, contentType: "image/jpeg", etag: `"${key}"` };
   }
 }
 

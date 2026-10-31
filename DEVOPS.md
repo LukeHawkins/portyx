@@ -92,6 +92,7 @@ bash ops/install.sh                # 4. install/reload the launchd agent on :878
 
 - **File**: `.env.local` (dev) — never committed. Template: `.env.example` (keep in sync when adding a var).
 - `VITE_*` vars are **build-time** — Vite inlines them at `vite build`; changing one means a rebuild, not a restart. They're read from the repo-root `.env.local` via Vite's `envDir` (set in `apps/web/vite.config.ts`, since the file lives at the root not in `apps/web`). The AI assistant needs `VITE_GATEWAY_URL` + `VITE_GATEWAY_TOKEN` (the same value as `LLM_GATEWAY_TOKEN`) set there before `ops/install.sh` builds the SPA, or it ships with no token and the gateway 401s.
+- `WALLPAPERS_DIR` is now only a fallback. The folder the user picks in Settings (`settings.wallpapersDir`) wins; the env var applies only while that setting is empty. portyx ships no wallpaper images, so with neither set the background is a gradient. Changing the folder in Settings needs no restart or reinstall.
 - After changing an agent's env, reload it: `launchctl kickstart -k gui/$(id -u)/eu.lukehawkins.portyx.daemon` (or `.gateway`). Changing `LLM_GATEWAY_TOKEN`/`CLAUDE_MODEL` means re-running `bash ops/install.sh` so the rendered gateway plist picks up the new value.
 
 ## Observability
