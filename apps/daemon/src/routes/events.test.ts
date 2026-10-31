@@ -74,13 +74,19 @@ test("GET /api/events pushes the six snapshot frames on connect", async () => {
 });
 
 test("a bus.publish after connect is relayed to the stream", async () => {
+  const subscribersBefore = bus.size;
   const res = await app.request("/api/events");
   if (!res.body) throw new Error("no body");
 
   // Publish once the snapshot has been consumed; the relayed frame follows.
   const framesPromise = readFrames(res.body, 7);
-  // Give the snapshot writes a tick, then publish a services delta.
-  await new Promise((r) => setTimeout(r, 10));
+  // Wait until this stream has subscribed to the bus. A fixed sleep raced the
+  // subscribe under CPU load and dropped the event (about 1 run in 3).
+  const deadline = Date.now() + 2000;
+  while (bus.size <= subscribersBefore) {
+    if (Date.now() > deadline) throw new Error("the stream never subscribed to the bus");
+    await new Promise((r) => setTimeout(r, 1));
+  }
   bus.publish({
     type: "services",
     data: {
