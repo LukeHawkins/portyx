@@ -1,9 +1,9 @@
-import { afterEach, beforeEach, expect, test } from "bun:test";
+import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { EventBus } from "./event-bus";
-import type { ReminderRecord, RemindersProbes } from "./reminders";
+import { defaultProbes, type ReminderRecord, type RemindersProbes } from "./reminders";
 import { TodoStore } from "./todo-store";
 import { TodoSync } from "./todo-sync";
 
@@ -160,4 +160,56 @@ test("snapshot() reflects the persisted store without any poll", async () => {
   // A fresh engine over the same dir sees it immediately (no start(), no pull).
   const fresh = new TodoSync(new TodoStore(dir), new EventBus(), { probes: new FakeReminders() });
   expect((await fresh.snapshot()).todos.some((t) => t.title === "persisted")).toBe(true);
+});
+
+test("PORTYX_DISABLE_REMINDERS=1 stops every osascript call and keeps to-dos local", async () => {
+  const prev = process.env.PORTYX_DISABLE_REMINDERS;
+  process.env.PORTYX_DISABLE_REMINDERS = "1";
+  const spawn = spyOn(Bun, "spawn");
+  try {
+    // Real (osascript-backed) probes on purpose: the flag must hold without any fake.
+    const real = new TodoSync(store, new EventBus(), { probes: defaultProbes, intervalMs: 10 });
+    real.start();
+    const added = await real.add("local only");
+    const id = added.todos[0]?.id as string;
+    await real.update(id, { title: "renamed", completed: false });
+    await real.refresh();
+    await real.remove(id);
+    await real.add("second");
+    await real.refresh();
+    await Bun.sleep(50); // would be several poll ticks at 10 ms
+    real.stop();
+    expect(spawn).not.toHaveBeenCalled();
+    // The probes themselves refuse too, as the last line of defence.
+    await expect(defaultProbes.list()).rejects.toThrow(/disabled/);
+    expect(spawn).not.toHaveBeenCalled();
+    // Local to-dos work. A to-do with no reminderId stays pending (it must still reach
+    // Reminders when a normal daemon runs), and nothing is errored.
+    const todos = await store.read();
+    expect(todos.map((t) => t.title)).toEqual(["second"]);
+    expect(todos[0]?.pending).toBe(true);
+    expect(todos[0]?.error).toBeFalsy();
+  } finally {
+    spawn.mockRestore();
+    if (prev === undefined) delete process.env.PORTYX_DISABLE_REMINDERS;
+    else process.env.PORTYX_DISABLE_REMINDERS = prev;
+  }
+});
+
+test("with Reminders disabled, an already-linked to-do settles locally on edit", async () => {
+  await sync.add("linked");
+  await sync.refresh(); // normal mode: syncs, gets a reminderId
+  const id = (await store.read())[0]?.id as string;
+  expect((await store.read())[0]?.reminderId).toBeDefined();
+
+  const prev = process.env.PORTYX_DISABLE_REMINDERS;
+  process.env.PORTYX_DISABLE_REMINDERS = "1";
+  try {
+    await sync.update(id, { title: "linked 2" });
+    await Bun.sleep(20);
+    expect((await store.read())[0]?.pending).toBe(false);
+  } finally {
+    if (prev === undefined) delete process.env.PORTYX_DISABLE_REMINDERS;
+    else process.env.PORTYX_DISABLE_REMINDERS = prev;
+  }
 });

@@ -2,7 +2,12 @@ import type { TodoItem, TodosResponse } from "@shared";
 import type { EventBus } from "./event-bus";
 import { createMutex, type Mutex } from "./mutex";
 import { PollLoop } from "./poll-loop";
-import { defaultProbes, type ReminderRecord, type RemindersProbes } from "./reminders";
+import {
+  defaultProbes,
+  type ReminderRecord,
+  type RemindersProbes,
+  remindersDisabled,
+} from "./reminders";
 import type { TodoPatch, TodoStore } from "./todo-store";
 
 /** Reminders changes rarely and is slow to query, so poll it gently (vs the 2–5s hot loops). */
@@ -61,6 +66,8 @@ export class TodoSync {
 
   /** Begin the poll loop (immediate first pull). Idempotent; cycles never overlap. */
   start(): void {
+    // PORTYX_DISABLE_REMINDERS=1: no poll loop, so no Reminders call is ever made.
+    if (remindersDisabled()) return;
     this.loop.start();
   }
 
@@ -99,6 +106,7 @@ export class TodoSync {
 
   /** Force an immediate pull from Reminders (the `POST /refresh` route), then snapshot. */
   async refresh(): Promise<TodosResponse> {
+    if (remindersDisabled()) return this.snapshot();
     await this.remote(() => this.pull());
     return this.snapshot();
   }
@@ -109,11 +117,16 @@ export class TodoSync {
 
   /** Enqueue a single item's current state to be written through to Reminders. */
   private queueSync(id: string): void {
+    if (remindersDisabled()) {
+      void this.settleLocally(id);
+      return;
+    }
     void this.remote(() => this.syncItem(id));
   }
 
   /** Enqueue a Reminders delete by id (the local item is already gone). */
   private queueDelete(reminderId: string): void {
+    if (remindersDisabled()) return;
     void this.remote(async () => {
       try {
         await this.probes.remove(reminderId);
@@ -121,6 +134,26 @@ export class TodoSync {
         // Left in Reminders → the next poll re-adopts it locally (self-healing).
       }
     });
+  }
+
+  /**
+   * Reminders is disabled: the local `todos.json` is the only store. A change to an
+   * already-linked to-do is "synced" as soon as it is saved (clears `pending`); a
+   * to-do with no `reminderId` stays `pending` so it reaches Reminders later.
+   */
+  private async settleLocally(id: string): Promise<void> {
+    try {
+      const item = await this.store.find(id);
+      if (!item) return;
+      // A to-do that never reached Reminders stays pending, so a normal daemon still
+      // pushes it later. Only an item already linked to Reminders is settled locally.
+      if (item.reminderId === undefined) return;
+      this.publish(
+        await this.store.markSynced(id, { title: item.title, completed: item.completed }),
+      );
+    } catch {
+      // A local store failure must never reject into the void.
+    }
   }
 
   /** Reconcile one item's current local state to Reminders (runs on the serialized queue). */

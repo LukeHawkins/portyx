@@ -139,8 +139,18 @@ export function parseCreatedId(stdout: string): string | null {
   return null;
 }
 
+/**
+ * True when `PORTYX_DISABLE_REMINDERS=1`: the daemon must never touch Apple Reminders
+ * (preview and test instances share the Mac with the real daemon). Read at call time.
+ */
+export function remindersDisabled(): boolean {
+  return process.env.PORTYX_DISABLE_REMINDERS === "1";
+}
+
 /** Spawn the bridge (inferring the narrowed piped-stdio type), mapping a spawn failure to our error. */
 function spawnBridge(args: readonly string[]) {
+  // Last line of defence: this is the only `osascript` spawn in the daemon.
+  if (remindersDisabled()) throw new RemindersError("Reminders is disabled");
   try {
     return Bun.spawn(["osascript", "-l", "JavaScript", "-e", BRIDGE_SCRIPT, "--", ...args], {
       stdout: "pipe",
