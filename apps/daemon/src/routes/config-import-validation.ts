@@ -34,6 +34,7 @@ const SETTINGS_KEYS = [
   "intervals",
   "gateway",
   "overlayOpacity",
+  "searchHistory",
 ] as const;
 const NESTED_KEYS: Record<string, readonly string[]> = {
   location: ["lat", "lon", "label", "auto"],

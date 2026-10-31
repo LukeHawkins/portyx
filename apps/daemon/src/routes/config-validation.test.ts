@@ -118,3 +118,10 @@ test("rejects bad backup/UI settings", () => {
   expect(() => validateSettingsPatch({ backupDir: `/${"a".repeat(1024)}` })).toThrow(/backupDir/);
   expect(() => validateSettingsPatch({ backupDir: 5 })).toThrow(/backupDir/);
 });
+
+test("validateSettingsPatch accepts a boolean searchHistory only", () => {
+  expect(validateSettingsPatch({ searchHistory: false })).toEqual({ searchHistory: false });
+  for (const bad of ["false", 0, null, undefined]) {
+    expect(() => validateSettingsPatch({ searchHistory: bad })).toThrow();
+  }
+});

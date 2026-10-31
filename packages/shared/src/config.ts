@@ -86,6 +86,11 @@ export interface Settings {
   gateway: GatewaySettings;
   /** Scrim darkness multiplier. 1.0 = default design values; 0 = transparent; 2.0 = double. */
   overlayOpacity: number;
+  /**
+   * Whether portyx remembers what the user opens and searches through it (`history.json`).
+   * Default true. Setting it to false stops recording and deletes the stored history.
+   */
+  searchHistory: boolean;
 }
 
 /** The whole persisted document. */
@@ -113,4 +118,5 @@ export type SettingsPatch = Partial<{
   intervals: Partial<RefreshIntervals>;
   gateway: Partial<GatewaySettings>;
   overlayOpacity: number;
+  searchHistory: boolean;
 }>;

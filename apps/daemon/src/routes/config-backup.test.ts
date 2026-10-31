@@ -375,6 +375,17 @@ test("a file whose backupDir is junk still imports: the field is ignored, not va
   expect((await post("/api/config/import", doc)).status).toBe(200);
 });
 
+test("import accepts searchHistory through the settings validation and rejects a non-boolean", async () => {
+  await seed();
+  const doc = await exportDoc();
+  doc.config.settings.searchHistory = false;
+  const res = await post("/api/config/import", doc);
+  expect(res.status).toBe(200);
+  expect(((await res.json()) as PortyxConfig).settings.searchHistory).toBe(false);
+  (doc.config.settings as unknown as Record<string, unknown>).searchHistory = "no";
+  expect((await post("/api/config/import", doc)).status).toBe(400);
+});
+
 test("restore keeps this machine's backupDir", async () => {
   await seed();
   await backup.run();

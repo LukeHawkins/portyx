@@ -4,6 +4,8 @@ export { validateConfigExport } from "./config-import-validation";
 export { ValidationError, validateSettingsPatch } from "./config-validation";
 export { eventRoutes } from "./events";
 export { healthRoutes } from "./health";
+export { historyRoutes } from "./history";
+export { validateHistoryRecord } from "./history-validation";
 export { nowPlayingRoutes } from "./nowplaying";
 export { validateNowPlayingCommand } from "./nowplaying-validation";
 export {

@@ -1,18 +1,28 @@
 import { launchShortcut } from "@web/lib/api";
-import { resolveSearch } from "@web/lib/search";
+import { fetchHistory, recordHistory, recordTyped } from "@web/lib/history";
+import {
+  type HistoryResult,
+  googleSearchUrl,
+  nameContains,
+  rankSearch,
+  resolveSearch,
+} from "@web/lib/search";
+import { useHistoryEnabled } from "@web/lib/use-history-enabled";
+import { useRecordShortcut } from "@web/lib/use-record-shortcut";
 import { useUiStore } from "@web/store/ui";
-import type { ShortcutView } from "@shared";
+import { isHttpUrl, type ShortcutView } from "@shared";
 import { useQuery } from "@tanstack/react-query";
 import { fetchShortcuts } from "@web/lib/api";
-import { Search } from "lucide-react";
-import { type FormEvent, useEffect, useRef, useState } from "react";
+import { Clock, Search } from "lucide-react";
+import { type FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { ShortcutIcon } from "./tiles/shortcuts-tile";
 
 /**
  * The search field beneath the clock: type a query to Google it, or a URL/host
- * to open it (resolved by `resolveSearch`). ⌘K focuses it. Matching shortcuts
- * appear in a dropdown as you type — Enter or click launches them.
+ * to open it (resolved by `resolveSearch`). ⌘K focuses it. Fuzzy-matched shortcuts,
+ * then portyx's own history, appear in a dropdown as you type (`rankSearch`) —
+ * Enter or click opens the row. Every launch is recorded to the history.
  */
 export function SearchBar() {
   const [value, setValue] = useState("");
@@ -23,18 +33,33 @@ export function SearchBar() {
   const dropdownRef = useRef<HTMLDivElement>(null);
   const openModalById = useUiStore((s) => s.openModalById);
 
+  const historyEnabled = useHistoryEnabled();
+  const { record } = useRecordShortcut();
   const { data } = useQuery({ queryKey: ["shortcuts"], queryFn: fetchShortcuts });
   const allShortcuts = data?.shortcuts ?? [];
 
-  const q = value.trim().toLowerCase();
-  const matches: ShortcutView[] = q.length >= 1
-    ? allShortcuts.filter((s) => s.name.toLowerCase().includes(q)).slice(0, 6)
-    : [];
+  // History is fetched once the field is focused. It auto-focuses on mount, so in
+  // practice this runs right after the first paint, never in the render path.
+  const [historyWanted, setHistoryWanted] = useState(false);
+  const { data: historyData } = useQuery({
+    queryKey: ["history"],
+    queryFn: fetchHistory,
+    enabled: historyWanted && historyEnabled,
+  });
+  const entries = historyEnabled ? historyData?.entries : undefined;
 
-  const open = matches.length > 0 && !dismissed;
+  const q = value.trim();
+  const { shortcuts: shortcutMatches, history: historyMatches } = useMemo(
+    () => rankSearch(q, allShortcuts, entries ?? [], Date.now()),
+    [q, allShortcuts, entries],
+  );
+  const total = shortcutMatches.length + historyMatches.length;
 
-  // Reset active index when matches change.
-  useEffect(() => { setActiveIndex(-1); }, [matches.length]);
+  const open = total > 0 && !dismissed;
+
+  // Reset the highlight when the query or the result count changes.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: q and total are the triggers
+  useEffect(() => { setActiveIndex(-1); }, [total, q]);
 
   useEffect(() => {
     inputRef.current?.focus();
@@ -59,6 +84,7 @@ export function SearchBar() {
 
   function onInputFocus() {
     setDismissed(false);
+    setHistoryWanted(true);
   }
 
   function onInputBlur(e: React.FocusEvent<HTMLInputElement>) {
@@ -69,6 +95,8 @@ export function SearchBar() {
   }
 
   function launch(shortcut: ShortcutView) {
+    // record() also refreshes the history query, harmless when the page navigates away.
+    void record(shortcut.id);
     if (shortcut.kind === "utility") {
       openModalById(shortcut.target);
     } else if (shortcut.kind === "url") {
@@ -79,11 +107,23 @@ export function SearchBar() {
     setValue("");
   }
 
+  function openHistory(item: HistoryResult) {
+    // Defence in depth: only ever navigate to http(s), whatever the daemon sent.
+    if (item.kind === "url" && !isHttpUrl(item.value)) return;
+    if (historyEnabled) void recordHistory(item);
+    window.location.assign(item.kind === "url" ? item.value : googleSearchUrl(item.value));
+  }
+
+  function activate(index: number) {
+    if (index < shortcutMatches.length) launch(shortcutMatches[index]);
+    else openHistory(historyMatches[index - shortcutMatches.length]);
+  }
+
   function onInputKeyDown(e: React.KeyboardEvent<HTMLInputElement>) {
     if (!open) return;
     if (e.key === "ArrowDown") {
       e.preventDefault();
-      setActiveIndex((i) => Math.min(i + 1, matches.length - 1));
+      setActiveIndex((i) => Math.min(i + 1, total - 1));
     } else if (e.key === "ArrowUp") {
       e.preventDefault();
       setActiveIndex((i) => Math.max(i - 1, -1));
@@ -96,17 +136,25 @@ export function SearchBar() {
     event.preventDefault();
     const trimmed = value.trim();
     if (!trimmed) return;
-    // If a shortcut row is highlighted, launch it instead of searching.
-    if (activeIndex >= 0 && matches[activeIndex]) {
-      launch(matches[activeIndex]);
+    // If a row is highlighted, open it instead of searching.
+    if (open && activeIndex >= 0 && activeIndex < total) {
+      activate(activeIndex);
       return;
     }
-    // If there's exactly one match and nothing is explicitly highlighted, launch it.
-    if (matches.length === 1) {
-      launch(matches[0]);
+    const resolution = resolveSearch(trimmed);
+    // Exactly one shortcut match (history rows do not count) whose name really contains
+    // the query launches, unless the entry is clearly a URL.
+    if (
+      open &&
+      resolution.kind === "query" &&
+      shortcutMatches.length === 1 &&
+      nameContains(shortcutMatches[0], trimmed)
+    ) {
+      launch(shortcutMatches[0]);
       return;
     }
-    window.location.assign(resolveSearch(trimmed).url);
+    if (historyEnabled) void recordTyped(resolution, trimmed);
+    window.location.assign(resolution.url);
   }
 
   const rect = open ? formRef.current?.getBoundingClientRect() : null;
@@ -155,11 +203,14 @@ export function SearchBar() {
           ref={dropdownRef}
           className="overflow-hidden rounded-b-2xl border border-border border-t-0 bg-background/95 shadow-lg backdrop-blur-sm"
         >
-          {matches.map((shortcut, i) => (
+          {shortcutMatches.map((shortcut, i) => (
             <button
               key={shortcut.id}
               type="button"
-              onMouseDown={(e) => { e.preventDefault(); launch(shortcut); }}
+              onMouseDown={(e) => {
+                e.preventDefault();
+                launch(shortcut);
+              }}
               onMouseEnter={() => setActiveIndex(i)}
               className={`flex w-full items-center gap-3 px-4 py-2.5 text-left text-sm transition-colors last:rounded-b-2xl ${
                 i === activeIndex ? "bg-foreground/[0.07]" : "hover:bg-foreground/[0.04]"
@@ -179,6 +230,32 @@ export function SearchBar() {
               </kbd>
             </button>
           ))}
+          {historyMatches.map((item, j) => {
+            const i = shortcutMatches.length + j;
+            const Icon = item.kind === "url" ? Clock : Search;
+            return (
+              <button
+                key={`${item.kind}:${item.value}`}
+                type="button"
+                onMouseDown={(e) => {
+                  e.preventDefault();
+                  openHistory(item);
+                }}
+                onMouseEnter={() => setActiveIndex(i)}
+                className={`flex w-full items-center gap-3 px-4 py-2 text-left text-sm transition-colors last:rounded-b-2xl ${
+                  i === activeIndex ? "bg-foreground/[0.07]" : "hover:bg-foreground/[0.04]"
+                } ${j === 0 && shortcutMatches.length > 0 ? "border-border border-t" : ""}`}
+              >
+                <span className="grid size-7 shrink-0 place-items-center">
+                  <Icon className="size-3.5 text-muted-foreground/70" aria-hidden />
+                </span>
+                <span className="flex-1 truncate text-foreground/90">{item.value}</span>
+                <kbd className="shrink-0 rounded border border-border bg-foreground/[0.05] px-1.5 py-0.5 font-mono text-[0.65rem] text-muted-foreground/60">
+                  ↵
+                </kbd>
+              </button>
+            );
+          })}
         </div>,
         document.body,
       )}

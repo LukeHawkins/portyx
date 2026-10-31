@@ -217,6 +217,12 @@ export function validateSettingsPatch(body: unknown): SettingsPatch {
         patch.overlayOpacity = op;
         break;
       }
+      case "searchHistory":
+        if (typeof body.searchHistory !== "boolean") {
+          throw new ValidationError("searchHistory must be a boolean");
+        }
+        patch.searchHistory = body.searchHistory;
+        break;
       default:
         throw new ValidationError(`unknown settings field: ${key}`);
     }

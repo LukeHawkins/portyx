@@ -12,6 +12,9 @@ import type {
 } from "@shared";
 import { createMutex, type Mutex } from "./mutex";
 
+/** Called after a settings change is persisted, with the settings before and after. */
+export type SettingsListener = (prev: Settings, next: Settings) => void | Promise<void>;
+
 /** Validated input for pinning a service — the route assembles the `ServicePin`. */
 export interface ServicePinInput {
   port: number;
@@ -86,6 +89,7 @@ export function defaultConfig(): PortyxConfig {
         baseUrl: "",
       },
       overlayOpacity: 1,
+      searchHistory: true,
     },
   };
 }
@@ -98,6 +102,18 @@ export function defaultConfigDir(): string {
   return (
     process.env.PORTYX_CONFIG_DIR ?? join(homedir(), "Library", "Application Support", "portyx")
   );
+}
+
+/**
+ * Write a JSON document atomically (temp file + rename) so a crash mid-write can
+ * never leave a truncated file. The temp name is unique so two concurrent writes
+ * never share (and clobber) one temp file before their renames; last writer wins.
+ */
+export async function writeJsonAtomic(dir: string, file: string, data: unknown): Promise<void> {
+  await mkdir(dir, { recursive: true });
+  const tmp = `${file}.${process.pid}.${Math.random().toString(36).slice(2)}.tmp`;
+  await writeFile(tmp, `${JSON.stringify(data, null, 2)}\n`, "utf8");
+  await rename(tmp, file);
 }
 
 /** A persisted document is untrusted: any field may be missing or stale-schema. */
@@ -170,6 +186,8 @@ function withDefaults(parsed: PersistedConfig): PortyxConfig {
       intervals: { ...d.settings.intervals, ...s.intervals },
       gateway: { ...d.settings.gateway, ...s.gateway },
       overlayOpacity: s.overlayOpacity ?? d.settings.overlayOpacity,
+      searchHistory:
+        typeof s.searchHistory === "boolean" ? s.searchHistory : d.settings.searchHistory,
     },
   };
 }
@@ -188,6 +206,7 @@ export function mergeSettings(current: Settings, patch: SettingsPatch): Settings
     intervals: { ...current.intervals, ...patch.intervals },
     gateway: { ...current.gateway, ...patch.gateway },
     overlayOpacity: patch.overlayOpacity ?? current.overlayOpacity,
+    searchHistory: patch.searchHistory ?? current.searchHistory,
   };
 }
 
@@ -205,6 +224,7 @@ export class ConfigStore {
   private readonly mutate: Mutex = createMutex();
   // Post-write observers (the backup service). Fire-and-forget: they can never block or fail a write.
   private readonly listeners = new Set<(config: PortyxConfig) => void>();
+  private readonly settingsListeners: SettingsListener[] = [];
 
   constructor(dir: string = defaultConfigDir()) {
     this.dir = dir;
@@ -226,12 +246,7 @@ export class ConfigStore {
 
   /** Persist a full config document atomically and refresh the cache. */
   async write(config: PortyxConfig): Promise<void> {
-    await mkdir(this.dir, { recursive: true });
-    // Unique temp name so two concurrent writes never share (and clobber) one
-    // temp file before their renames; rename is atomic, last writer wins.
-    const tmp = `${this.file}.${process.pid}.${Math.random().toString(36).slice(2)}.tmp`;
-    await writeFile(tmp, `${JSON.stringify(config, null, 2)}\n`, "utf8");
-    await rename(tmp, this.file);
+    await writeJsonAtomic(this.dir, this.file, config);
     this.cache = config;
     for (const listener of this.listeners) {
       try {
@@ -256,11 +271,22 @@ export class ConfigStore {
    */
   replaceWith(build: (current: PortyxConfig) => PortyxConfig | null): Promise<PortyxConfig | null> {
     return this.mutate(async () => {
-      const next = build(await this.read());
+      const current = await this.read();
+      const next = build(current);
       if (next === null) return null;
       await this.write(next);
+      // Import and restore change settings too (e.g. searchHistory off clears the history).
+      for (const listener of this.settingsListeners) await listener(current.settings, next.settings);
       return next;
     });
+  }
+
+  /**
+   * Register a listener run after every settings change is persisted (before the
+   * patch resolves), with the old and new settings. No polling.
+   */
+  onSettingsChange(listener: SettingsListener): void {
+    this.settingsListeners.push(listener);
   }
 
   /** Merge a validated settings patch and persist, returning the new config. */
@@ -272,6 +298,7 @@ export class ConfigStore {
         settings: mergeSettings(current.settings, patch),
       };
       await this.write(next);
+      for (const listener of this.settingsListeners) await listener(current.settings, next.settings);
       return next;
     });
   }
