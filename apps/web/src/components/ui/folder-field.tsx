@@ -1,12 +1,14 @@
 import { isAbsoluteFolderPath } from "@shared";
 import { useMutation } from "@tanstack/react-query";
+import { canSave, SaveButton } from "@web/components/ui/save-button";
 import { focusRing, inputCls } from "@web/components/ui/settings-primitives";
 import { chooseFolder } from "@web/lib/api";
 import { type FormEvent, type ReactNode, useState } from "react";
 
 /**
- * A folder path field: text input plus a native "Choose…" button. Enter saves the typed path.
- * An empty field saves `null`. Remount it (`key`) to follow a value saved elsewhere.
+ * A folder path field: text input, a native "Choose…" button and a Save button. Save (and Enter)
+ * work only for a changed, valid path with no save in flight (`canSave`). A chosen folder saves
+ * at once. An empty field saves `null`. Remount it (`key`) to follow a value saved elsewhere.
  */
 export function FolderField({
   id,
@@ -16,6 +18,7 @@ export function FolderField({
   hint,
   validate,
   error: outerError,
+  pending = false,
   onSave,
   children,
 }: {
@@ -30,18 +33,27 @@ export function FolderField({
   validate?: (path: string | null) => string | null;
   /** An error from the caller (for example a failed save). */
   error?: string | null;
+  /** A save started by the caller is in flight. FolderField also blocks a repeat of the path it just sent. */
+  pending?: boolean;
   onSave: (path: string | null) => void;
-  /** Extra form content under the field, for example a submit button. */
+  /** Extra content beside the Save button, for example a status line. */
   children?: ReactNode;
 }) {
   const [text, setText] = useState(value ?? "");
-  const [error, setError] = useState<string | null>(null);
+  const [chooseError, setChooseError] = useState<string | null>(null);
+  // The path just sent. Blocks a repeat save while the caller's save is in flight.
+  const [sent, setSent] = useState<string | null | undefined>(undefined);
 
-  function save(next: string | null) {
-    const problem = validate?.(next) ?? null;
-    setError(problem);
-    if (problem) return;
-    onSave(next);
+  const next = text.trim() || null;
+  const dirty = next !== (value?.trim() || null) && (next !== sent || !!outerError);
+  const problem = validate?.(next) ?? null;
+  // Show the validation text only once the user has changed something.
+  const shownProblem = dirty ? problem : null;
+
+  function save(path: string | null) {
+    if (validate?.(path)) return;
+    setSent(path);
+    onSave(path);
   }
 
   const choose = useMutation({
@@ -49,17 +61,21 @@ export function FolderField({
     onSuccess: ({ path }) => {
       if (path === null) return; // cancelled: do nothing
       setText(path);
-      save(path);
+      const bad = validate?.(path) ?? null;
+      setChooseError(bad);
+      if (!bad && path !== (value?.trim() || null)) save(path);
     },
-    onError: (e) => setError(e instanceof Error ? e.message : "Could not open the folder dialog."),
+    onError: (e) =>
+      setChooseError(e instanceof Error ? e.message : "Could not open the folder dialog."),
   });
 
   function submit(e: FormEvent) {
     e.preventDefault();
-    save(text.trim() || null);
+    if (!canSave({ dirty, valid: !problem, pending })) return;
+    save(next);
   }
 
-  const shown = error ?? outerError ?? null;
+  const shown = shownProblem ?? chooseError ?? outerError ?? null;
 
   return (
     <form onSubmit={submit} className="flex flex-col gap-1.5">
@@ -70,7 +86,11 @@ export function FolderField({
         <input
           id={id}
           value={text}
-          onChange={(e) => setText(e.target.value)}
+          onChange={(e) => {
+            setText(e.target.value);
+            setSent(undefined);
+            setChooseError(null);
+          }}
           placeholder={placeholder}
           spellCheck={false}
           className={inputCls}
@@ -90,7 +110,10 @@ export function FolderField({
           {shown}
         </p>
       )}
-      {children}
+      <div className="flex items-center justify-between gap-3">
+        <div>{children}</div>
+        <SaveButton dirty={dirty} valid={!problem} pending={pending} />
+      </div>
     </form>
   );
 }

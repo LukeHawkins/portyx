@@ -10,7 +10,7 @@ export const inputCls =
 
 /** The accent button class for the primary action of a settings section. */
 export const primaryBtnCls =
-  "rounded-lg bg-accent/90 px-3 py-1.5 font-medium text-accent-foreground text-sm transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50 disabled:opacity-40";
+  "rounded-lg bg-accent/90 px-3 py-1.5 font-medium text-accent-foreground text-sm transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-accent/90";
 
 /** Small section header, matches the tile TileHeader label style. */
 export function SectionLabel({ children }: { children: ReactNode }) {

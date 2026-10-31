@@ -168,16 +168,12 @@ export function SettingsBackupSection({ configData }: { configData: PortyxConfig
                 : "Save failed"
               : null
           }
+          pending={dirMutation.isPending}
           onSave={(path) => dirMutation.mutate({ backupDir: path })}
         >
-          <div className="flex items-center justify-between gap-3">
-            <p role="status" className="text-[0.65rem] text-muted-foreground/70">
-              {backupStatusText(status.data)}
-            </p>
-            <button type="submit" disabled={dirMutation.isPending} className={primaryBtnCls}>
-              {dirMutation.isPending ? "Saving…" : "Save"}
-            </button>
-          </div>
+          <p role="status" className="text-[0.65rem] text-muted-foreground/70">
+            {backupStatusText(status.data)}
+          </p>
         </FolderField>
       </div>
     </div>

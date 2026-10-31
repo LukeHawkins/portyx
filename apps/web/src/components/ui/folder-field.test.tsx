@@ -88,3 +88,60 @@ test("validate blocks the save and shows its error", () => {
   expect(saves).toEqual([]);
   expect(screen.getByRole("alert").textContent).toBe("bad path");
 });
+
+const saveBtn = () => screen.getByRole("button", { name: /^Sav/ }) as HTMLButtonElement;
+const type = (v: string) =>
+  fireEvent.change(screen.getByLabelText<HTMLInputElement>("Folder"), { target: { value: v } });
+
+test("Save is disabled when unchanged, and Enter saves nothing", () => {
+  const saves = mount("/old");
+  expect(saveBtn().disabled).toBe(true);
+  fireEvent.submit(screen.getByLabelText("Folder"));
+  expect(saves).toEqual([]);
+});
+
+test("Save is enabled after a change and disables when the saved value is typed back", () => {
+  mount("/old");
+  type("/new");
+  expect(saveBtn().disabled).toBe(false);
+  type(" /old ");
+  expect(saveBtn().disabled).toBe(true);
+});
+
+test("Save is disabled for an invalid path", () => {
+  const saves = mount(null, (p) => (p ? "bad path" : null));
+  type("x");
+  expect(saveBtn().disabled).toBe(true);
+  fireEvent.submit(screen.getByLabelText("Folder"));
+  expect(saves).toEqual([]);
+});
+
+test("Save is disabled while the caller's save is pending", () => {
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <FolderField id="f" label="Folder" value="/old" pending onSave={() => {}} />
+    </QueryClientProvider>,
+  );
+  type("/new");
+  expect(saveBtn().disabled).toBe(true);
+  expect(saveBtn().textContent).toBe("Saving…");
+});
+
+test("Save blocks a repeat of the path just sent", () => {
+  const saves = mount("/old");
+  type("/new");
+  fireEvent.click(saveBtn());
+  expect(saves).toEqual(["/new"]);
+  expect(saveBtn().disabled).toBe(true);
+  fireEvent.submit(screen.getByLabelText("Folder"));
+  expect(saves).toEqual(["/new"]);
+});
+
+test("Choose… of the saved folder does not save again", async () => {
+  const restore = stubFetch(() => json({ path: "/old" }));
+  const saves = mount("/old");
+  fireEvent.click(screen.getByRole("button", { name: "Choose…" }));
+  await new Promise((r) => setTimeout(r, 50));
+  expect(saves).toEqual([]);
+  restore();
+});

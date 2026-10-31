@@ -1,7 +1,7 @@
 import { afterAll, afterEach, beforeAll, expect, mock, test } from "bun:test";
 import type { PortyxConfig } from "@shared";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { SettingsDialog } from "@web/components/settings-dialog";
 
 afterEach(cleanup);
@@ -171,4 +171,94 @@ test("intervals form rejects above-ceiling hot-loop values — no PATCH is sent"
     ([, opts]) => (opts as RequestInit | undefined)?.method === "PATCH",
   );
   expect(patchCalls).toHaveLength(0);
+});
+
+// ---- Save button rule: enabled only for a changed, valid value with no save in flight ----
+
+function weatherSave() {
+  const form = screen.getByLabelText("Latitude").closest("form") as HTMLFormElement;
+  return {
+    form,
+    button: within(form).getByRole("button", { name: /^Sav/ }) as HTMLButtonElement,
+  };
+}
+const change = (label: string, value: string) =>
+  fireEvent.change(screen.getByLabelText(label), { target: { value } });
+const patchCalls = () =>
+  fetchStub.mock.calls.filter(([, o]) => (o as RequestInit | undefined)?.method === "PATCH");
+
+test("weather Save is disabled when nothing changed, and Enter sends nothing", () => {
+  fetchStub.mockClear();
+  renderDialog();
+  const { form, button } = weatherSave();
+  expect(button.disabled).toBe(true);
+  fireEvent.submit(form);
+  expect(patchCalls()).toHaveLength(0);
+});
+
+test("weather Save is enabled after a change", () => {
+  renderDialog();
+  change("Label", "Paris");
+  expect(weatherSave().button.disabled).toBe(false);
+});
+
+test("weather Save disables again when the saved value is typed back", () => {
+  renderDialog();
+  change("Label", "Paris");
+  change("Label", "London");
+  expect(weatherSave().button.disabled).toBe(true);
+});
+
+test("weather Save treats 51.50740 as the saved 51.5074 (normalised numbers)", () => {
+  renderDialog();
+  change("Latitude", " 51.50740 ");
+  expect(weatherSave().button.disabled).toBe(true);
+});
+
+test("weather Save is disabled for an invalid value", () => {
+  fetchStub.mockClear();
+  renderDialog();
+  change("Latitude", "abc");
+  const { form, button } = weatherSave();
+  expect(button.disabled).toBe(true);
+  fireEvent.submit(form);
+  change("Latitude", "");
+  expect(weatherSave().button.disabled).toBe(true);
+  change("Latitude", "51.5074");
+  change("Label", "   ");
+  expect(weatherSave().button.disabled).toBe(true);
+  expect(patchCalls()).toHaveLength(0);
+});
+
+test("weather Save is disabled while the PATCH is pending, then matches the saved value", async () => {
+  let finish: (r: Response) => void = () => {};
+  const saved = {
+    ...defaultConfig,
+    settings: { ...defaultConfig.settings, location: { lat: 48.85, lon: 2.35, label: "Paris" } },
+  };
+  const orig = fetchStub.getMockImplementation();
+  fetchStub.mockImplementation((url: string, opts?: RequestInit) => {
+    if (opts?.method === "PATCH") return new Promise<Response>((r) => (finish = r));
+    return (orig as (u: string, o?: RequestInit) => Promise<Response>)(url, opts);
+  });
+  renderDialog();
+  change("Label", "Paris");
+  change("Latitude", "48.85");
+  change("Longitude", "2.35");
+  const { form } = weatherSave();
+  expect(weatherSave().button.disabled).toBe(false);
+  fireEvent.submit(form);
+  await waitFor(() => expect(weatherSave().button.disabled).toBe(true));
+  expect(weatherSave().button.textContent).toBe("Saving…");
+  fireEvent.submit(form);
+  expect(patchCalls()).toHaveLength(1);
+  finish(
+    new Response(JSON.stringify(saved), {
+      status: 200,
+      headers: { "content-type": "application/json" },
+    }),
+  );
+  await waitFor(() => expect(weatherSave().button.textContent).toBe("Save"));
+  expect(weatherSave().button.disabled).toBe(true);
+  fetchStub.mockImplementation(orig as never);
 });

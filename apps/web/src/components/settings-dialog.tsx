@@ -3,21 +3,13 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { BackgroundSection } from "@web/components/settings-background-section";
 import { SettingsBackupSection } from "@web/components/settings-backup-section";
 import { SettingsSearchSection } from "@web/components/settings-search-section";
-import { inputCls, primaryBtnCls, SectionLabel } from "@web/components/ui/settings-primitives";
+import { canSave, SaveButton } from "@web/components/ui/save-button";
+import { inputCls, SectionLabel } from "@web/components/ui/settings-primitives";
 import { ToggleRow } from "@web/components/ui/toggle-row";
 import { detectLocation, fetchConfig, patchConfig } from "@web/lib/api";
 import { useUiStore } from "@web/store/ui";
 import { Check, ChevronDown, X } from "lucide-react";
 import { type FormEvent, useEffect, useRef, useState } from "react";
-
-/** The primary save button used across settings sections. */
-function SaveButton({ pending }: { pending?: boolean }) {
-  return (
-    <button type="submit" disabled={pending} className={primaryBtnCls}>
-      {pending ? "Saving…" : "Save"}
-    </button>
-  );
-}
 
 /** Display name — saved on submit. */
 function DisplayNameSection({
@@ -31,8 +23,11 @@ function DisplayNameSection({
 }) {
   const [name, setName] = useState(configData?.settings.displayName ?? "");
 
+  const dirty = name.trim() !== (configData?.settings.displayName ?? "").trim();
+
   function onSubmit(e: FormEvent) {
     e.preventDefault();
+    if (!canSave({ dirty, pending })) return;
     onPatch({ displayName: name.trim() });
   }
 
@@ -48,7 +43,7 @@ function DisplayNameSection({
           className={inputCls}
         />
         <div className="flex justify-end">
-          <SaveButton pending={pending} />
+          <SaveButton dirty={dirty} pending={pending} />
         </div>
       </form>
     </div>
@@ -133,11 +128,16 @@ function LocationSection({
     }
   }
 
+  // Compare normalised values: trimmed label, parsed numbers ("50.12" equals "50.120").
+  const latNum = lat.trim() === "" ? Number.NaN : Number(lat);
+  const lonNum = lon.trim() === "" ? Number.NaN : Number(lon);
+  const locValid = Number.isFinite(latNum) && Number.isFinite(lonNum) && label.trim() !== "";
+  const locDirty =
+    label.trim() !== (loc?.label ?? "") || latNum !== loc?.lat || lonNum !== loc?.lon;
+
   function submit(e: FormEvent) {
     e.preventDefault();
-    const latNum = Number(lat);
-    const lonNum = Number(lon);
-    if (!Number.isFinite(latNum) || !Number.isFinite(lonNum) || !label.trim()) return;
+    if (!canSave({ dirty: locDirty, valid: locValid, pending })) return;
     onPatch({ location: { label: label.trim(), lat: latNum, lon: lonNum } });
   }
 
@@ -202,7 +202,7 @@ function LocationSection({
               </div>
             </div>
             <div className="flex justify-end pt-1">
-              <SaveButton pending={pending} />
+              <SaveButton dirty={locDirty} valid={locValid} pending={pending} />
             </div>
           </form>
         )}
@@ -226,16 +226,20 @@ function IntervalsSection({
   const [nowPlaying, setNowPlaying] = useState(iv ? String(iv.nowPlaying / 1000) : "2");
   const [weather, setWeather] = useState(iv ? String(iv.weather / 1000) : "900");
 
+  const toMs = (v: string) => (v.trim() === "" ? Number.NaN : Number(v) * 1000);
+  const svcMs = toMs(services);
+  const npMs = toMs(nowPlaying);
+  const wxMs = toMs(weather);
+  // Mirror the daemon's bounds (config-validation.ts) so a bad value is caught
+  // here rather than bouncing off a 400: 1s floor for all, 5min ceiling for the
+  // hot loops, 6h for weather.
+  const inRange = (ms: number, max: number) => Number.isFinite(ms) && ms >= 1000 && ms <= max;
+  const ivValid = inRange(svcMs, 300_000) && inRange(npMs, 300_000) && inRange(wxMs, 21_600_000);
+  const ivDirty = svcMs !== iv?.services || npMs !== iv?.nowPlaying || wxMs !== iv?.weather;
+
   function submit(e: FormEvent) {
     e.preventDefault();
-    const svcMs = Number(services) * 1000;
-    const npMs = Number(nowPlaying) * 1000;
-    const wxMs = Number(weather) * 1000;
-    // Mirror the daemon's bounds (config-validation.ts) so a bad value is caught
-    // here rather than bouncing off a 400: 1s floor for all, 5min ceiling for the
-    // hot loops, 6h for weather.
-    const inRange = (ms: number, max: number) => Number.isFinite(ms) && ms >= 1000 && ms <= max;
-    if (!inRange(svcMs, 300_000) || !inRange(npMs, 300_000) || !inRange(wxMs, 21_600_000)) return;
+    if (!canSave({ dirty: ivDirty, valid: ivValid, pending })) return;
     onPatch({ intervals: { services: svcMs, nowPlaying: npMs, weather: wxMs } });
   }
 
@@ -276,7 +280,7 @@ function IntervalsSection({
           1 s minimum. Max 300 s for services / now playing, 6 h for weather.
         </p>
         <div className="flex justify-end">
-          <SaveButton pending={pending} />
+          <SaveButton dirty={ivDirty} valid={ivValid} pending={pending} />
         </div>
       </form>
     </div>
@@ -295,17 +299,14 @@ function GatewaySection({
 }) {
   const [baseUrl, setBaseUrl] = useState(configData?.settings.gateway.baseUrl ?? "");
 
+  const trimmed = baseUrl.trim();
+  // Empty = use same-origin proxy (Vite dev proxy / daemon prod proxy).
+  const gwValid = trimmed === "" || URL.canParse(trimmed);
+  const gwDirty = trimmed !== (configData?.settings.gateway.baseUrl ?? "").trim();
+
   function submit(e: FormEvent) {
     e.preventDefault();
-    const trimmed = baseUrl.trim();
-    // Empty = use same-origin proxy (Vite dev proxy / daemon prod proxy).
-    if (trimmed) {
-      try {
-        new URL(trimmed);
-      } catch {
-        return;
-      }
-    }
+    if (!canSave({ dirty: gwDirty, valid: gwValid, pending })) return;
     onPatch({ gateway: { baseUrl: trimmed } });
   }
 
@@ -326,7 +327,7 @@ function GatewaySection({
           />
         </div>
         <div className="flex justify-end">
-          <SaveButton pending={pending} />
+          <SaveButton dirty={gwDirty} valid={gwValid} pending={pending} />
         </div>
       </form>
     </div>
