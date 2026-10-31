@@ -1,5 +1,7 @@
 import type { BackupStatus, PortyxConfig } from "@shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { FolderField } from "@web/components/ui/folder-field";
+import { primaryBtnCls, SectionLabel } from "@web/components/ui/settings-primitives";
 import {
   CONFIG_EXPORT_URL,
   fetchBackupStatus,
@@ -7,16 +9,10 @@ import {
   importConfig,
   patchConfig,
 } from "@web/lib/api";
-import { type FormEvent, useEffect, useRef, useState } from "react";
-
-const inputCls =
-  "w-full rounded-lg border border-border bg-foreground/[0.04] px-2.5 py-1.5 text-foreground text-sm placeholder:text-muted-foreground focus-visible:border-accent/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/30";
+import { useRef, useState } from "react";
 
 const secondaryBtnCls =
   "rounded-lg border border-border bg-foreground/[0.04] px-3 py-1.5 text-foreground text-sm transition-colors hover:bg-foreground/[0.08] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50 disabled:opacity-40";
-
-const primaryBtnCls =
-  "rounded-lg bg-accent/90 px-3 py-1.5 font-medium text-accent-foreground text-sm transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50 disabled:opacity-40";
 
 /** One line that says how the automatic backup is doing. */
 export function backupStatusText(status: BackupStatus | undefined): string {
@@ -35,14 +31,10 @@ export function SettingsBackupSection({ configData }: { configData: PortyxConfig
   const [pendingFile, setPendingFile] = useState<File | null>(null);
   const [issues, setIssues] = useState<string[]>([]);
   const [message, setMessage] = useState<string | null>(null);
-  const [dir, setDir] = useState(configData?.settings.backupDir ?? "");
-  const [dirError, setDirError] = useState<string | null>(null);
 
   const status = useQuery({ queryKey: ["backup-status"], queryFn: fetchBackupStatus });
 
-  // Pick up a folder saved elsewhere (another tab, or an import).
-  const savedDir = configData?.settings.backupDir ?? "";
-  useEffect(() => setDir(savedDir), [savedDir]);
+  const savedDir = configData?.settings.backupDir ?? null;
 
   const importMutation = useMutation({
     mutationFn: importConfig,
@@ -77,24 +69,15 @@ export function SettingsBackupSection({ configData }: { configData: PortyxConfig
     setPendingFile(file);
   }
 
-  function onSaveDir(e: FormEvent) {
-    e.preventDefault();
-    const value = dir.trim();
-    if (value && !value.startsWith("/")) {
-      setDirError("Use an absolute path that starts with /");
-      return;
-    }
-    setDirError(null);
-    dirMutation.mutate({ backupDir: value || null });
+  function validateDir(path: string | null): string | null {
+    return path && !path.startsWith("/") ? "Use an absolute path that starts with /" : null;
   }
 
   const importFailed = importMutation.isError;
 
   return (
     <div>
-      <p className="mb-3 font-medium text-[0.6rem] uppercase tracking-[0.18em] text-muted-foreground/80">
-        Backup
-      </p>
+      <SectionLabel>Backup</SectionLabel>
 
       <div className="flex flex-wrap gap-2">
         {/* A plain link: the daemon sends Content-Disposition, so every browser downloads it. */}
@@ -173,36 +156,34 @@ export function SettingsBackupSection({ configData }: { configData: PortyxConfig
         </p>
       )}
 
-      <form onSubmit={onSaveDir} className="mt-4 flex flex-col gap-2">
-        <label htmlFor="settings-backup-dir" className="text-xs font-medium text-muted-foreground">
-          Backup folder
-        </label>
-        <input
+      <div className="mt-4">
+        {/* key: remount so the field follows a folder saved elsewhere (another tab, or an import) */}
+        <FolderField
+          key={savedDir ?? ""}
           id="settings-backup-dir"
-          value={dir}
-          onChange={(e) => setDir(e.target.value)}
+          label="Backup folder"
+          value={savedDir}
           placeholder="/Users/you/Cloud/portyx (empty = off)"
-          className={inputCls}
-        />
-        {dirError && (
-          <p role="alert" className="text-destructive text-sm">
-            {dirError}
-          </p>
-        )}
-        {dirMutation.isError && (
-          <p role="alert" className="text-destructive text-sm">
-            {dirMutation.error instanceof Error ? dirMutation.error.message : "Save failed"}
-          </p>
-        )}
-        <div className="flex items-center justify-between gap-3">
-          <p role="status" className="text-[0.65rem] text-muted-foreground/70">
-            {backupStatusText(status.data)}
-          </p>
-          <button type="submit" disabled={dirMutation.isPending} className={primaryBtnCls}>
-            {dirMutation.isPending ? "Saving…" : "Save"}
-          </button>
-        </div>
-      </form>
+          validate={validateDir}
+          error={
+            dirMutation.isError
+              ? dirMutation.error instanceof Error
+                ? dirMutation.error.message
+                : "Save failed"
+              : null
+          }
+          onSave={(path) => dirMutation.mutate({ backupDir: path })}
+        >
+          <div className="flex items-center justify-between gap-3">
+            <p role="status" className="text-[0.65rem] text-muted-foreground/70">
+              {backupStatusText(status.data)}
+            </p>
+            <button type="submit" disabled={dirMutation.isPending} className={primaryBtnCls}>
+              {dirMutation.isPending ? "Saving…" : "Save"}
+            </button>
+          </div>
+        </FolderField>
+      </div>
     </div>
   );
 }

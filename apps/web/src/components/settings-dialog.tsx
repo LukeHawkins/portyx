@@ -3,33 +3,17 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { BackgroundSection } from "@web/components/settings-background-section";
 import { SettingsBackupSection } from "@web/components/settings-backup-section";
 import { SettingsSearchSection } from "@web/components/settings-search-section";
+import { inputCls, primaryBtnCls, SectionLabel } from "@web/components/ui/settings-primitives";
 import { ToggleRow } from "@web/components/ui/toggle-row";
 import { detectLocation, fetchConfig, patchConfig } from "@web/lib/api";
 import { useUiStore } from "@web/store/ui";
 import { Check, ChevronDown, X } from "lucide-react";
 import { type FormEvent, useEffect, useRef, useState } from "react";
 
-/** Input field styled consistently with the rest of the dashboard. */
-const inputCls =
-  "w-full rounded-lg border border-border bg-foreground/[0.04] px-2.5 py-1.5 text-foreground text-sm placeholder:text-muted-foreground focus-visible:border-accent/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/30";
-
-/** Small section header — matches the tile TileHeader label style. */
-function SectionLabel({ children }: { children: React.ReactNode }) {
-  return (
-    <p className="mb-3 font-medium text-[0.6rem] uppercase tracking-[0.18em] text-muted-foreground/80">
-      {children}
-    </p>
-  );
-}
-
 /** The primary save button used across settings sections. */
 function SaveButton({ pending }: { pending?: boolean }) {
   return (
-    <button
-      type="submit"
-      disabled={pending}
-      className="rounded-lg bg-accent/90 px-3 py-1.5 font-medium text-accent-foreground text-sm transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50 disabled:opacity-40"
-    >
+    <button type="submit" disabled={pending} className={primaryBtnCls}>
       {pending ? "Saving…" : "Save"}
     </button>
   );
@@ -167,10 +151,10 @@ function LocationSection({
             {detectMutation.isPending
               ? "Detecting…"
               : detectMutation.isError
-              ? "Detection failed — check your connection."
-              : loc
-              ? loc.label
-              : "Detecting…"}
+                ? "Detection failed — check your connection."
+                : loc
+                  ? loc.label
+                  : "Detecting…"}
           </p>
         ) : (
           <form onSubmit={submit} className="flex flex-col gap-2">
@@ -438,12 +422,42 @@ function AdvancedSection({
 }
 
 const ACCENT_PRESETS: Array<AccentColor & { label: string; swatch: string }> = [
-  { label: "Cyan",    accent: "oklch(0.8 0.12 192)",  fg: "oklch(0.18 0.03 210)", swatch: "oklch(0.8 0.12 192)" },
-  { label: "Blue",    accent: "oklch(0.58 0.22 264)",  fg: "oklch(0.96 0.004 265)", swatch: "oklch(0.58 0.22 264)" },
-  { label: "Violet",  accent: "oklch(0.62 0.22 295)",  fg: "oklch(0.96 0.004 265)", swatch: "oklch(0.62 0.22 295)" },
-  { label: "Rose",    accent: "oklch(0.64 0.2 10)",    fg: "oklch(0.96 0.004 265)", swatch: "oklch(0.64 0.2 10)" },
-  { label: "Amber",   accent: "oklch(0.76 0.16 72)",   fg: "oklch(0.18 0.03 210)", swatch: "oklch(0.76 0.16 72)" },
-  { label: "Emerald", accent: "oklch(0.72 0.18 155)",  fg: "oklch(0.18 0.03 210)", swatch: "oklch(0.72 0.18 155)" },
+  {
+    label: "Cyan",
+    accent: "oklch(0.8 0.12 192)",
+    fg: "oklch(0.18 0.03 210)",
+    swatch: "oklch(0.8 0.12 192)",
+  },
+  {
+    label: "Blue",
+    accent: "oklch(0.58 0.22 264)",
+    fg: "oklch(0.96 0.004 265)",
+    swatch: "oklch(0.58 0.22 264)",
+  },
+  {
+    label: "Violet",
+    accent: "oklch(0.62 0.22 295)",
+    fg: "oklch(0.96 0.004 265)",
+    swatch: "oklch(0.62 0.22 295)",
+  },
+  {
+    label: "Rose",
+    accent: "oklch(0.64 0.2 10)",
+    fg: "oklch(0.96 0.004 265)",
+    swatch: "oklch(0.64 0.2 10)",
+  },
+  {
+    label: "Amber",
+    accent: "oklch(0.76 0.16 72)",
+    fg: "oklch(0.18 0.03 210)",
+    swatch: "oklch(0.76 0.16 72)",
+  },
+  {
+    label: "Emerald",
+    accent: "oklch(0.72 0.18 155)",
+    fg: "oklch(0.18 0.03 210)",
+    swatch: "oklch(0.72 0.18 155)",
+  },
 ];
 
 /** Accent colour picker — presets + default monochrome option. Saved to config.json. */
@@ -605,10 +619,7 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
 
           <div className="border-t border-border" />
 
-          <OverlaySection
-            configData={config.data}
-            onPatch={mutation.mutate}
-          />
+          <OverlaySection configData={config.data} onPatch={mutation.mutate} />
 
           <div className="border-t border-border" />
 

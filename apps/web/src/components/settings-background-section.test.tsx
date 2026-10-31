@@ -97,26 +97,6 @@ test("Choose… saves the chosen folder and clears the selected image", async ()
   restore();
 });
 
-test("Choose… cancelled does nothing", async () => {
-  const restore = stubFetch(() => json({ path: null }));
-  const patches = renderSection("image", { dir: "/old", wallpapers: [], error: null }, "/old");
-  fireEvent.click(screen.getByRole("button", { name: "Choose…" }));
-  await wait(50);
-  expect(patches).toEqual([]);
-  restore();
-});
-
-test("Choose… error shows inline and keeps the text field", async () => {
-  const restore = stubFetch(
-    () => new Response(JSON.stringify({ error: "dialog failed", code: "x" }), { status: 500 }),
-  );
-  renderSection("image", { dir: "/old", wallpapers: [], error: null }, "/old");
-  fireEvent.click(screen.getByRole("button", { name: "Choose…" }));
-  await waitFor(() => expect(screen.getByRole("alert")).toBeTruthy());
-  expect(screen.getByLabelText<HTMLInputElement>(/Image folder/).value).toBe("/old");
-  restore();
-});
-
 test("an empty path field saves null to go back to the default folder", () => {
   const patches = renderSection("image", { dir: "/old", wallpapers: [], error: null }, "/old");
   const input = screen.getByLabelText<HTMLInputElement>(/Image folder/);

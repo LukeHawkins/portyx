@@ -118,3 +118,18 @@ test("backupStatusText covers off, error and a healthy backup", () => {
     backupStatusText({ ...off, dir: "/b", lastBackupAt: "2026-10-31T10:00:00.000Z", count: 3 }),
   ).toContain("3 copies");
 });
+
+test("Choose… saves the chosen folder as backupDir", async () => {
+  const bodies: string[] = [];
+  const prev = globalThis.fetch;
+  globalThis.fetch = mock(async (url: string, init?: RequestInit) => {
+    if (String(url).endsWith("/api/system/choose-folder")) return Response.json({ path: "/b/dir" });
+    if (init?.method === "PATCH") bodies.push(String(init.body));
+    return String(url).endsWith("/api/config/backup") ? Response.json(off) : Response.json(config);
+  }) as unknown as typeof fetch;
+  mount();
+  fireEvent.click(screen.getByRole("button", { name: "Choose…" }));
+  await waitFor(() => expect(bodies).toEqual([JSON.stringify({ backupDir: "/b/dir" })]));
+  expect(screen.getByLabelText<HTMLInputElement>("Backup folder").value).toBe("/b/dir");
+  globalThis.fetch = prev;
+});

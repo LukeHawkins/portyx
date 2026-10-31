@@ -5,11 +5,13 @@ import {
   type PortyxConfig,
   type WallpaperDirError,
 } from "@shared";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { chooseFolder, fetchWallpapers, type patchConfig, wallpaperUrl } from "@web/lib/api";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { FolderField } from "@web/components/ui/folder-field";
+import { focusRing, SectionLabel } from "@web/components/ui/settings-primitives";
+import { fetchWallpapers, type patchConfig, wallpaperUrl } from "@web/lib/api";
 import { GRADIENT_CSS, GRADIENT_LABELS, SOLID_COLORS } from "@web/lib/backgrounds";
 import { Check } from "lucide-react";
-import { type FormEvent, useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 
 type Patch = Parameters<typeof patchConfig>[0];
 
@@ -18,11 +20,6 @@ const MODES: Array<{ mode: BackgroundMode; label: string }> = [
   { mode: "color", label: "Colour" },
   { mode: "image", label: "Image" },
 ];
-
-const focusRing = "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50";
-
-const inputCls =
-  "w-full rounded-lg border border-border bg-foreground/[0.04] px-2.5 py-1.5 text-foreground text-sm placeholder:text-muted-foreground focus-visible:border-accent/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/30";
 
 const DIR_ERROR_TEXT: Record<WallpaperDirError, string> = {
   not_found: "This folder does not exist. Choose another folder.",
@@ -51,7 +48,7 @@ function swatchCls(selected: boolean): string {
   }`;
 }
 
-/** Folder row: current path, editable path field, native "Choose…" button. */
+/** Folder row: the shared folder field. Only a different folder clears the selected image. */
 function FolderRow({
   savedDir,
   effectiveDir,
@@ -63,63 +60,22 @@ function FolderRow({
   effectiveDir: string | null;
   onPatch: (patch: Patch) => void;
 }) {
-  const [text, setText] = useState(savedDir ?? "");
-  const [error, setError] = useState<string | null>(null);
-
-  /** Save a folder. Only a different folder clears the selected image. */
   function save(next: string | null) {
     if (next === savedDir) return;
-    setError(null);
     onPatch(
       next === effectiveDir ? { wallpapersDir: next } : { wallpapersDir: next, wallpaper: null },
     );
   }
 
-  const choose = useMutation({
-    mutationFn: chooseFolder,
-    onSuccess: ({ path }) => {
-      if (path === null) return; // cancelled: do nothing
-      setText(path);
-      save(path);
-    },
-    onError: (e) => setError(e instanceof Error ? e.message : "Could not open the folder dialog."),
-  });
-
-  function submit(e: FormEvent) {
-    e.preventDefault();
-    save(text.trim() || null);
-  }
-
   return (
-    <form onSubmit={submit} className="flex flex-col gap-1.5">
-      <label htmlFor="settings-wallpapers-dir" className="text-muted-foreground text-xs">
-        Image folder (leave empty to use the default folder)
-      </label>
-      <div className="flex gap-2">
-        <input
-          id="settings-wallpapers-dir"
-          value={text}
-          onChange={(e) => setText(e.target.value)}
-          placeholder={effectiveDir ?? "/Users/you/Pictures/Wallpapers"}
-          spellCheck={false}
-          className={inputCls}
-        />
-        <button
-          type="button"
-          onClick={() => choose.mutate()}
-          disabled={choose.isPending}
-          className={`shrink-0 rounded-lg border border-border bg-foreground/[0.06] px-3 py-1.5 font-medium text-foreground text-sm transition-colors hover:bg-foreground/10 disabled:opacity-40 ${focusRing}`}
-        >
-          Choose…
-        </button>
-      </div>
-      <p className="text-[0.65rem] text-muted-foreground/60">Press Enter to save the path.</p>
-      {error && (
-        <p role="alert" className="text-destructive text-xs">
-          {error}
-        </p>
-      )}
-    </form>
+    <FolderField
+      id="settings-wallpapers-dir"
+      label="Image folder (leave empty to use the default folder)"
+      value={savedDir}
+      placeholder={effectiveDir ?? "/Users/you/Pictures/Wallpapers"}
+      hint="Press Enter to save the path."
+      onSave={save}
+    />
   );
 }
 
@@ -245,9 +201,7 @@ export function BackgroundSection({
 
   return (
     <div>
-      <p className="mb-3 font-medium text-[0.6rem] uppercase tracking-[0.18em] text-muted-foreground/80">
-        Background
-      </p>
+      <SectionLabel>Background</SectionLabel>
       <div className="flex flex-col gap-4">
         <fieldset
           aria-label="Background type"

@@ -1,5 +1,6 @@
 import type { PortyxConfig } from "@shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { SectionLabel } from "@web/components/ui/settings-primitives";
 import { ToggleRow } from "@web/components/ui/toggle-row";
 import { fetchConfig, patchConfig } from "@web/lib/api";
 import { clearHistory } from "@web/lib/history";
@@ -44,9 +45,7 @@ export function SettingsSearchSection() {
 
   return (
     <div>
-      <p className="mb-3 font-medium text-[0.6rem] uppercase tracking-[0.18em] text-muted-foreground/80">
-        Search
-      </p>
+      <SectionLabel>Search</SectionLabel>
       <ToggleRow label="Remember what I open and search" checked={enabled} onToggle={onToggle} />
       {confirming ? (
         <div className="mt-2 flex items-center justify-between gap-3 px-1">
