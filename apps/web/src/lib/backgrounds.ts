@@ -27,8 +27,8 @@ export const GRADIENT_CSS: Record<GradientPreset, string> = {
     radial-gradient(95% 80% at 105% 110%, oklch(0.42 0.04 255 / 0.8), transparent 60%),
     oklch(0.25 0.022 250)`,
   // Light fog: the airy, brightest preset, soft blue-silver with a cool mint haze.
-  mist: `radial-gradient(120% 90% at 80% -10%, oklch(0.68 0.06 225 / 0.85), transparent 62%),
-    radial-gradient(100% 85% at -10% 110%, oklch(0.6 0.07 195 / 0.8), transparent 60%),
+  mist: `radial-gradient(120% 90% at 80% -10%, oklch(0.62 0.06 225 / 0.85), transparent 62%),
+    radial-gradient(100% 85% at -10% 110%, oklch(0.56 0.07 195 / 0.8), transparent 60%),
     oklch(0.4 0.04 230)`,
 };
 

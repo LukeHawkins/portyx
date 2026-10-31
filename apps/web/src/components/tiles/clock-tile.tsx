@@ -3,7 +3,7 @@ import { fetchConfig } from "@web/lib/api";
 import { formatClock, formatDate, greetingFor } from "@web/lib/datetime";
 import { useUiStore } from "@web/store/ui";
 import { useQuery } from "@tanstack/react-query";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 
 const TWO_PI = Math.PI * 2;
 
@@ -40,6 +40,21 @@ function nowSeconds(): number {
   return n.getSeconds() + n.getMilliseconds() / 1000;
 }
 
+/** Tracks `prefers-reduced-motion: reduce`, live: reacts to OS setting changes. */
+function useReducedMotion(): boolean {
+  const query = "(prefers-reduced-motion: reduce)";
+  const [reduced, setReduced] = useState(() => window.matchMedia?.(query).matches ?? false);
+  useEffect(() => {
+    const mql = window.matchMedia?.(query);
+    if (!mql) return;
+    const onChange = () => setReduced(mql.matches);
+    onChange();
+    mql.addEventListener("change", onChange);
+    return () => mql.removeEventListener("change", onChange);
+  }, []);
+  return reduced;
+}
+
 /**
  * Ambient clock sweep: 60 minute-tick marks around the card's rectangular
  * boundary (12 subtle 5-min markers + 48 near-invisible 1-min markers), plus
@@ -53,11 +68,13 @@ function nowSeconds(): number {
 export function ClockSweep() {
   const show = useUiStore((s) => s.showClockSweep);
   const isDark = useUiStore((s) => s.theme) === "dark";
+  const reduced = useReducedMotion();
   const handRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     const el = handRef.current;
-    if (!el || !show) return;
+    // Reduced motion: no rAF loop. The hand is not rendered; the tick ring stays.
+    if (!el || !show || reduced) return;
     // The wrapper div (absolute inset-0) is the containing block for `width: 100%`.
     const wrapper = el.parentElement;
     if (!wrapper) return;
@@ -101,7 +118,7 @@ export function ClockSweep() {
       cancelAnimationFrame(raf);
       ro.disconnect();
     };
-  }, [show]);
+  }, [show, reduced]);
 
   if (!show) return null;
 
@@ -119,9 +136,12 @@ export function ClockSweep() {
         {TICKS.map(({ ox, oy, ix, iy, major }, i) => (
           <line
             key={i}
-            x1={ox} y1={oy} x2={ix} y2={iy}
+            x1={ox}
+            y1={oy}
+            x2={ix}
+            y2={iy}
             stroke={isDark ? "white" : "black"}
-            strokeOpacity={major ? (isDark ? 0.38 : 0.28) : (isDark ? 0.13 : 0.09)}
+            strokeOpacity={major ? (isDark ? 0.38 : 0.28) : isDark ? 0.13 : 0.09}
             strokeWidth={major ? 1 : 0.5}
             strokeLinecap="round"
             vectorEffect="non-scaling-stroke"
@@ -136,23 +156,25 @@ export function ClockSweep() {
         and soft. The parent overflow:hidden contains it at the card boundary.
         Only `transform` updates each frame, so there's no repaint and no residue.
       */}
-      <div
-        ref={handRef}
-        className="absolute pointer-events-none"
-        style={{
-          top: "50%",
-          left: "50%",
-          width: "100%",
-          height: "2px",
-          marginTop: "-1px",
-          transformOrigin: "0 50%",
-          background: isDark
-            ? "linear-gradient(to right, transparent 0%, transparent 45%, rgba(255,255,255,0.55) 75%, rgba(255,255,255,0.92) 100%)"
-            : "linear-gradient(to right, transparent 0%, transparent 45%, rgba(0,0,0,0.30) 75%, rgba(0,0,0,0.55) 100%)",
-          filter: "blur(14px)",
-          willChange: "transform",
-        }}
-      />
+      {!reduced && (
+        <div
+          ref={handRef}
+          className="absolute pointer-events-none"
+          style={{
+            top: "50%",
+            left: "50%",
+            width: "100%",
+            height: "2px",
+            marginTop: "-1px",
+            transformOrigin: "0 50%",
+            background: isDark
+              ? "linear-gradient(to right, transparent 0%, transparent 45%, rgba(255,255,255,0.55) 75%, rgba(255,255,255,0.92) 100%)"
+              : "linear-gradient(to right, transparent 0%, transparent 45%, rgba(0,0,0,0.30) 75%, rgba(0,0,0,0.55) 100%)",
+            filter: "blur(14px)",
+            willChange: "transform",
+          }}
+        />
+      )}
     </div>
   );
 }
@@ -171,8 +193,9 @@ export function ClockTile() {
   return (
     <div className="flex flex-1 flex-col">
       <div className="flex flex-1 flex-col items-center justify-center gap-3 text-center">
-        <p className="clock-greeting text-foreground/65 text-lg tracking-tight">
-          {greetingFor(now)}{displayName ? `, ${displayName}` : ""}
+        <p className="clock-greeting text-foreground/75 text-lg tracking-tight">
+          {greetingFor(now)}
+          {displayName ? `, ${displayName}` : ""}
         </p>
         <time
           dateTime={now.toISOString()}

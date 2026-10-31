@@ -1,3 +1,5 @@
+import { focusRing } from "./settings-primitives";
+
 /** A reusable toggle row used in settings sections. */
 export function ToggleRow({
   label,
@@ -13,13 +15,13 @@ export function ToggleRow({
       type="button"
       onClick={onToggle}
       aria-pressed={checked}
-      className="flex w-full items-center justify-between rounded-lg px-1 py-1 text-sm transition-colors hover:bg-foreground/[0.04] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
+      className={`flex w-full items-center justify-between rounded-lg px-1 py-1 text-sm transition-colors hover:bg-foreground/[0.04] ${focusRing}`}
     >
       <span className="text-foreground/80">{label}</span>
       <span
         aria-hidden
         className={`relative h-5 w-9 shrink-0 rounded-full transition-colors ${
-          checked ? "bg-accent/80" : "bg-foreground/20"
+          checked ? "bg-accent/80" : "bg-foreground/50"
         }`}
       >
         <span
