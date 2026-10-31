@@ -113,6 +113,16 @@
   * {
     @apply border-border outline-ring/50;
   }
+  /* Tailwind v4 dropped the pointer cursor on buttons. Restore it app-wide, and show
+     not-allowed on disabled controls, so every control signals whether it acts. */
+  button:not(:disabled),
+  [role="button"]:not([aria-disabled="true"]) {
+    cursor: pointer;
+  }
+  button:disabled,
+  [role="button"][aria-disabled="true"] {
+    cursor: not-allowed;
+  }
   html {
     color-scheme: dark;
   }
