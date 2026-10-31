@@ -62,7 +62,12 @@ export function useDaemonEvents(): void {
         });
 
       on<PortyxConfig>("config", (config) => {
+        const prev = queryClient.getQueryData<PortyxConfig>(["config"]);
         queryClient.setQueryData<PortyxConfig>(["config"], config);
+        // A folder change (from any tab) makes the cached image list stale.
+        if (prev && prev.settings.wallpapersDir !== config.settings.wallpapersDir) {
+          void queryClient.invalidateQueries({ queryKey: ["wallpapers"] });
+        }
         void syncConfigToStore(config, queryClient);
       });
       on<ServicesResponse>("services", (data) =>

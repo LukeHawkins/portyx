@@ -1,6 +1,7 @@
 import type {
   AppsResponse,
   BackupStatus,
+  ChooseFolderResponse,
   HealthResponse,
   ImportErrorResponse,
   NowPlayingCommand,
@@ -324,4 +325,11 @@ export async function restoreConfig(file: string): Promise<PortyxConfig> {
   });
   if (!res.ok) return throwImportError(res, "Restore failed");
   return (await res.json()) as PortyxConfig;
+}
+
+/** Show the native macOS folder dialog via the daemon. `path` is null when cancelled. */
+export async function chooseFolder(): Promise<ChooseFolderResponse> {
+  const res = await fetch("/api/system/choose-folder", { method: "POST" });
+  if (!res.ok) return throwApiError(res, "Could not open the folder dialog");
+  return (await res.json()) as ChooseFolderResponse;
 }

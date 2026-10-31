@@ -65,7 +65,9 @@ export { TodoSync, type TodoSyncOptions } from "./todo-sync";
 export {
   defaultWallpaperCacheDir,
   defaultWallpapersDir,
+  effectiveWallpapersDir,
   type OptimisedWallpaper,
+  type WallpaperDirSource,
   WallpaperStore,
 } from "./wallpaper-store";
 export {

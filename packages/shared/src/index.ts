@@ -45,7 +45,16 @@ export {
 export type { ServiceStatus, ServicesResponse } from "./services";
 export type { ShortcutsResponse, ShortcutView } from "./shortcuts";
 export type { TodoItem, TodosResponse } from "./todos";
-export type { WallpaperListResponse } from "./wallpaper";
+export {
+  type BackgroundMode,
+  type BackgroundSettings,
+  type ChooseFolderResponse,
+  DEFAULT_BACKGROUND,
+  GRADIENT_PRESETS,
+  type GradientPreset,
+  type WallpaperDirError,
+  type WallpaperListResponse,
+} from "./wallpaper";
 export type {
   WeatherCurrent,
   WeatherDay,

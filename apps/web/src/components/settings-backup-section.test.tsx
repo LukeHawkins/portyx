@@ -16,6 +16,8 @@ const config: PortyxConfig = {
     accentColor: null,
     backupDir: null,
     displayName: "testuser",
+    background: { mode: "gradient", gradient: "midnight", color: "#0b0d12" },
+    wallpapersDir: null,
     wallpaper: null,
     location: { lat: 0, lon: 0, label: "Nowhere" },
     intervals: { services: 5000, nowPlaying: 2000, weather: 900000 },

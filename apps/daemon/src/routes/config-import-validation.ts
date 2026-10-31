@@ -23,12 +23,15 @@ function pick(value: Record<string, unknown>, keys: readonly string[]): Record<s
 }
 
 // `backupDir` is deliberately absent: the backup folder belongs to this Mac, not to the file.
+// `wallpapersDir` is validated like any setting, but the caller keeps this Mac's value.
 const SETTINGS_KEYS = [
   "theme",
   "showShortcutLabels",
   "showClockSweep",
   "accentColor",
   "displayName",
+  "background",
+  "wallpapersDir",
   "wallpaper",
   "location",
   "intervals",
@@ -41,6 +44,7 @@ const NESTED_KEYS: Record<string, readonly string[]> = {
   intervals: ["services", "nowPlaying", "weather"],
   gateway: ["baseUrl"],
   accentColor: ["accent", "fg"],
+  background: ["mode", "gradient", "color"],
 };
 const SHORTCUT_KEYS = ["kind", "target", "name", "iconUrl", "icon", "category", "pinned"] as const;
 const SERVICE_KEYS = ["port", "name", "group"] as const;

@@ -2,12 +2,15 @@ import { join } from "node:path";
 import {
   appRoutes,
   configRoutes,
+  DEV_WEB_ORIGIN,
   eventRoutes,
   healthRoutes,
   historyRoutes,
   nowPlayingRoutes,
+  type SpawnFn,
   serviceRoutes,
   shortcutRoutes,
+  systemRoutes,
   todoRoutes,
   validateConfigExport,
   wallpaperRoutes,
@@ -18,6 +21,7 @@ import {
   ConfigStore,
   EventBus,
   HistoryStore,
+  effectiveWallpapersDir,
   NowPlayingMonitor,
   ServiceMonitor,
   ShortcutIcons,
@@ -32,9 +36,6 @@ import { serveStatic } from "hono/bun";
 import { compress } from "hono/compress";
 import { cors } from "hono/cors";
 
-/** The Vite dev server origin — the only cross-origin caller the daemon allows. */
-const DEV_WEB_ORIGIN = "http://localhost:37293";
-
 export interface AppOptions {
   /**
    * Absolute path to the built SPA (`apps/web/dist`). When set, the daemon
@@ -42,10 +43,14 @@ export interface AppOptions {
    */
   webDist?: string;
   /**
-   * Wallpaper store. Defaults to one reading WALLPAPERS_DIR; tests inject one
+   * Wallpaper store. Defaults to one reading the folder from settings (fallback env WALLPAPERS_DIR); tests inject one
    * pointed at a throwaway directory.
    */
   wallpapers?: WallpaperStore;
+  /** Runs `osascript` for the folder dialog. Tests inject a fake so no dialog opens. */
+  spawn?: SpawnFn;
+  /** Folder dialog kill timeout in ms. Defaults to 120 s; tests shorten it. */
+  dialogTimeoutMs?: number;
   /**
    * Localhost status engine. Defaults to one backed by the real probes; tests
    * inject one with fake probes (and never call `start()`, so no timers spin).
@@ -95,7 +100,12 @@ export function createBackupService(store: ConfigStore): BackupService {
  */
 export function createApp(store: ConfigStore, bus: EventBus, options: AppOptions = {}): Hono {
   const app = new Hono();
-  const wallpapers = options.wallpapers ?? new WallpaperStore();
+  // Read the folder from settings on every request, so a change needs no restart.
+  const wallpapers =
+    options.wallpapers ??
+    new WallpaperStore(async () =>
+      effectiveWallpapersDir((await store.read()).settings.wallpapersDir),
+    );
   const monitor = options.monitor ?? new ServiceMonitor(store, bus);
   const shortcutIcons = options.shortcutIcons ?? new ShortcutIcons();
   const shortcutMonitor = options.shortcutMonitor ?? new ShortcutMonitor(store, bus, shortcutIcons);
@@ -132,6 +142,7 @@ export function createApp(store: ConfigStore, bus: EventBus, options: AppOptions
   app.route("/api/services", serviceRoutes(store, bus, monitor));
   app.route("/api/shortcuts", shortcutRoutes(store, bus, shortcutMonitor, shortcutIcons));
   app.route("/api/nowplaying", nowPlayingRoutes(nowPlaying));
+  app.route("/api/system", systemRoutes(options.spawn, options.dialogTimeoutMs));
   app.route("/api/todos", todoRoutes(todos));
   app.route("/api/wallpapers", wallpaperRoutes(wallpapers));
   app.route("/api/weather", weatherRoutes(weather));

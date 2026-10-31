@@ -386,6 +386,36 @@ test("import accepts searchHistory through the settings validation and rejects a
   expect((await post("/api/config/import", doc)).status).toBe(400);
 });
 
+test("import keeps this machine's wallpapersDir and accepts the file's background", async () => {
+  await seed();
+  await store.patchSettings({ wallpapersDir: "/Users/me/Pictures" });
+  const doc = await exportDoc();
+  doc.config.settings.wallpapersDir = "/somewhere/else";
+  doc.config.settings.background = { mode: "color", gradient: "aurora", color: "#112233" };
+  const res = await post("/api/config/import", doc);
+  expect(res.status).toBe(200);
+  const settings = ((await res.json()) as PortyxConfig).settings;
+  expect(settings.wallpapersDir).toBe("/Users/me/Pictures");
+  expect(settings.background).toEqual({ mode: "color", gradient: "aurora", color: "#112233" });
+  expect((await new ConfigStore(dir).read()).settings.wallpapersDir).toBe("/Users/me/Pictures");
+  (doc.config.settings as unknown as Record<string, unknown>).background = { mode: "video" };
+  expect((await post("/api/config/import", doc)).status).toBe(400);
+});
+
+test("restore keeps this machine's wallpapersDir", async () => {
+  await seed();
+  await store.patchSettings({ wallpapersDir: "/Users/other/Pictures" });
+  await backup.run();
+  const { t, cleanup } = await freshMac();
+  try {
+    await t.store.patchSettings({ backupDir: bkRoot, wallpapersDir: "/Users/me/Pictures" });
+    const res = await post2(t, { file: await restoreFile(t) });
+    expect(((await res.json()) as PortyxConfig).settings.wallpapersDir).toBe("/Users/me/Pictures");
+  } finally {
+    await cleanup();
+  }
+});
+
 test("restore keeps this machine's backupDir", async () => {
   await seed();
   await backup.run();

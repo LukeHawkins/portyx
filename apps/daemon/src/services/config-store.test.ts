@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, test } from "bun:test";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { DEFAULT_BACKGROUND } from "@shared";
 import { ConfigStore, defaultConfig } from "./config-store";
 
 let dir: string;
@@ -232,4 +233,62 @@ test("replaceWith (import / restore) notifies settings listeners", async () => {
     settings: { ...current.settings, searchHistory: false },
   }));
   expect(seen).toEqual([[true, false]]);
+});
+
+test("migration: an old config with a wallpaper keeps its look as mode image", async () => {
+  await writeFile(
+    join(dir, "config.json"),
+    JSON.stringify({ settings: { wallpaper: "old.jpg" } }),
+    "utf8",
+  );
+  const { settings } = await new ConfigStore(dir).read();
+  expect(settings.background).toEqual({ ...DEFAULT_BACKGROUND, mode: "image" });
+  expect(settings.wallpaper).toBe("old.jpg");
+  expect(settings.wallpapersDir).toBeNull();
+});
+
+test("migration: an old config without a wallpaper gets the default background", async () => {
+  await writeFile(
+    join(dir, "config.json"),
+    JSON.stringify({ settings: { wallpaper: null } }),
+    "utf8",
+  );
+  const { settings } = await new ConfigStore(dir).read();
+  expect(settings.background).toEqual(DEFAULT_BACKGROUND);
+});
+
+test("a partial background fills the missing sub-fields from defaults", async () => {
+  await writeFile(
+    join(dir, "config.json"),
+    JSON.stringify({ settings: { background: { color: "#112233" } } }),
+    "utf8",
+  );
+  const { settings } = await new ConfigStore(dir).read();
+  expect(settings.background).toEqual({ ...DEFAULT_BACKGROUND, color: "#112233" });
+});
+
+test("patchSettings merges background field-by-field and sets wallpapersDir", async () => {
+  const store = new ConfigStore(dir);
+  await store.patchSettings({ background: { mode: "color" }, wallpapersDir: "/tmp/x" });
+  const { settings } = await store.patchSettings({ background: { color: "#ffffff" } });
+  expect(settings.background).toEqual({ ...DEFAULT_BACKGROUND, mode: "color", color: "#ffffff" });
+  expect(settings.wallpapersDir).toBe("/tmp/x");
+});
+
+test("read() replaces an invalid persisted background field with its default", async () => {
+  await writeFile(
+    join(dir, "config.json"),
+    JSON.stringify({
+      settings: { background: { mode: "color", gradient: "nope", color: "red", junk: 1 } },
+    }),
+    "utf8",
+  );
+  const { settings } = await new ConfigStore(dir).read();
+  expect(settings.background).toEqual({ ...DEFAULT_BACKGROUND, mode: "color" });
+  await writeFile(
+    join(dir, "config.json"),
+    JSON.stringify({ settings: { background: 5 } }),
+    "utf8",
+  );
+  expect((await new ConfigStore(dir).read()).settings.background).toEqual(DEFAULT_BACKGROUND);
 });

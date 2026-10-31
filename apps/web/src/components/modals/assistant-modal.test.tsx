@@ -18,6 +18,8 @@ const config: PortyxConfig = {
     backupDir: null,
       displayName: "testuser",
     wallpaper: null,
+    wallpapersDir: null,
+    background: { mode: "gradient", gradient: "midnight", color: "#0b0d12" },
     location: { lat: 0, lon: 0, label: "X" },
     intervals: { services: 5000, nowPlaying: 2000, weather: 900000 },
     gateway: { baseUrl: "http://localhost:8787" },

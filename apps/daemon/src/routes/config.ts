@@ -1,4 +1,5 @@
 import { ValidationError, validateSettingsPatch } from "@daemon/routes/config-validation";
+import { rejectCrossOrigin } from "@daemon/routes/origin-guard";
 import type { BackupService, ConfigStore, EventBus } from "@daemon/services";
 import { detectLocationByIp } from "@daemon/services";
 import {
@@ -35,7 +36,8 @@ export function configRoutes(
 ): Hono {
   /**
    * Replace the whole document through the store mutex and tell every tab. The backup
-   * folder stays this Mac's own (`backupDir` is never taken from a file). `onlyIfFresh`
+   * and wallpapers folders stay this Mac's own (`backupDir` and `wallpapersDir` are never
+   * taken from a file). `onlyIfFresh`
    * makes the freshness check and the write one atomic step. Resolves to `null` when
    * refused.
    */
@@ -49,7 +51,11 @@ export function configRoutes(
       if (onlyIfFresh && (current.shortcuts.length > 0 || current.services.length > 0)) return null;
       return {
         ...incoming,
-        settings: { ...incoming.settings, backupDir: current.settings.backupDir },
+        settings: {
+          ...incoming.settings,
+          backupDir: current.settings.backupDir,
+          wallpapersDir: current.settings.wallpapersDir,
+        },
       };
     });
     if (next === null) return null;
@@ -147,6 +153,13 @@ export function configRoutes(
       // A website must not be able to point the daemon's backup writes at a folder it picks.
       if (typeof body === "object" && body !== null && "backupDir" in body) {
         const refused = rejectForeignOrigin(c);
+        if (refused) return refused;
+      }
+
+      // The wallpapers folder makes the daemon read an arbitrary directory, so a
+      // cross-site page must not be able to set it.
+      if (typeof body === "object" && body !== null && "wallpapersDir" in body) {
+        const refused = rejectCrossOrigin(c);
         if (refused) return refused;
       }
 

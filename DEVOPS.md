@@ -96,6 +96,7 @@ bash ops/install.sh                # 4. install/reload the launchd agent on :878
 - `PORTYX_DISABLE_REMINDERS=1` (optional, daemon): the daemon never calls Apple Reminders (no poll, no `osascript`). To-dos use only the local `todos.json`. Set it on preview or test daemons that share the Mac with the real one. **Also give that daemon its own `PORTYX_CONFIG_DIR`**: new to-dos made while it runs stay `pending` (never synced), and a normal daemon on the same `todos.json` would later push them to Reminders.
 - `PORTYX_CONFIG_DIR` (optional, daemon): folder for `config.json` and `todos.json`. Default `~/Library/Application Support/portyx`.
 - `ops/install.sh` copies `PORTYX_BACKUP_DIR` (from the environment, else `.env.local`) into the daemon plist, like `WALLPAPERS_DIR`.
+- `WALLPAPERS_DIR` is now only a fallback. The folder the user picks in Settings (`settings.wallpapersDir`) wins; the env var applies only while that setting is empty. portyx ships no wallpaper images, so with neither set the background is a gradient. Changing the folder in Settings needs no restart or reinstall.
 - After changing an agent's env, reload it: `launchctl kickstart -k gui/$(id -u)/eu.lukehawkins.portyx.daemon` (or `.gateway`). Changing `LLM_GATEWAY_TOKEN`/`CLAUDE_MODEL` means re-running `bash ops/install.sh` so the rendered gateway plist picks up the new value.
 
 ## Observability
