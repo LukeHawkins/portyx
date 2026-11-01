@@ -4,25 +4,25 @@ Entry point for AI coding agents (Codex, Cursor, Copilot, Gemini and others). It
 
 ## 4 rules you must not miss
 
-1. **Verify before you say "done".** Run `bun run typecheck` and `bun run test` (not raw `bun test`). Both must pass.
+1. **Verify before you say "done".** Run `bun run typecheck` and `bun run test` (not raw `bun test`). Both must pass. Lint only the files you changed: `./node_modules/.bin/biome check --write <files>`. Commit rules are in `CLAUDE.md`.
 2. **The daemon is the trust boundary.** Only `apps/daemon` touches the OS or calls outside hosts. It binds to localhost and treats every input as untrusted. The browser code never calls an outside API: it talks only to the daemon (and the AI endpoint).
 3. **Never hard-code a `tabIndex`.** Tab order comes from `settings.tabPriority`, through `useTabIndex` (`apps/web/src/lib/use-tab-index.ts`).
 4. **Never commit secrets.** Keys go in `.env.local` (git ignores it). Add new variables to `.env.example` with no value.
 
 ## Install for a user
 
-Run the README "Install" block. `ops/install.sh` is unattended (no prompts). Success: `curl -s -o /dev/null -w '%{http_code}' http://localhost:5050/` prints `200`. Only the user can do the Safari homepage settings and the Reminders permission prompt: tell them the steps.
+Run the README "Install" block. `ops/install.sh` is unattended (no prompts). Success: `curl -s -o /dev/null -w '%{http_code}' http://localhost:5050/` prints `200`. Only the user can do the Safari homepage settings and the Reminders permission prompt: tell them the steps. The clone URL in the README is a placeholder until it is published: ask the user for it.
 
-## Add a tile (copy the weather tile; every touch point)
+## Add a tile (copy the weather tile; every touch point; `portyx widget new` does not exist yet)
 
 1. Shared type: `packages/shared/src/weather.ts`, exported from `packages/shared/src/index.ts`. Add its SSE event to the union in `packages/shared/src/events.ts`.
 2. Daemon service: `apps/daemon/src/services/weather-service.ts`, exported from `services/index.ts`. It polls on an interval, caches the last reply and pushes it over SSE. Tests inject a fake fetch (the `fetchFn` option), so no test calls the network. For a new API, add a fetch timeout and validate the reply shape before you cache it.
 3. Daemon route: `apps/daemon/src/routes/weather.ts`, exported from `routes/index.ts`, mounted in `apps/daemon/src/app.ts`.
 4. Tile: `apps/web/src/components/tiles/weather-tile.tsx` + a co-located test. Map the event to its query key in `apps/web/src/hooks/use-daemon-events.ts`. Placing the tile in `apps/web/src/components/dashboard.tsx` shows it for every user.
-5. Outside API: prefer one with no key. A daemon key never uses a `VITE_` name: add it to the daemon plist template in `ops/launchd/` and to `ops/install.sh` (copy how `PORTYX_BACKUP_DIR` is passed). Use HTTPS, poll no faster than the API's rate limit (weather polls every 15 min), and tell the user which new host you add. List it in the README section "What leaves your Mac". No code enforces that list: it is a review rule.
+5. Outside API: prefer one with no key. A daemon key never uses a `VITE_` name: add it to the daemon plist template in `ops/launchd/` and to `ops/install.sh` (copy how `PORTYX_BACKUP_DIR` is passed). Use HTTPS, poll no faster than the API's rate limit (weather polls every 15 min), and ask the user before you add a new host. When the API fails, keep the last good value and show an error state in the tile, never a blank page. If the user gives no details (for example the coin or currency), ask, or pick a plain default and say which. List it in the README section "What leaves your Mac". No code enforces that list: it is a review rule.
 
 ## User settings (no code change)
 
-The README section "Change settings from Terminal" has the `PATCH /api/config` requests for Tab order (`tabPriority`) and background (`background`), and the read-back check. Keys sit at the top level, and only the keys you send change. Unlisted Tab areas follow in page order.
+The README section "Change settings from Terminal" has the `PATCH /api/config` requests for Tab order (`tabPriority`) and background (`background`), and the read-back check. Keys sit at the top level, and only the keys you send change. Unlisted Tab areas follow in page order. Ask the user for the order and the background they want. Image names come from `GET /api/wallpapers`. A bad value returns 400 with `{ error, code }` and changes nothing.
 
 **See a change.** Dev (reloads on save): `bun run dev`, then open `http://localhost:37293`. It runs a second daemon on `:37291` with the live data folder and Reminders: set `PORTYX_CONFIG_DIR` and `PORTYX_DISABLE_REMINDERS=1` to keep it apart. Live new tab: `bash ops/install.sh` rebuilds and reloads the daemon on `:5050`.

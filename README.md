@@ -4,14 +4,14 @@
 
 **A calm, beautiful new-tab page for your Mac that also shows what is running on it.**
 
-portyx turns the Safari new tab into a frosted-glass dashboard: shortcuts and apps, Now Playing, weather, to-dos, and the local web servers you run (if you are a developer). It runs only on your Mac, with no account, no cloud and no tracking. You make it yours in Settings, or by asking your AI coding agent to change the code.
+portyx turns the Safari new tab into a frosted-glass dashboard: shortcuts and apps, Now Playing, weather, to-dos, and the local web servers you run (if you are a developer). It runs only on your Mac, with no account, no cloud and no tracking. It is free and open source (MIT). You make it yours in Settings, or by asking your AI coding agent to change the code.
 
 <!-- HERO SCREENSHOT -->
 
 > **Early developer preview. Install needs Terminal once. After that, everything is in Settings.**
-> - **No Terminal?** There is no app to download yet. Forward [this short note](#ask-someone-to-install-it) to a developer friend, and they can set it up in about 10 minutes. A one-command Homebrew install is planned. To hear when it ships, click **Watch** at the top of this page, then **Custom**, then **Releases**.
+> - **No Terminal?** There is no app to download yet. Ask a developer friend: they need about 10 minutes, then you change 3 Safari settings in 1 minute. Send them this: *"Please install portyx on my Mac by following the Install section of its README: https://github.com/OWNER/portyx"*. A one-command Homebrew install is planned. To hear when it ships, click **Watch** at the top of this page, then **Custom**, then **Releases**.
 > - **Terminal is fine?** Paste one block of commands. See [Install](#install).
-> - **What it costs your Mac:** 1 login item and about 50 MB of memory. It is a web page that a small helper on your Mac serves to Safari, not a native app.
+> - **What it costs your Mac:** 1 login item (a program macOS starts when you log in) and about 50 MB of memory. It is a web page that a small helper on your Mac serves to Safari, not a native app.
 >
 > Not a developer? Skip the "Service monitor" and anything about servers.
 
@@ -27,20 +27,28 @@ portyx turns the Safari new tab into a frosted-glass dashboard: shortcuts and ap
 - **Your look.** 6 gradients (midnight, dusk, aurora, ember, slate, mist), any plain colour, or a folder of your own images. Light or dark theme and an accent colour. All in Settings, no code.
 - **Automatic backup.** Pick a folder, for example in iCloud Drive. portyx saves a copy of your setup after each change.
 - **Optional AI.** An AI assistant and a meeting-notes tool, if you connect an AI endpoint. See [AI features](#ai-features-optional).
+- **Keyboard and accessibility.** You can reach every control with the Tab key, and you choose which areas come first. Dialogs are native: they hold the focus, close with Escape and return the focus when they close. portyx honours your Mac's reduced motion and reduced transparency settings. The light theme keeps muted text at a contrast of 7:1 or better.
 
 ### What it looks like
 
-A grid of rounded glass tiles floats over a soft gradient. A large clock and a search bar sit at the centre. The tiles around them hold your shortcuts, the song that plays, the weather, your to-dos and your local servers. portyx respects your Mac's reduced motion and reduced transparency settings.
+A grid of rounded glass tiles floats over a soft gradient. A large clock and a search bar sit at the centre. The tiles around them hold your shortcuts, the song that plays, the weather, your to-dos and your local servers. Dark is the default look, and a light theme is one click away.
 
 ### Why not a start-page extension, or Raycast?
 
 - **Start-page extensions** (such as Bonjourr, Tabliss or Momentum) live inside the browser. They cannot see your Mac. portyx can show which servers are up, what plays, and your Reminders, and it can open Mac apps.
-- **Raycast waits for a hotkey.** portyx is already there in every new tab and window, with live status and no keystroke.
-- **They work together.** portyx is not a launcher, and it has no hotkey or menu bar icon. It is a web page that a small helper on your Mac serves to Safari.
+- **Raycast waits for a hotkey.** portyx is already there in every new tab and window. You see which dev servers are up, what plays and what is on your list, with no keystroke.
+- **Self-hosted dashboards** (such as Homepage, Glance, Dashy or Homarr) run on a server, often in Docker, and watch a home lab. portyx runs on your Mac and watches your Mac: its ports, its music, its Reminders.
+- **The trade-off:** portyx is a localhost web page, not a native app. It has no global hotkey and no menu bar icon, and it needs a small helper running in the background. It works next to Raycast, not instead of it.
 
 ## Install
 
-You need macOS, Terminal and [Homebrew](https://brew.sh). Run `brew --version` to check for Homebrew. If you see "command not found", install Homebrew first.
+You need macOS, Terminal and Homebrew.
+- **Terminal** is the Mac app for typed commands. Open it from Applications > Utilities > Terminal.
+- **Homebrew** installs developer tools. Run `brew --version` to check for it. If you see "command not found", install it with the command on https://brew.sh:
+
+```bash
+/bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
+```
 
 ### 1. Paste this block into Terminal
 
@@ -51,7 +59,7 @@ git clone https://github.com/OWNER/portyx.git    # download the code into a "por
 cd portyx                                         # go into that folder
 bun install                                       # download the parts portyx needs
 bash ops/install.sh                               # build portyx and start it
-sleep 3 && curl -s -o /dev/null -w '%{http_code}\n' http://localhost:5050/   # prints 200 when it runs
+sleep 3 && curl -s -o /dev/null -w '%{http_code}\n' http://localhost:5050/   # prints 200 when it runs (000 means not running yet: see Troubleshooting)
 ```
 
 - If macOS asks to install developer tools when you run `git`, click **Install**, wait, then paste the block again.
@@ -97,8 +105,10 @@ cd portyx && git pull && bash ops/install.sh
 ### Uninstall
 
 ```bash
-launchctl bootout gui/$(id -u) ~/Library/LaunchAgents/*.portyx.*.plist   # stop portyx (and the gateway, if you set it up)
-rm ~/Library/LaunchAgents/*.portyx.*.plist                                # remove it from login
+for f in ~/Library/LaunchAgents/*.portyx.*.plist; do                     # each portyx file (daemon, and gateway if you set it up)
+  launchctl bootout gui/$(id -u) "$f"                                     # stop it
+  rm "$f"                                                                 # remove it from login
+done
 rm -rf ~/Library/Logs/portyx ~/Library/Caches/portyx                      # remove logs and cache
 launchctl list | grep portyx                                              # prints nothing when it is gone
 ```
@@ -118,7 +128,7 @@ Then:
 - **Pin to Quick Launch:** on a shortcut, choose "Pin to quick launch".
 - **Pin a server:** the services tile lists the servers it finds. Pin the ones you want to keep, even when they are down.
 - **Search:** start typing, then press Enter.
-- **Keyboard:** the Tab key moves the focus through the page. By default it visits the search bar, then Quick Launch, then your shortcuts. This is the "Tab order". It is about the keyboard, not about the tile layout or browser tabs.
+- **Keyboard:** the Tab key moves the focus through every control on the page. By default it visits the search bar, then Quick Launch, then your shortcuts, then everything else in page order. This is the "Tab order". It is about the keyboard, not about the tile layout or browser tabs. Change it in Settings > Keyboard.
 
 ### Make it yours in Settings (no code)
 
@@ -150,7 +160,8 @@ curl -X PATCH http://localhost:5050/api/config -H 'Content-Type: application/jso
 curl -X PATCH http://localhost:5050/api/config -H 'Content-Type: application/json' \
   -d '{"background":{"mode":"color","color":"#1e293b"}}'
 
-# Background, your images: the folder (absolute path), the mode, and one file name in that folder
+# Background, your images: the folder (absolute path), the mode, and one file name in that folder.
+# List the valid file names with: curl -s http://localhost:5050/api/wallpapers
 curl -X PATCH http://localhost:5050/api/config -H 'Content-Type: application/json' \
   -d '{"wallpapersDir":"/Users/you/Pictures/Wallpapers","background":{"mode":"image"},"wallpaper":"beach.jpg"}'
 
@@ -226,7 +237,9 @@ Nothing else. portyx has no account, no analytics and no telemetry. It does not 
 
 - It listens on `127.0.0.1` only. Other devices on your network cannot reach it.
 - **Host check (all requests, reads too):** the `Host` header must be `localhost`, `127.0.0.1` or `[::1]`. This blocks DNS-rebinding attacks.
-- **Origin check (POST, PUT, PATCH, DELETE):** when a request carries an `Origin` header, it must be the daemon's own address. So a website you visit cannot change your setup or launch apps. Reads (GET) have no Origin check: the Host check and the browser's CORS rules stop other websites from reading the replies.
+- **Origin check (POST, PUT, PATCH, DELETE):** when a request carries an `Origin` header, it must be the daemon's own address. So a website you visit cannot change your setup or launch apps. A request with no `Origin` header (curl, your own scripts) passes. Reads (GET) have no Origin check: the Host check and the browser's CORS rules stop other websites from reading the replies.
+- **One guard for everything:** the Host, Origin and JSON checks run on every `/api` route, including the live event stream.
+- **Wallpaper files:** the daemon serves only image files directly inside the folder you chose. A name with a path in it is refused, and a symlink must point inside that folder.
 - **JSON only:** every change must be `application/json`. A plain web form cannot send that.
 - **Input checks:** a shortcut opens only `http` and `https` addresses or an app name, through `open` with a fixed argument list and no shell. Reminders text goes to `osascript` as data, never as code.
 - **No password.** Programs that already run on your Mac as you can call it, like any local tool.
