@@ -80,3 +80,50 @@ test("the clear button sends DELETE", async () => {
   fireEvent.click(screen.getByText("Clear search history"));
   await waitFor(() => expect(calls.some((c) => c.method === "DELETE")).toBe(true));
 });
+
+function holdFetch(method: string) {
+  let n = 0;
+  const prev = globalThis.fetch;
+  globalThis.fetch = mock((_url: string, init?: RequestInit) => {
+    if ((init?.method ?? "GET") === method) {
+      n++;
+      return new Promise<Response>(() => {});
+    }
+    return Promise.resolve(new Response(JSON.stringify({ settings: { searchHistory: true } })));
+  }) as unknown as typeof fetch;
+  return {
+    count: () => n,
+    restore: () => {
+      globalThis.fetch = prev;
+    },
+  };
+}
+
+test("Clear stays focusable while pending: aria-disabled, one request", async () => {
+  const held = holdFetch("DELETE");
+  setup(true);
+  const btn = screen.getByRole("button", { name: "Clear search history" });
+  btn.focus();
+  fireEvent.click(btn);
+  const busy = await screen.findByRole("button", { name: "Clearing…" });
+  expect(busy.hasAttribute("disabled")).toBe(false);
+  expect(busy.getAttribute("aria-disabled")).toBe("true");
+  expect(document.activeElement).toBe(busy);
+  fireEvent.click(busy);
+  expect(held.count()).toBe(1);
+  held.restore();
+});
+
+test("Turn off stays focusable while pending: aria-disabled, one request", async () => {
+  const held = holdFetch("PATCH");
+  setup(true);
+  fireEvent.click(toggle());
+  const btn = screen.getByRole("button", { name: "Turn off" });
+  btn.focus();
+  fireEvent.click(btn);
+  await waitFor(() => expect(btn.getAttribute("aria-disabled")).toBe("true"));
+  expect(btn.hasAttribute("disabled")).toBe(false);
+  fireEvent.click(btn);
+  expect(held.count()).toBe(1);
+  held.restore();
+});

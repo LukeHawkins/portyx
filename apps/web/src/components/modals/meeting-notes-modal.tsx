@@ -156,8 +156,9 @@ function MeetingNotes({ streamFn }: { streamFn: typeof streamChat }) {
         />
         {/* One mounted button: keyboard focus stays on it when Get notes turns into Stop. */}
         <button
-          type={streaming ? "button" : "submit"}
-          onClick={streaming ? stop : undefined}
+          // Always type="button": a type that flips on click would make the Stop click submit the form.
+          type="button"
+          onClick={(e) => (streaming ? stop() : e.currentTarget.form?.requestSubmit())}
           aria-disabled={!streaming && !transcript.trim()}
           className={`self-end rounded-lg px-4 py-2 font-medium text-sm transition-all aria-disabled:opacity-40 ${focusRing} ${
             streaming

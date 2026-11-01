@@ -82,3 +82,30 @@ test("a dismissed older backup does not hide a newer offer", async () => {
   mount();
   await screen.findByText("Restore");
 });
+
+test("Restore keeps focus while pending: aria-disabled, not disabled, one request only", async () => {
+  let release: (r: Response) => void = () => {};
+  let restoreCalls = 0;
+  const prev = globalThis.fetch;
+  globalThis.fetch = mock((url: string) => {
+    if (String(url).endsWith("/api/config/restore")) {
+      restoreCalls++;
+      return new Promise<Response>((r) => {
+        release = r;
+      });
+    }
+    return Promise.resolve(Response.json(status));
+  }) as unknown as typeof fetch;
+  mount();
+  const btn = await screen.findByRole("button", { name: "Restore" });
+  btn.focus();
+  fireEvent.click(btn);
+  const busy = await screen.findByRole("button", { name: "Restoring…" });
+  expect(busy.hasAttribute("disabled")).toBe(false);
+  expect(busy.getAttribute("aria-disabled")).toBe("true");
+  expect(document.activeElement).toBe(busy);
+  fireEvent.click(busy);
+  expect(restoreCalls).toBe(1);
+  release(Response.json({ services: [], shortcuts: [], settings: {} }));
+  globalThis.fetch = prev;
+});

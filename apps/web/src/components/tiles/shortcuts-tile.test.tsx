@@ -212,11 +212,15 @@ test("with the tile not listed, every control is reachable in page order (0, not
   expect(screen.getByLabelText("Done editing").tabIndex).toBe(0);
 });
 
-function renderForm(onEscape: () => void) {
+function renderForm(
+  onEscape: () => void,
+  opts: { categories?: string[]; shortcut?: ShortcutView; apps?: { name: string; path: string }[] } = {},
+) {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false, staleTime: Number.POSITIVE_INFINITY } },
   });
   queryClient.setQueryData(["config"], { settings: {} });
+  queryClient.setQueryData(["apps"], { apps: opts.apps ?? [] });
   render(
     <QueryClientProvider client={queryClient}>
       {/* Stands in for the form dialog: any Escape reaching it would close the form. */}
@@ -226,7 +230,12 @@ function renderForm(onEscape: () => void) {
           if (e.key === "Escape") onEscape();
         }}
       >
-        <ShortcutForm busy={false} existingCategories={["Dev", "Work"]} onSubmit={() => {}} />
+        <ShortcutForm
+          busy={false}
+          shortcut={opts.shortcut}
+          existingCategories={opts.categories ?? ["Dev", "Work"]}
+          onSubmit={() => {}}
+        />
       </div>
     </QueryClientProvider>,
   );
@@ -297,4 +306,66 @@ test("a busy launch tile keeps focus: aria-disabled, not disabled", async () => 
   await waitFor(() => expect(slack.getAttribute("aria-disabled")).toBe("true"));
   expect(slack.hasAttribute("disabled")).toBe(false);
   expect(document.activeElement).toBe(slack);
+});
+
+test("Escape is not swallowed while a combobox has no list to close", () => {
+  let escapes = 0;
+  renderForm(() => escapes++, { categories: [] });
+  const input = screen.getByLabelText("Category");
+  fireEvent.focus(input);
+  fireEvent.keyDown(input, { key: "Escape" });
+  expect(escapes).toBe(1);
+});
+
+test("a picker closes when focus leaves it, so a later Escape reaches the form", () => {
+  let escapes = 0;
+  renderForm(() => escapes++);
+  const input = screen.getByLabelText("Category");
+  fireEvent.focus(input);
+  expect(screen.queryByRole("button", { name: "Work" })).toBeTruthy();
+  fireEvent.focusOut(input, { relatedTarget: screen.getByRole("button", { name: "App" }) });
+  expect(screen.queryByRole("button", { name: "Work" })).toBeNull();
+  fireEvent.keyDown(screen.getByRole("button", { name: "App" }), { key: "Escape" });
+  expect(escapes).toBe(1);
+});
+
+test("Escape during IME composition is ignored by an open picker", () => {
+  let escapes = 0;
+  renderForm(() => escapes++);
+  fireEvent.focus(screen.getByLabelText("Category"));
+  fireEvent.keyDown(document.body, { key: "Escape", isComposing: true });
+  expect(screen.queryByRole("button", { name: "Work" })).toBeTruthy();
+  expect(escapes).toBe(0);
+});
+
+test("one Escape closes only one of two open pickers", () => {
+  let escapes = 0;
+  renderForm(() => escapes++);
+  fireEvent.focus(screen.getByLabelText("Category"));
+  fireEvent.click(screen.getByRole("button", { name: /Choose icon/ }));
+  const open = () =>
+    Number(screen.queryByRole("button", { name: "Work" }) !== null) +
+    Number(screen.queryByLabelText("Search brands") !== null);
+  expect(open()).toBe(2);
+  fireEvent.keyDown(document.body, { key: "Escape" });
+  expect(open()).toBe(1);
+  expect(escapes).toBe(0);
+});
+
+test("the app picker does not open its list on the initial focus, only on input or a click", () => {
+  const app: ShortcutView = { id: "a1", kind: "app", target: "Slack", category: "Work", pinned: false, name: "Slack" };
+  renderForm(() => {}, { shortcut: app, apps: [{ name: "Slack", path: "/Applications/Slack.app" }] });
+  const input = screen.getByLabelText<HTMLInputElement>("Target app");
+  expect(input.hasAttribute("data-autofocus")).toBe(true);
+  input.focus();
+  fireEvent.focus(input);
+  expect(screen.queryByRole("button", { name: "Slack" })).toBeNull();
+  fireEvent.click(input);
+  expect(screen.queryByRole("button", { name: "Slack" })).toBeTruthy();
+});
+
+test("the tool (select) form marks its first field for initial focus", () => {
+  renderForm(() => {});
+  fireEvent.click(screen.getByRole("button", { name: "Tool" }));
+  expect(screen.getByLabelText("Built-in tool").hasAttribute("data-autofocus")).toBe(true);
 });

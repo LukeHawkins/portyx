@@ -386,7 +386,7 @@ test("import accepts searchHistory through the settings validation and rejects a
   expect((await post("/api/config/import", doc)).status).toBe(400);
 });
 
-test("export and import keep tabPriority, and import rejects an invalid one", async () => {
+test("export and import keep tabPriority, and import drops unknown targets and rejects a non-list", async () => {
   await seed();
   await store.patchSettings({ tabPriority: ["todos", "search"] });
   const doc = await exportDoc();
@@ -395,7 +395,17 @@ test("export and import keep tabPriority, and import rejects an invalid one", as
   const res = await post("/api/config/import", doc);
   expect(res.status).toBe(200);
   expect(((await res.json()) as PortyxConfig).settings.tabPriority).toEqual(["controls"]);
-  (doc.config.settings as unknown as Record<string, unknown>).tabPriority = ["nope"];
+  // An older backup may hold a retired target such as "weather": keep the known ones.
+  (doc.config.settings as unknown as Record<string, unknown>).tabPriority = [
+    "todos",
+    "weather",
+    "search",
+    "todos",
+  ];
+  const old = await post("/api/config/import", doc);
+  expect(old.status).toBe(200);
+  expect(((await old.json()) as PortyxConfig).settings.tabPriority).toEqual(["todos", "search"]);
+  (doc.config.settings as unknown as Record<string, unknown>).tabPriority = "search";
   expect((await post("/api/config/import", doc)).status).toBe(400);
 });
 

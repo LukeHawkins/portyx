@@ -118,8 +118,10 @@ export function PinnedTile({ style, className }: { style?: CSSProperties; classN
                 {editing && (
                   <button
                     type="button"
-                    onClick={() => edit.mutate(() => updateShortcut(s.id, { pinned: false }))}
-                    disabled={edit.isPending}
+                    onClick={() => {
+                      if (!edit.isPending) edit.mutate(() => updateShortcut(s.id, { pinned: false }));
+                    }}
+                    aria-disabled={edit.isPending}
                     tabIndex={tabIndex}
                     aria-label={`Unpin ${s.name}`}
                     className={`-right-1 -top-1 absolute grid size-5 place-items-center rounded-full border border-border bg-background text-muted-foreground shadow-sm transition-colors hover:text-foreground ${focusRing}`}

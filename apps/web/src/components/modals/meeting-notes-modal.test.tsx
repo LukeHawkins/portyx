@@ -1,4 +1,4 @@
-import { afterEach, expect, test } from "bun:test";
+import { afterEach, expect, mock, test } from "bun:test";
 import type { PortyxConfig } from "@shared";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
@@ -16,7 +16,7 @@ const config: PortyxConfig = {
     showClockSweep: true,
     accentColor: null,
     backupDir: null,
-      displayName: "testuser",
+    displayName: "testuser",
     wallpaper: null,
     wallpapersDir: null,
     background: { mode: "gradient", gradient: "midnight", color: "#0b0d12" },
@@ -95,4 +95,18 @@ test("renders a quiet inline error when the gateway fails", async () => {
 
   expect(await screen.findByText("Gateway error (500).")).toBeTruthy();
   await waitFor(() => expect(screen.queryByText("Generating…")).toBeNull());
+});
+
+test("Stop is a plain button and a Stop click does not restart the stream", async () => {
+  const streamFn = mock<typeof streamChat>(() => new Promise<void>(() => {}));
+  renderModal(streamFn);
+  paste("some transcript");
+  fireEvent.click(screen.getByText("Get meeting notes"));
+  const stop = await screen.findByText("Stop");
+  const button = stop.closest("button") as HTMLButtonElement;
+  expect(button.type).toBe("button");
+  fireEvent.click(button);
+  const idle = (await screen.findByText("Get meeting notes")) as HTMLButtonElement;
+  expect(idle.type).toBe("button");
+  expect(streamFn).toHaveBeenCalledTimes(1);
 });

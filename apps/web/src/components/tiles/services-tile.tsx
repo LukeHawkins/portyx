@@ -311,7 +311,7 @@ function RowActions({
 }) {
   const tabIndex = useTabIndex("services");
   const iconButton =
-    `grid size-6 place-items-center rounded-md text-muted-foreground/70 transition-colors hover:bg-foreground/[0.06] hover:text-foreground focus-visible:opacity-100 ${focusRing} disabled:opacity-40`;
+    `grid size-6 place-items-center rounded-md text-muted-foreground/70 transition-colors hover:bg-foreground/[0.06] hover:text-foreground focus-visible:opacity-100 ${focusRing} aria-disabled:opacity-40`;
   return (
     <span className="flex items-center gap-1 opacity-0 transition-opacity group-hover:opacity-100 has-[:focus-visible]:opacity-100">
       {pinned ? (
@@ -319,8 +319,10 @@ function RowActions({
           <button
             type="button"
             tabIndex={tabIndex}
-            onClick={onEdit}
-            disabled={busy}
+            onClick={() => {
+              if (!busy) onEdit();
+            }}
+            aria-disabled={busy}
             aria-label="Rename"
             className={iconButton}
           >
@@ -329,8 +331,10 @@ function RowActions({
           <button
             type="button"
             tabIndex={tabIndex}
-            onClick={onEditGroup}
-            disabled={busy}
+            onClick={() => {
+              if (!busy) onEditGroup();
+            }}
+            aria-disabled={busy}
             aria-label="Set group"
             className={iconButton}
           >
@@ -339,8 +343,10 @@ function RowActions({
           <button
             type="button"
             tabIndex={tabIndex}
-            onClick={onUnpin}
-            disabled={busy}
+            onClick={() => {
+              if (!busy) onUnpin();
+            }}
+            aria-disabled={busy}
             aria-label="Unpin"
             className={iconButton}
           >
@@ -351,8 +357,10 @@ function RowActions({
         <button
           type="button"
           tabIndex={tabIndex}
-          onClick={onPin}
-          disabled={busy}
+          onClick={() => {
+            if (!busy) onPin();
+          }}
+          aria-disabled={busy}
           aria-label="Pin"
           className={iconButton}
         >

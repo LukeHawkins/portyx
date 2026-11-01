@@ -1,4 +1,4 @@
-import { afterEach, expect, test } from "bun:test";
+import { afterEach, expect, mock, test } from "bun:test";
 import type { PortyxConfig } from "@shared";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
@@ -16,7 +16,7 @@ const config: PortyxConfig = {
     showClockSweep: true,
     accentColor: null,
     backupDir: null,
-      displayName: "testuser",
+    displayName: "testuser",
     wallpaper: null,
     wallpapersDir: null,
     background: { mode: "gradient", gradient: "midnight", color: "#0b0d12" },
@@ -111,4 +111,19 @@ test("clear resets the conversation", async () => {
     expect(screen.queryByText("question")).toBeNull();
     expect(screen.queryByText("answer")).toBeNull();
   });
+});
+
+test("Stop is a plain button and a Stop click does not submit the form again", async () => {
+  const streamFn = mock<typeof streamChat>(() => new Promise<void>(() => {}));
+  renderModal(streamFn);
+  ask("first");
+  const stop = await screen.findByLabelText("Stop");
+  expect((stop as HTMLButtonElement).type).toBe("button");
+  fireEvent.change(screen.getByLabelText("Ask the assistant"), {
+    target: { value: "typed while streaming" },
+  });
+  fireEvent.click(stop);
+  await waitFor(() => expect(screen.getByLabelText("Send")).toBeTruthy());
+  expect((screen.getByLabelText("Send") as HTMLButtonElement).type).toBe("button");
+  expect(streamFn).toHaveBeenCalledTimes(1);
 });

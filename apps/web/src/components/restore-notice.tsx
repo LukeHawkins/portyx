@@ -1,5 +1,6 @@
 import type { PortyxConfig } from "@shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { focusRing } from "@web/components/ui/settings-primitives";
 import { fetchBackupStatus, ImportError, restoreConfig } from "@web/lib/api";
 import { useState } from "react";
 
@@ -65,15 +66,18 @@ export function RestoreNotice() {
             }
             setDismissedFile(offer.file);
           }}
-          className="rounded-lg border border-border bg-foreground/[0.04] px-3 py-1.5 text-foreground text-sm transition-colors hover:bg-foreground/[0.08] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-foreground focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+          className={`rounded-lg border border-border bg-foreground/[0.04] px-3 py-1.5 text-foreground text-sm transition-colors hover:bg-foreground/[0.08] ${focusRing}`}
         >
           Dismiss
         </button>
         <button
           type="button"
-          onClick={() => restore.mutate(offer.file)}
-          disabled={restore.isPending}
-          className="rounded-lg bg-accent/90 px-3 py-1.5 font-medium text-accent-foreground text-sm transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-foreground focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:opacity-40"
+          onClick={() => {
+            if (restore.isPending) return;
+            restore.mutate(offer.file);
+          }}
+          aria-disabled={restore.isPending}
+          className={`rounded-lg bg-accent/90 px-3 py-1.5 font-medium text-accent-foreground text-sm transition-colors hover:bg-accent aria-disabled:cursor-wait aria-disabled:opacity-40 ${focusRing}`}
         >
           {restore.isPending ? "Restoring…" : "Restore"}
         </button>

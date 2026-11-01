@@ -2,6 +2,7 @@ import { defaultConfig, mergeSettings } from "@daemon/services";
 import {
   CONFIG_EXPORT_FORMAT,
   CONFIG_EXPORT_VERSION,
+  normalizeTabPriority,
   type PortyxConfig,
   type ServicePin,
   type Settings,
@@ -66,6 +67,9 @@ function validateSettings(value: unknown, issues: string[]): Settings {
     const nested = known[key];
     if (isObject(nested)) known[key] = pick(nested, keys);
   }
+  // A backup from another version may hold a target this version lacks: keep the known ones.
+  const tabs = normalizeTabPriority(known.tabPriority);
+  if (tabs !== null) known.tabPriority = tabs;
   try {
     return mergeSettings(base, validateSettingsPatch(known));
   } catch (err) {

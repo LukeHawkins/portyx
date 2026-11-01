@@ -101,7 +101,7 @@ function AddTodoForm({ busy, onAdd }: { busy: boolean; onAdd: (title: string) =>
   function submit(event: FormEvent) {
     event.preventDefault();
     const trimmed = value.trim();
-    if (!trimmed) return;
+    if (!trimmed || busy) return;
     onAdd(trimmed);
   }
 
@@ -111,15 +111,16 @@ function AddTodoForm({ busy, onAdd }: { busy: boolean; onAdd: (title: string) =>
         data-autofocus
         value={value}
         onChange={(e) => setValue(e.target.value)}
-        disabled={busy}
+        readOnly={busy}
+        aria-busy={busy}
         placeholder="What needs doing?"
         aria-label="To-do title"
         className={`rounded-lg border border-border bg-foreground/[0.04] px-2.5 py-1.5 text-foreground text-sm placeholder:text-muted-foreground focus-visible:border-accent/40 ${focusRing}`}
       />
       <button
         type="submit"
-        disabled={busy || !value.trim()}
-        className={`rounded-lg bg-accent/90 px-3 py-2 font-medium text-accent-foreground text-sm transition-colors hover:bg-accent ${focusRing} disabled:opacity-50`}
+        aria-disabled={busy || !value.trim()}
+        className={`rounded-lg bg-accent/90 px-3 py-2 font-medium text-accent-foreground text-sm transition-colors hover:bg-accent ${focusRing} aria-disabled:opacity-50`}
       >
         Add
       </button>
@@ -166,7 +167,7 @@ function TodoRow({ todo, busy, onComplete, onRemove }: TodoRowProps) {
         }}
         aria-disabled={busy}
         aria-label="Delete to-do"
-        className={`grid size-6 shrink-0 place-items-center rounded-md text-muted-foreground/70 opacity-0 transition-opacity hover:bg-foreground/[0.06] hover:text-foreground focus-visible:opacity-100 ${focusRing} aria-disabled:opacity-40 group-hover:opacity-100`}
+        className={`grid size-6 shrink-0 place-items-center rounded-md text-muted-foreground/70 opacity-0 transition-opacity hover:bg-foreground/[0.06] hover:text-foreground focus-visible:opacity-100 ${focusRing} group-hover:opacity-100`}
       >
         <X className="size-3" />
       </button>

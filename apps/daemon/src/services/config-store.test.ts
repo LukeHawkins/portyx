@@ -211,9 +211,9 @@ test("searchHistory defaults to true, and an old config without it gains it", as
   expect(config.settings.searchHistory).toBe(true);
 });
 
-test("tabPriority defaults to the shared default, and a missing or invalid stored value falls back", async () => {
+test("tabPriority defaults to the shared default, and a missing or non-array stored value falls back", async () => {
   expect(defaultConfig().settings.tabPriority).toEqual([...DEFAULT_TAB_PRIORITY]);
-  for (const stored of [undefined, ["nope"], ["search", "search"], "search"]) {
+  for (const stored of [undefined, null, "search", { a: 1 }]) {
     await writeFile(
       join(dir, "config.json"),
       JSON.stringify({ services: [], shortcuts: [], settings: { tabPriority: stored } }),
@@ -222,6 +222,18 @@ test("tabPriority defaults to the shared default, and a missing or invalid store
       ...DEFAULT_TAB_PRIORITY,
     ]);
   }
+});
+
+test("a stored tabPriority with unknown or repeated targets keeps its known ones in order", async () => {
+  await writeFile(
+    join(dir, "config.json"),
+    JSON.stringify({
+      services: [],
+      shortcuts: [],
+      settings: { tabPriority: ["todos", "weather", "search", "todos", 7] },
+    }),
+  );
+  expect((await new ConfigStore(dir).read()).settings.tabPriority).toEqual(["todos", "search"]);
 });
 
 test("a stored tabPriority survives a reload, and patchSettings saves it", async () => {

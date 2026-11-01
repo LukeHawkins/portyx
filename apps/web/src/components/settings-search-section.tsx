@@ -1,13 +1,12 @@
 import type { PortyxConfig } from "@shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { SectionLabel } from "@web/components/ui/settings-primitives";
+import { focusRing, SectionLabel } from "@web/components/ui/settings-primitives";
 import { ToggleRow } from "@web/components/ui/toggle-row";
 import { fetchConfig, patchConfig } from "@web/lib/api";
 import { clearHistory } from "@web/lib/history";
 import { useState } from "react";
 
-const buttonCls =
-  "rounded-lg border border-border bg-foreground/[0.04] px-3 py-1.5 font-medium text-foreground text-sm transition-colors hover:bg-foreground/[0.08] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-foreground focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:opacity-40";
+const buttonCls = `rounded-lg border border-border bg-foreground/[0.04] px-3 py-1.5 font-medium text-foreground text-sm transition-colors hover:bg-foreground/[0.08] ${focusRing} aria-disabled:cursor-wait aria-disabled:opacity-40`;
 
 /**
  * Search history: an on/off toggle (`settings.searchHistory`, saved through PATCH,
@@ -58,8 +57,11 @@ export function SettingsSearchSection() {
             </button>
             <button
               type="button"
-              onClick={() => save.mutate(false)}
-              disabled={save.isPending}
+              onClick={() => {
+                if (save.isPending) return;
+                save.mutate(false);
+              }}
+              aria-disabled={save.isPending}
               className={buttonCls}
             >
               Turn off
@@ -77,8 +79,11 @@ export function SettingsSearchSection() {
         <div className="mt-3 flex justify-end">
           <button
             type="button"
-            onClick={() => clear.mutate()}
-            disabled={clear.isPending}
+            onClick={() => {
+              if (clear.isPending) return;
+              clear.mutate();
+            }}
+            aria-disabled={clear.isPending}
             className={buttonCls}
           >
             {clear.isPending ? "Clearing…" : "Clear search history"}

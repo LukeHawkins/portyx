@@ -97,9 +97,12 @@ export function FolderField({
         />
         <button
           type="button"
-          onClick={() => choose.mutate()}
-          disabled={choose.isPending}
-          className={`shrink-0 rounded-lg border border-border bg-foreground/[0.06] px-3 py-1.5 font-medium text-foreground text-sm transition-colors hover:bg-foreground/10 disabled:opacity-40 ${focusRing}`}
+          onClick={() => {
+            if (choose.isPending) return;
+            choose.mutate();
+          }}
+          aria-disabled={choose.isPending}
+          className={`shrink-0 rounded-lg border border-border bg-foreground/[0.06] px-3 py-1.5 font-medium text-foreground text-sm transition-colors hover:bg-foreground/10 aria-disabled:cursor-wait aria-disabled:opacity-40 ${focusRing}`}
         >
           Choose…
         </button>

@@ -34,7 +34,15 @@ export function IconPicker({ icon, iconUrl, onChange }: IconPickerProps) {
   const searchRef = useRef<HTMLInputElement>(null);
   const urlRef = useRef<HTMLInputElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
-  usePickerEscape(open, () => setOpen(false), triggerRef);
+  const rootRef = useRef<HTMLDivElement>(null);
+  usePickerEscape({
+    open,
+    listVisible: open,
+    close: () => setOpen(false),
+    returnFocusRef: triggerRef,
+    containerRef: rootRef,
+  });
+
 
   useEffect(() => {
     if (open && siAll.length === 0) {
@@ -83,7 +91,7 @@ export function IconPicker({ icon, iconUrl, onChange }: IconPickerProps) {
     `rounded-md px-2 py-0.5 font-medium text-[0.65rem] uppercase tracking-[0.16em] transition-colors ${focusRing}`;
 
   return (
-    <div className="flex flex-col gap-1.5">
+    <div ref={rootRef} className="flex flex-col gap-1.5">
       {/* Trigger + clear: sibling buttons, never nested */}
       <div className="relative">
         <button

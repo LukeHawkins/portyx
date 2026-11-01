@@ -25,11 +25,27 @@ export function isTabPriority(value: unknown): value is TabTarget[] {
   if (!Array.isArray(value)) return false;
   const seen = new Set<string>();
   for (const item of value) {
-    if (typeof item !== "string" || !(TAB_TARGETS as readonly string[]).includes(item)) return false;
+    if (typeof item !== "string" || !(TAB_TARGETS as readonly string[]).includes(item))
+      return false;
     if (seen.has(item)) return false;
     seen.add(item);
   }
   return true;
+}
+
+/**
+ * Clean a stored or imported Tab priority: null when `value` is not an array,
+ * else only the known targets, in order, without duplicates. This keeps a list
+ * from an older or newer version (with a retired or unknown target) usable.
+ */
+export function normalizeTabPriority(value: unknown): TabTarget[] | null {
+  if (!Array.isArray(value)) return null;
+  const out: TabTarget[] = [];
+  for (const item of value) {
+    if (typeof item !== "string" || !(TAB_TARGETS as readonly string[]).includes(item)) continue;
+    if (!out.includes(item as TabTarget)) out.push(item as TabTarget);
+  }
+  return out;
 }
 
 /**

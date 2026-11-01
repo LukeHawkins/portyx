@@ -148,8 +148,9 @@ function AssistantChat({ streamFn }: { streamFn: typeof streamChat }) {
         />
         {/* One mounted button: keyboard focus stays on it when Send turns into Stop. */}
         <button
-          type={streaming ? "button" : "submit"}
-          onClick={streaming ? stop : undefined}
+          // Always type="button": a type that flips on click would make the Stop click submit the form.
+          type="button"
+          onClick={(e) => (streaming ? stop() : e.currentTarget.form?.requestSubmit())}
           aria-disabled={!streaming && !input.trim()}
           aria-label={streaming ? "Stop" : "Send"}
           className={`-translate-y-1/2 absolute top-1/2 right-2 grid size-8 place-items-center rounded-lg transition-all aria-disabled:opacity-40 ${focusRing} ${

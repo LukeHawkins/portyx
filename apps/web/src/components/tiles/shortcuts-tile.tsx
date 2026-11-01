@@ -334,8 +334,10 @@ function ShortcutItem({ shortcut, editing, busy, isDragOver, onLaunch, onEdit, o
         <button
           type="button"
           tabIndex={tabIndex}
-          onClick={onRemove}
-          disabled={busy}
+          onClick={() => {
+            if (!busy) onRemove();
+          }}
+          aria-disabled={busy}
           aria-label={`Remove ${shortcut.name}`}
           className={`-right-1 -top-1 absolute grid size-5 place-items-center rounded-full border border-border bg-background text-muted-foreground shadow-sm transition-colors hover:text-foreground ${focusRing}`}
         >
@@ -456,7 +458,13 @@ function SelectField({
   const [open, setOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
-  usePickerEscape(open, () => setOpen(false), triggerRef);
+  usePickerEscape({
+    open,
+    listVisible: open,
+    close: () => setOpen(false),
+    returnFocusRef: triggerRef,
+    containerRef,
+  });
   const selected = options.find((o) => o.value === value);
 
   useEffect(() => {
@@ -472,6 +480,7 @@ function SelectField({
       <button
         ref={triggerRef}
         type="button"
+        data-autofocus
         aria-label={ariaLabel}
         aria-expanded={open}
         aria-haspopup="listbox"
@@ -530,17 +539,20 @@ function CategoryCombobox({
   const inputRef = useRef<HTMLInputElement>(null);
   // Escape refocuses the input; that focus must not reopen the list.
   const refocusing = useRef(false);
-  usePickerEscape(
+  const hasList = options.some((o) => !value || o.toLowerCase().includes(value.toLowerCase()));
+  usePickerEscape({
     open,
-    () => {
+    listVisible: open && hasList,
+    close: () => {
       refocusing.current = true;
       queueMicrotask(() => {
         refocusing.current = false;
       });
       setOpen(false);
     },
-    inputRef,
-  );
+    returnFocusRef: inputRef,
+    containerRef,
+  });
 
   const filtered = options.filter(
     (o) => !value || o.toLowerCase().includes(value.toLowerCase()),
@@ -663,7 +675,7 @@ export function ShortcutForm({ shortcut, busy, existingCategories = [], onSubmit
   function submit(event: FormEvent) {
     event.preventDefault();
     const trimmed = target.trim();
-    if (!trimmed) return;
+    if (!trimmed || busy) return;
     onSubmit({
       kind,
       target: trimmed,
@@ -799,8 +811,8 @@ export function ShortcutForm({ shortcut, busy, existingCategories = [], onSubmit
       </button>
       <button
         type="submit"
-        disabled={busy}
-        className={`rounded-lg bg-accent/90 px-3 py-2 font-medium text-accent-foreground text-sm transition-colors hover:bg-accent ${focusRing} disabled:opacity-50`}
+        aria-disabled={busy}
+        className={`rounded-lg bg-accent/90 px-3 py-2 font-medium text-accent-foreground text-sm transition-colors hover:bg-accent ${focusRing} aria-disabled:opacity-50`}
       >
         {shortcut ? "Save" : "Add"}
       </button>
@@ -820,24 +832,18 @@ function AppPicker({ value, fieldClass, onValueChange }: AppPickerProps) {
   const [open, setOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
-  // Escape refocuses the input; that focus must not reopen the list.
-  const refocusing = useRef(false);
-  usePickerEscape(
-    open,
-    () => {
-      refocusing.current = true;
-      queueMicrotask(() => {
-        refocusing.current = false;
-      });
-      setOpen(false);
-    },
-    inputRef,
-  );
 
   const appsQuery = useQuery({ queryKey: ["apps"], queryFn: fetchApps, staleTime: Infinity });
   const apps = appsQuery.data?.apps ?? [];
   const q = query.toLowerCase();
   const filtered = q ? apps.filter((a) => a.name.toLowerCase().includes(q)).slice(0, 9) : [];
+  usePickerEscape({
+    open,
+    listVisible: open && filtered.length > 0,
+    close: () => setOpen(false),
+    returnFocusRef: inputRef,
+    containerRef,
+  });
 
   useEffect(() => {
     setQuery(value);
@@ -861,8 +867,10 @@ function AppPicker({ value, fieldClass, onValueChange }: AppPickerProps) {
           onValueChange(e.target.value);
           setOpen(true);
         }}
-        onFocus={() => {
-          if (!refocusing.current) setOpen(true);
+        // The list opens on typing, a click or ArrowDown, never on the initial programmatic focus.
+        onClick={() => setOpen(true)}
+        onKeyDown={(e) => {
+          if (e.key === "ArrowDown") setOpen(true);
         }}
         placeholder="Type app name…"
         data-autofocus

@@ -1,7 +1,7 @@
 import type { BackupStatus, PortyxConfig } from "@shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { FolderField, validateFolder } from "@web/components/ui/folder-field";
-import { primaryBtnCls, SectionLabel } from "@web/components/ui/settings-primitives";
+import { focusRing, primaryBtnCls, SectionLabel } from "@web/components/ui/settings-primitives";
 import {
   CONFIG_EXPORT_URL,
   fetchBackupStatus,
@@ -11,8 +11,7 @@ import {
 } from "@web/lib/api";
 import { useRef, useState } from "react";
 
-const secondaryBtnCls =
-  "rounded-lg border border-border bg-foreground/[0.04] px-3 py-1.5 text-foreground text-sm transition-colors hover:bg-foreground/[0.08] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-foreground focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:opacity-40";
+const secondaryBtnCls = `rounded-lg border border-border bg-foreground/[0.04] px-3 py-1.5 text-foreground text-sm transition-colors hover:bg-foreground/[0.08] ${focusRing} aria-disabled:cursor-wait aria-disabled:opacity-40`;
 
 /** One line that says how the automatic backup is doing. */
 export function backupStatusText(status: BackupStatus | undefined): string {
@@ -82,8 +81,11 @@ export function SettingsBackupSection({ configData }: { configData: PortyxConfig
         </a>
         <button
           type="button"
-          onClick={() => fileRef.current?.click()}
-          disabled={importMutation.isPending}
+          onClick={() => {
+            if (importMutation.isPending) return;
+            fileRef.current?.click();
+          }}
+          aria-disabled={importMutation.isPending}
           className={secondaryBtnCls}
         >
           Import
@@ -119,8 +121,11 @@ export function SettingsBackupSection({ configData }: { configData: PortyxConfig
             </button>
             <button
               type="button"
-              onClick={() => importMutation.mutate(pendingFile)}
-              disabled={importMutation.isPending}
+              onClick={() => {
+                if (importMutation.isPending) return;
+                importMutation.mutate(pendingFile);
+              }}
+              aria-disabled={importMutation.isPending}
               className={primaryBtnCls}
             >
               {importMutation.isPending ? "Importing…" : "Replace everything"}

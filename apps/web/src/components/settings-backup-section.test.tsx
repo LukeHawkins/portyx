@@ -133,3 +133,30 @@ test("Choose… saves the chosen folder as backupDir", async () => {
   expect(screen.getByLabelText<HTMLInputElement>("Backup folder").value).toBe("/b/dir");
   globalThis.fetch = prev;
 });
+
+test("Replace everything stays focusable while pending: aria-disabled, one request", async () => {
+  const prev = globalThis.fetch;
+  let imports = 0;
+  globalThis.fetch = mock((url: string) => {
+    if (String(url).endsWith("/api/config/import")) {
+      imports++;
+      return new Promise<Response>(() => {});
+    }
+    return Promise.resolve(Response.json(String(url).endsWith("/backup") ? off : config));
+  }) as unknown as typeof fetch;
+  mount();
+  chooseFile("{}");
+  const btn = await screen.findByRole("button", { name: "Replace everything" });
+  btn.focus();
+  fireEvent.click(btn);
+  const busy = await screen.findByRole("button", { name: "Importing…" });
+  expect(busy.hasAttribute("disabled")).toBe(false);
+  expect(busy.getAttribute("aria-disabled")).toBe("true");
+  expect(document.activeElement).toBe(busy);
+  fireEvent.click(busy);
+  expect(imports).toBe(1);
+  const importBtn = screen.getByRole("button", { name: "Import" });
+  expect(importBtn.hasAttribute("disabled")).toBe(false);
+  expect(importBtn.getAttribute("aria-disabled")).toBe("true");
+  globalThis.fetch = prev;
+});

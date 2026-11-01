@@ -145,3 +145,22 @@ test("Choose… of the saved folder does not save again", async () => {
   expect(saves).toEqual([]);
   restore();
 });
+
+test("Choose… stays focusable while pending: aria-disabled, one request", async () => {
+  const orig = globalThis.fetch;
+  let n = 0;
+  globalThis.fetch = mock(() => {
+    n++;
+    return new Promise<Response>(() => {});
+  }) as never;
+  mount();
+  const btn = screen.getByRole("button", { name: "Choose…" });
+  btn.focus();
+  fireEvent.click(btn);
+  await waitFor(() => expect(btn.getAttribute("aria-disabled")).toBe("true"));
+  expect(btn.hasAttribute("disabled")).toBe(false);
+  expect(document.activeElement).toBe(btn);
+  fireEvent.click(btn);
+  expect(n).toBe(1);
+  globalThis.fetch = orig;
+});

@@ -6,7 +6,7 @@ import {
   checkBackgroundPatch,
   DEFAULT_BACKGROUND,
   DEFAULT_TAB_PRIORITY,
-  isTabPriority,
+  normalizeTabPriority,
   type PortyxConfig,
   type ServicePin,
   type Settings,
@@ -222,7 +222,7 @@ function withDefaults(parsed: PersistedConfig): PortyxConfig {
       overlayOpacity: s.overlayOpacity ?? d.settings.overlayOpacity,
       searchHistory:
         typeof s.searchHistory === "boolean" ? s.searchHistory : d.settings.searchHistory,
-      tabPriority: isTabPriority(s.tabPriority) ? [...s.tabPriority] : d.settings.tabPriority,
+      tabPriority: normalizeTabPriority(s.tabPriority) ?? d.settings.tabPriority,
     },
   };
 }
