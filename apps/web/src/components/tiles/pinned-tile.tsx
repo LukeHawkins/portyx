@@ -10,6 +10,7 @@ import { useUiStore } from "@web/store/ui";
 import { cn } from "@web/lib/utils";
 import { Pin, X } from "lucide-react";
 import { type CSSProperties, useRef, useState } from "react";
+import { focusRing } from "@web/components/ui/settings-primitives";
 
 /**
  * The pinned quick-launch strip (centre column, DESIGN.md §8): a single row of
@@ -61,10 +62,10 @@ export function PinnedTile({ style, className }: { style?: CSSProperties; classN
         ) : (
           <div className="flex flex-wrap gap-3">
             {pinned.map((s) => {
-              const tileCls = `grid size-11 place-items-center rounded-xl border bg-foreground/[0.04] transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40 ${
-                dragOverId === s.id
-                  ? "border-accent/60 ring-2 ring-accent/40"
-                  : `border-border ${editing ? "cursor-grab hover:border-accent/30 hover:bg-foreground/[0.07]" : "hover:border-accent/30 hover:bg-foreground/[0.07]"}`
+              const tileCls = `grid size-11 place-items-center rounded-xl border bg-foreground/[0.04] transition-all ${focusRing} ${
+ dragOverId === s.id
+ ? "border-accent/60 ring-2 ring-accent/40"
+ : `border-border ${editing ? "cursor-grab hover:border-accent/30 hover:bg-foreground/[0.07]" : "hover:border-accent/30 hover:bg-foreground/[0.07]"}`
               }`;
               return (
               <div
@@ -100,15 +101,16 @@ export function PinnedTile({ style, className }: { style?: CSSProperties; classN
                     type="button"
                     onClick={() => {
                       if (editing) { setForm(s.id); return; }
+                      if (launch.isPending || edit.isPending) return;
                       void record(s.id);
                       if (s.kind === "utility") openModalById(s.target);
                       else launch.mutate(s.id);
                     }}
-                    disabled={editing ? false : launch.isPending || edit.isPending}
+                    aria-disabled={editing ? false : launch.isPending || edit.isPending}
                     tabIndex={tabIndex}
                     aria-label={editing ? `Edit ${s.name}` : `Launch ${s.name}`}
                     title={s.name}
-                    className={`${tileCls} disabled:opacity-50`}
+                    className={`${tileCls} aria-disabled:opacity-50`}
                   >
                     <ShortcutIcon shortcut={s} />
                   </button>
@@ -120,7 +122,7 @@ export function PinnedTile({ style, className }: { style?: CSSProperties; classN
                     disabled={edit.isPending}
                     tabIndex={tabIndex}
                     aria-label={`Unpin ${s.name}`}
-                    className="-right-1 -top-1 absolute grid size-5 place-items-center rounded-full border border-border bg-background text-muted-foreground shadow-sm transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
+                    className={`-right-1 -top-1 absolute grid size-5 place-items-center rounded-full border border-border bg-background text-muted-foreground shadow-sm transition-colors hover:text-foreground ${focusRing}`}
                   >
                     <X className="size-3" />
                   </button>

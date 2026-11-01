@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, mock, test } from "bun:test";
 import type { ShortcutsResponse, ShortcutView } from "@shared";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { ShortcutForm, ShortcutIcon, ShortcutsTile } from "@web/components/tiles/shortcuts-tile";
 import { useUiStore } from "@web/store/ui";
 
@@ -269,4 +269,32 @@ test("Escape in the category combobox closes only the list, then a second Escape
   expect(escapes).toBe(0);
   fireEvent.keyDown(input, { key: "Escape" });
   expect(escapes).toBe(1);
+});
+
+test("Escape outside the category combobox closes only the list and refocuses the input", () => {
+  let escapes = 0;
+  renderForm(() => escapes++);
+  const input = screen.getByLabelText("Category");
+  fireEvent.focus(input);
+  fireEvent.keyDown(document.body, { key: "Escape" });
+  expect(screen.queryByRole("button", { name: "Work" })).toBeNull();
+  expect(escapes).toBe(0);
+  expect(document.activeElement).toBe(input);
+});
+
+test("the first field of the add form is marked data-autofocus", () => {
+  renderForm(() => {});
+  expect(screen.getByLabelText("URL").hasAttribute("data-autofocus")).toBe(true);
+});
+
+test("a busy launch tile keeps focus: aria-disabled, not disabled", async () => {
+  // The launch request never settles, so the tile stays busy.
+  globalThis.fetch = mock(() => new Promise(() => {})) as unknown as typeof fetch;
+  renderWith(recordable);
+  const slack = screen.getByLabelText("Launch Slack");
+  slack.focus();
+  fireEvent.click(slack);
+  await waitFor(() => expect(slack.getAttribute("aria-disabled")).toBe("true"));
+  expect(slack.hasAttribute("disabled")).toBe(false);
+  expect(document.activeElement).toBe(slack);
 });

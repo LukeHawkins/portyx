@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { FormModal } from "@web/components/ui/form-modal";
+import { focusRing } from "@web/components/ui/settings-primitives";
 import { fetchConfig } from "@web/lib/api";
 import {
   DEFAULT_GATEWAY_URL,
@@ -148,29 +149,31 @@ function MeetingNotes({ streamFn }: { streamFn: typeof streamChat }) {
           aria-label="Meeting transcript"
           placeholder="Paste your meeting transcript here…"
           rows={8}
-          disabled={streaming}
-          // biome-ignore lint/a11y/noAutofocus: modal textarea should be focused on open
-          autoFocus
-          className="w-full resize-y rounded-xl border border-border bg-foreground/[0.04] px-3.5 py-2.5 text-foreground text-sm leading-relaxed caret-accent transition-colors placeholder:text-muted-foreground focus-visible:border-accent/40 focus-visible:bg-foreground/[0.06] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40 disabled:opacity-60"
+          readOnly={streaming}
+          aria-disabled={streaming}
+          data-autofocus
+          className={`w-full resize-y rounded-xl border border-border bg-foreground/[0.04] px-3.5 py-2.5 text-foreground text-sm leading-relaxed caret-accent transition-colors placeholder:text-muted-foreground focus-visible:border-accent/40 focus-visible:bg-foreground/[0.06] ${focusRing} aria-disabled:opacity-60`}
         />
-        {streaming ? (
-          <button
-            type="button"
-            onClick={stop}
-            className="inline-flex items-center justify-center gap-2 self-end rounded-lg bg-foreground/10 px-4 py-2 font-medium text-foreground text-sm transition-colors hover:bg-foreground/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50"
-          >
-            <Square className="size-3.5 fill-current" aria-hidden />
-            Stop
-          </button>
-        ) : (
-          <button
-            type="submit"
-            disabled={!transcript.trim()}
-            className="self-end rounded-lg bg-accent px-4 py-2 font-medium text-accent-foreground text-sm transition-all hover:brightness-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50 disabled:opacity-40"
-          >
-            Get meeting notes
-          </button>
-        )}
+        {/* One mounted button: keyboard focus stays on it when Get notes turns into Stop. */}
+        <button
+          type={streaming ? "button" : "submit"}
+          onClick={streaming ? stop : undefined}
+          aria-disabled={!streaming && !transcript.trim()}
+          className={`self-end rounded-lg px-4 py-2 font-medium text-sm transition-all aria-disabled:opacity-40 ${focusRing} ${
+            streaming
+              ? "inline-flex items-center justify-center gap-2 bg-foreground/10 text-foreground hover:bg-foreground/15"
+              : "bg-accent text-accent-foreground hover:brightness-110"
+          }`}
+        >
+          {streaming ? (
+            <>
+              <Square className="size-3.5 fill-current" aria-hidden />
+              Stop
+            </>
+          ) : (
+            "Get meeting notes"
+          )}
+        </button>
       </form>
 
       {error && <p className="text-destructive text-xs">{error}</p>}
@@ -186,7 +189,7 @@ function MeetingNotes({ streamFn }: { streamFn: typeof streamChat }) {
                 type="button"
                 onClick={copy}
                 aria-label="Copy notes"
-                className="inline-flex items-center gap-1.5 rounded-md px-1.5 py-0.5 text-muted-foreground/70 text-xs transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
+                className={`inline-flex items-center gap-1.5 rounded-md px-1.5 py-0.5 text-muted-foreground/70 text-xs transition-colors hover:text-foreground ${focusRing}`}
               >
                 {copied ? (
                   <Check className="size-3.5" aria-hidden />
@@ -221,10 +224,10 @@ function ModelSelect({
   return (
     <select
       value={value}
-      onChange={(e) => onChange(e.target.value as GatewayModel)}
-      disabled={disabled}
+      onChange={(e) => !disabled && onChange(e.target.value as GatewayModel)}
+      aria-disabled={disabled}
       aria-label="Model"
-      className="cursor-pointer rounded-md border border-border bg-foreground/[0.04] px-1.5 py-0.5 font-medium text-[0.62rem] text-muted-foreground uppercase tracking-[0.12em] transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40 disabled:opacity-50"
+      className={`cursor-pointer rounded-md border border-border bg-foreground/[0.04] px-1.5 py-0.5 font-medium text-[0.62rem] text-muted-foreground uppercase tracking-[0.12em] transition-colors hover:text-foreground ${focusRing} aria-disabled:opacity-50`}
     >
       {GATEWAY_MODELS.map((m) => (
         <option key={m} value={m}>

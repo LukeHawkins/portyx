@@ -7,7 +7,7 @@ import { clearHistory } from "@web/lib/history";
 import { useState } from "react";
 
 const buttonCls =
-  "rounded-lg border border-border bg-foreground/[0.04] px-3 py-1.5 font-medium text-foreground text-sm transition-colors hover:bg-foreground/[0.08] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50 disabled:opacity-40";
+  "rounded-lg border border-border bg-foreground/[0.04] px-3 py-1.5 font-medium text-foreground text-sm transition-colors hover:bg-foreground/[0.08] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-foreground focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:opacity-40";
 
 /**
  * Search history: an on/off toggle (`settings.searchHistory`, saved through PATCH,

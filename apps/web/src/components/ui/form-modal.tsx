@@ -1,6 +1,7 @@
 import { X } from "lucide-react";
 import { type ReactNode, useId } from "react";
 import { ModalDialog } from "./modal-dialog";
+import { focusRing } from "./settings-primitives";
 
 interface FormModalProps {
   title: string;
@@ -17,11 +18,7 @@ interface FormModalProps {
 export function FormModal({ title, onClose, children, maxWidth = "max-w-sm" }: FormModalProps) {
   const titleId = useId();
   return (
-    <ModalDialog
-      titleId={titleId}
-      onClose={onClose}
-      className={`relative w-full ${maxWidth} rounded-2xl`}
-    >
+    <ModalDialog titleId={titleId} onClose={onClose} className={`w-full ${maxWidth} rounded-2xl`}>
       <div className="flex flex-col">
         {/* Header */}
         <div className="flex shrink-0 items-center justify-between border-b border-border px-5 py-3.5">
@@ -32,7 +29,7 @@ export function FormModal({ title, onClose, children, maxWidth = "max-w-sm" }: F
             type="button"
             onClick={onClose}
             aria-label="Close"
-            className="grid size-7 place-items-center rounded-md text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50"
+            className={`grid size-7 place-items-center rounded-md text-muted-foreground transition-colors hover:text-foreground ${focusRing}`}
           >
             <X className="size-4" aria-hidden />
           </button>

@@ -6,11 +6,11 @@ import {
   type TabTarget,
 } from "@shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { SectionLabel } from "@web/components/ui/settings-primitives";
+import { focusRing, SectionLabel } from "@web/components/ui/settings-primitives";
 import { fetchConfig, patchConfig } from "@web/lib/api";
+import { useEffect, useRef } from "react";
 
-const buttonCls =
-  "rounded-lg border border-border bg-foreground/[0.04] px-2.5 py-1 font-medium text-foreground text-xs transition-colors hover:bg-foreground/[0.08] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50 disabled:opacity-40";
+const buttonCls = `rounded-lg border border-border bg-foreground/[0.04] px-2.5 py-1 font-medium text-foreground text-xs transition-colors hover:bg-foreground/[0.08] aria-disabled:opacity-40 ${focusRing}`;
 
 /** Human labels for the Tab targets. */
 const LABELS: Record<TabTarget, string> = {
@@ -20,7 +20,6 @@ const LABELS: Record<TabTarget, string> = {
   services: "Localhost services",
   todos: "To-dos",
   "now-playing": "Now Playing",
-  weather: "Weather",
   controls: "Dashboard controls",
 };
 
@@ -38,9 +37,38 @@ export function KeyboardSection() {
   const save = useMutation({
     mutationFn: (next: TabTarget[]) => patchConfig({ tabPriority: next }),
     onSuccess: (newConfig) => queryClient.setQueryData<PortyxConfig>(["config"], newConfig),
+    onError: () => {
+      pendingFocus.current = null;
+    },
   });
+  const busy = save.isPending;
+
+  // The buttons by "<target>:<up|down>", so focus can follow a moved row.
+  const buttons = useRef(new Map<string, HTMLButtonElement | null>());
+  const pendingFocus = useRef<string | null>(null);
+  const order = priority.join(",");
+  // biome-ignore lint/correctness/useExhaustiveDependencies: run after each order change
+  useEffect(() => {
+    const key = pendingFocus.current;
+    if (key === null) return;
+    pendingFocus.current = null;
+    buttons.current.get(key)?.focus();
+  }, [order]);
+
+  function commit(next: TabTarget[]) {
+    if (busy) return;
+    save.mutate(next);
+  }
 
   function move(index: number, by: -1 | 1) {
+    if (busy) return;
+    const target = priority[index];
+    const to = index + by;
+    // At the new edge the pressed button is disabled: focus the row's other button.
+    const atEdge = by === -1 ? to === 0 : to === priority.length - 1;
+    const dir = by === -1 ? "up" : "down";
+    const other = dir === "up" ? "down" : "up";
+    pendingFocus.current = `${target}:${atEdge ? other : dir}`;
     const next = [...priority];
     const [item] = next.splice(index, 1);
     next.splice(index + by, 0, item);
@@ -63,8 +91,11 @@ export function KeyboardSection() {
               <button
                 type="button"
                 aria-label={`Move up ${LABELS[target]}`}
-                disabled={i === 0 || save.isPending}
-                onClick={() => move(i, -1)}
+                ref={(el) => {
+                  buttons.current.set(`${target}:up`, el);
+                }}
+                aria-disabled={i === 0 || busy}
+                onClick={() => i > 0 && move(i, -1)}
                 className={buttonCls}
               >
                 Move up
@@ -72,8 +103,11 @@ export function KeyboardSection() {
               <button
                 type="button"
                 aria-label={`Move down ${LABELS[target]}`}
-                disabled={i === priority.length - 1 || save.isPending}
-                onClick={() => move(i, 1)}
+                ref={(el) => {
+                  buttons.current.set(`${target}:down`, el);
+                }}
+                aria-disabled={i === priority.length - 1 || busy}
+                onClick={() => i < priority.length - 1 && move(i, 1)}
                 className={buttonCls}
               >
                 Move down
@@ -81,8 +115,8 @@ export function KeyboardSection() {
               <button
                 type="button"
                 aria-label={`Remove ${LABELS[target]}`}
-                disabled={save.isPending}
-                onClick={() => save.mutate(priority.filter((t) => t !== target))}
+                aria-disabled={busy}
+                onClick={() => commit(priority.filter((t) => t !== target))}
                 className={buttonCls}
               >
                 Remove
@@ -96,10 +130,10 @@ export function KeyboardSection() {
           <select
             aria-label="Add area"
             value=""
-            disabled={save.isPending}
+            aria-disabled={busy}
             onChange={(e) => {
               const value = e.target.value;
-              if (isTabPriority([value])) save.mutate([...priority, value as TabTarget]);
+              if (isTabPriority([value])) commit([...priority, value as TabTarget]);
             }}
             className={`${buttonCls} bg-transparent`}
           >
@@ -115,8 +149,8 @@ export function KeyboardSection() {
         )}
         <button
           type="button"
-          disabled={save.isPending}
-          onClick={() => save.mutate([...DEFAULT_TAB_PRIORITY])}
+          aria-disabled={busy}
+          onClick={() => commit([...DEFAULT_TAB_PRIORITY])}
           className={buttonCls}
         >
           Reset to default

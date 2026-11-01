@@ -12,7 +12,7 @@ import {
 import { useRef, useState } from "react";
 
 const secondaryBtnCls =
-  "rounded-lg border border-border bg-foreground/[0.04] px-3 py-1.5 text-foreground text-sm transition-colors hover:bg-foreground/[0.08] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50 disabled:opacity-40";
+  "rounded-lg border border-border bg-foreground/[0.04] px-3 py-1.5 text-foreground text-sm transition-colors hover:bg-foreground/[0.08] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-foreground focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:opacity-40";
 
 /** One line that says how the automatic backup is doing. */
 export function backupStatusText(status: BackupStatus | undefined): string {

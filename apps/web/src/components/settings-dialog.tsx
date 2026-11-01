@@ -6,7 +6,7 @@ import { KeyboardSection } from "@web/components/settings-keyboard-section";
 import { SettingsSearchSection } from "@web/components/settings-search-section";
 import { ModalDialog } from "@web/components/ui/modal-dialog";
 import { canSave, SaveButton } from "@web/components/ui/save-button";
-import { inputCls, SectionLabel } from "@web/components/ui/settings-primitives";
+import { focusRing, inputCls, SectionLabel } from "@web/components/ui/settings-primitives";
 import { ToggleRow } from "@web/components/ui/toggle-row";
 import { detectLocation, fetchConfig, patchConfig } from "@web/lib/api";
 import { useUiStore } from "@web/store/ui";
@@ -436,7 +436,7 @@ function AdvancedSection({
         type="button"
         onClick={() => setOpen((v) => !v)}
         aria-expanded={open}
-        className="flex w-full items-center justify-between rounded-md py-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
+        className={`flex w-full items-center justify-between rounded-md py-0.5 ${focusRing}`}
       >
         <p className="font-medium text-[0.6rem] uppercase tracking-[0.18em] text-muted-foreground/80">
           Advanced
@@ -518,7 +518,7 @@ function AccentColorSection({
           }}
           aria-label="Default monochrome accent"
           aria-pressed={accentColor === null}
-          className={`relative size-7 rounded-full border-2 transition-[border-color,box-shadow] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50 ${
+          className={`relative size-7 rounded-full border-2 transition-[border-color,box-shadow] ${focusRing} ${
             accentColor === null
               ? "border-foreground/60 ring-2 ring-foreground/30"
               : "border-foreground/20 hover:border-foreground/40"
@@ -545,7 +545,7 @@ function AccentColorSection({
               aria-label={`${preset.label} accent`}
               aria-pressed={isSelected}
               title={preset.label}
-              className={`relative size-7 rounded-full border-2 transition-[border-color,box-shadow] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50 ${
+              className={`relative size-7 rounded-full border-2 transition-[border-color,box-shadow] ${focusRing} ${
                 isSelected
                   ? "border-white/70 ring-2 ring-white/25"
                   : "border-transparent hover:border-white/30"
@@ -607,7 +607,7 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
           type="button"
           onClick={onClose}
           aria-label="Close settings"
-          className="grid size-7 place-items-center rounded-md text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50"
+          className={`grid size-7 place-items-center rounded-md text-muted-foreground transition-colors hover:text-foreground ${focusRing}`}
         >
           <X className="size-4" aria-hidden />
         </button>

@@ -16,13 +16,15 @@ import {
 import { LUCIDE_ICONS } from "@web/lib/lucide-icons";
 import { useSIIcon } from "@web/lib/si-icons";
 import { useRecordShortcut } from "@web/lib/use-record-shortcut";
+import { usePickerEscape } from "@web/lib/use-picker-escape";
 import { useTabIndex } from "@web/lib/use-tab-index";
 import { cn } from "@web/lib/utils";
 import { BUILTIN_UTILITIES, findUtility } from "@web/lib/utilities";
 import { useUiStore } from "@web/store/ui";
 import { Check, ChevronDown, LayoutGrid, MoreHorizontal, Plus, X } from "lucide-react";
-import { type CSSProperties, type FormEvent, type KeyboardEvent, useEffect, useRef, useState } from "react";
+import { type CSSProperties, type FormEvent, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { focusRing } from "@web/components/ui/settings-primitives";
 
 /**
  * The shortcuts rail (right column, DESIGN.md §8): custom launches grouped under
@@ -99,7 +101,7 @@ export function ShortcutsTile({ style, className }: { style?: CSSProperties; cla
                   tabIndex={tabIndex}
                   onClick={() => setForm("add")}
                   aria-label="Add a shortcut"
-                  className="grid size-5 place-items-center rounded-md text-muted-foreground/80 transition-colors hover:bg-foreground/[0.06] hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
+                  className={`grid size-5 place-items-center rounded-md text-muted-foreground/80 transition-colors hover:bg-foreground/[0.06] hover:text-foreground ${focusRing}`}
                 >
                   <Plus className="size-3.5" />
                 </button>
@@ -113,7 +115,7 @@ export function ShortcutsTile({ style, className }: { style?: CSSProperties; cla
                 }}
                 aria-pressed={editing}
                 aria-label={editing ? "Done editing" : "Edit shortcuts"}
-                className="grid size-5 place-items-center rounded-md text-muted-foreground/80 transition-colors hover:bg-foreground/[0.06] hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
+                className={`grid size-5 place-items-center rounded-md text-muted-foreground/80 transition-colors hover:bg-foreground/[0.06] hover:text-foreground ${focusRing}`}
               >
                 {editing ? <Check className="size-3.5" /> : <MoreHorizontal className="size-3.5" />}
               </button>
@@ -277,7 +279,7 @@ function ShortcutItem({ shortcut, editing, busy, isDragOver, onLaunch, onEdit, o
     setTooltipPos(null);
   }
 
-  const tileClassName = `grid size-12 place-items-center rounded-xl border bg-foreground/[0.04] transition-all hover:bg-foreground/[0.07] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40 ${isDragOver ? "border-accent/60 ring-2 ring-accent/40" : "border-border hover:border-accent/30"}`;
+  const tileClassName = `grid size-12 place-items-center rounded-xl border bg-foreground/[0.04] transition-all hover:bg-foreground/[0.07] ${focusRing} ${isDragOver ? "border-accent/60 ring-2 ring-accent/40" : "border-border hover:border-accent/30"}`;
 
   return (
     <div
@@ -307,12 +309,15 @@ function ShortcutItem({ shortcut, editing, busy, isDragOver, onLaunch, onEdit, o
           ref={(el) => { tileRef.current = el; }}
           type="button"
           tabIndex={tabIndex}
-          onClick={editing ? onEdit : onLaunch}
-          disabled={busy && !editing}
+          onClick={() => {
+            if (busy && !editing) return;
+            (editing ? onEdit : onLaunch)();
+          }}
+          aria-disabled={busy && !editing}
           aria-label={editing ? `Edit ${shortcut.name}` : `Launch ${shortcut.name}`}
           onMouseEnter={handleMouseEnter}
           onMouseLeave={handleMouseLeave}
-          className={`${tileClassName} disabled:opacity-50`}
+          className={`${tileClassName} aria-disabled:opacity-50`}
         >
           <ShortcutIcon shortcut={shortcut} />
         </button>
@@ -332,7 +337,7 @@ function ShortcutItem({ shortcut, editing, busy, isDragOver, onLaunch, onEdit, o
           onClick={onRemove}
           disabled={busy}
           aria-label={`Remove ${shortcut.name}`}
-          className="-right-1 -top-1 absolute grid size-5 place-items-center rounded-full border border-border bg-background text-muted-foreground shadow-sm transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
+          className={`-right-1 -top-1 absolute grid size-5 place-items-center rounded-full border border-border bg-background text-muted-foreground shadow-sm transition-colors hover:text-foreground ${focusRing}`}
         >
           <X className="size-3" />
         </button>
@@ -434,14 +439,6 @@ function hueFromString(value: string): number {
   return hash;
 }
 
-/** Escape closes only an open picker: stop it reaching the form dialog. */
-function closeOnEscape(e: KeyboardEvent<HTMLElement>, open: boolean, close: () => void) {
-  if (e.key !== "Escape" || !open) return;
-  e.preventDefault();
-  e.stopPropagation();
-  close();
-}
-
 /** shadcn-style select: a styled trigger button + dropdown list. */
 function SelectField({
   value,
@@ -458,6 +455,8 @@ function SelectField({
 }) {
   const [open, setOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  usePickerEscape(open, () => setOpen(false), triggerRef);
   const selected = options.find((o) => o.value === value);
 
   useEffect(() => {
@@ -469,9 +468,9 @@ function SelectField({
   }, []);
 
   return (
-    // biome-ignore lint/a11y/noStaticElementInteractions: Escape bubbles up from the focusable controls inside
-    <div ref={containerRef} className="relative" onKeyDown={(e) => closeOnEscape(e, open, () => setOpen(false))}>
+    <div ref={containerRef} className="relative">
       <button
+        ref={triggerRef}
         type="button"
         aria-label={ariaLabel}
         aria-expanded={open}
@@ -528,6 +527,20 @@ function CategoryCombobox({
 }) {
   const [open, setOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+  // Escape refocuses the input; that focus must not reopen the list.
+  const refocusing = useRef(false);
+  usePickerEscape(
+    open,
+    () => {
+      refocusing.current = true;
+      queueMicrotask(() => {
+        refocusing.current = false;
+      });
+      setOpen(false);
+    },
+    inputRef,
+  );
 
   const filtered = options.filter(
     (o) => !value || o.toLowerCase().includes(value.toLowerCase()),
@@ -542,16 +555,18 @@ function CategoryCombobox({
   }, []);
 
   const inputCls =
-    "w-full rounded-lg border border-border bg-foreground/[0.04] py-1.5 pl-2.5 pr-8 text-foreground text-sm placeholder:text-muted-foreground focus-visible:border-accent/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/30";
+    `w-full rounded-lg border border-border bg-foreground/[0.04] py-1.5 pl-2.5 pr-8 text-foreground text-sm placeholder:text-muted-foreground focus-visible:border-accent/40 ${focusRing}`;
 
   return (
-    // biome-ignore lint/a11y/noStaticElementInteractions: Escape bubbles up from the focusable controls inside
-    <div ref={containerRef} className="relative" onKeyDown={(e) => closeOnEscape(e, open, () => setOpen(false))}>
+    <div ref={containerRef} className="relative">
       <input
+        ref={inputRef}
         id="sc-cat"
         value={value}
         onChange={(e) => onChange(e.target.value)}
-        onFocus={() => setOpen(true)}
+        onFocus={() => {
+          if (!refocusing.current) setOpen(true);
+        }}
         placeholder="General"
         aria-label="Category"
         autoComplete="off"
@@ -608,7 +623,13 @@ export function ShortcutForm({ shortcut, busy, existingCategories = [], onSubmit
   const [pinned, setPinned] = useState(shortcut?.pinned ?? false);
   const targetRef = useRef<HTMLInputElement>(null);
 
+  // The dialog focuses the `data-autofocus` field on open; refocus only when the kind changes.
+  const mounted = useRef(false);
   useEffect(() => {
+    if (!mounted.current) {
+      mounted.current = true;
+      return;
+    }
     if (kind !== "utility" && kind !== "app") targetRef.current?.focus();
   }, [kind]);
 
@@ -661,7 +682,7 @@ export function ShortcutForm({ shortcut, busy, existingCategories = [], onSubmit
   }
 
   const field =
-    "rounded-lg border border-border bg-foreground/[0.04] px-2.5 py-1.5 text-foreground text-sm placeholder:text-muted-foreground focus-visible:border-accent/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/30";
+    `rounded-lg border border-border bg-foreground/[0.04] px-2.5 py-1.5 text-foreground text-sm placeholder:text-muted-foreground focus-visible:border-accent/40 ${focusRing}`;
   const labelCls = "text-xs font-medium text-muted-foreground";
 
   return (
@@ -673,11 +694,11 @@ export function ShortcutForm({ shortcut, busy, existingCategories = [], onSubmit
             type="button"
             onClick={() => switchKind(k)}
             aria-pressed={kind === k}
-            className={`flex-1 rounded-md px-2 py-1 font-medium text-xs uppercase tracking-wide transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40 ${
-              kind === k
-                ? "bg-accent/90 text-accent-foreground"
-                : "bg-foreground/[0.05] text-muted-foreground hover:text-foreground"
-            }`}
+            className={`flex-1 rounded-md px-2 py-1 font-medium text-xs uppercase tracking-wide transition-colors ${focusRing} ${
+ kind === k
+ ? "bg-accent/90 text-accent-foreground"
+ : "bg-foreground/[0.05] text-muted-foreground hover:text-foreground"
+ }`}
           >
             {k === "url" ? "URL" : k === "app" ? "App" : "Tool"}
           </button>
@@ -713,6 +734,7 @@ export function ShortcutForm({ shortcut, busy, existingCategories = [], onSubmit
         ) : (
           <input
             ref={targetRef}
+            data-autofocus
             value={target}
             onChange={(e) => setTarget(e.target.value)}
             placeholder="https://example.com"
@@ -763,7 +785,7 @@ export function ShortcutForm({ shortcut, busy, existingCategories = [], onSubmit
         type="button"
         onClick={() => setPinned((v) => !v)}
         aria-pressed={pinned}
-        className="flex items-center gap-2 rounded-lg px-1 py-0.5 text-muted-foreground text-sm transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
+        className={`flex items-center gap-2 rounded-lg px-1 py-0.5 text-muted-foreground text-sm transition-colors hover:text-foreground ${focusRing}`}
       >
         <span
           aria-hidden
@@ -778,7 +800,7 @@ export function ShortcutForm({ shortcut, busy, existingCategories = [], onSubmit
       <button
         type="submit"
         disabled={busy}
-        className="rounded-lg bg-accent/90 px-3 py-2 font-medium text-accent-foreground text-sm transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50 disabled:opacity-50"
+        className={`rounded-lg bg-accent/90 px-3 py-2 font-medium text-accent-foreground text-sm transition-colors hover:bg-accent ${focusRing} disabled:opacity-50`}
       >
         {shortcut ? "Save" : "Add"}
       </button>
@@ -797,6 +819,20 @@ function AppPicker({ value, fieldClass, onValueChange }: AppPickerProps) {
   const [query, setQuery] = useState(value);
   const [open, setOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+  // Escape refocuses the input; that focus must not reopen the list.
+  const refocusing = useRef(false);
+  usePickerEscape(
+    open,
+    () => {
+      refocusing.current = true;
+      queueMicrotask(() => {
+        refocusing.current = false;
+      });
+      setOpen(false);
+    },
+    inputRef,
+  );
 
   const appsQuery = useQuery({ queryKey: ["apps"], queryFn: fetchApps, staleTime: Infinity });
   const apps = appsQuery.data?.apps ?? [];
@@ -816,17 +852,20 @@ function AppPicker({ value, fieldClass, onValueChange }: AppPickerProps) {
   }, []);
 
   return (
-    // biome-ignore lint/a11y/noStaticElementInteractions: Escape bubbles up from the focusable controls inside
-    <div ref={containerRef} className="relative" onKeyDown={(e) => closeOnEscape(e, open, () => setOpen(false))}>
+    <div ref={containerRef} className="relative">
       <input
+        ref={inputRef}
         value={query}
         onChange={(e) => {
           setQuery(e.target.value);
           onValueChange(e.target.value);
           setOpen(true);
         }}
-        onFocus={() => setOpen(true)}
+        onFocus={() => {
+          if (!refocusing.current) setOpen(true);
+        }}
         placeholder="Type app name…"
+        data-autofocus
         aria-label="Target app"
         aria-autocomplete="list"
         aria-expanded={open && filtered.length > 0}

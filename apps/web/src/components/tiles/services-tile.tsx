@@ -13,6 +13,7 @@ import { useTabIndex } from "@web/lib/use-tab-index";
 import { cn } from "@web/lib/utils";
 import { Check, ChevronRight, Folder, Pencil, Pin, PinOff, Plus, Server } from "lucide-react";
 import { type CSSProperties, type FormEvent, useEffect, useRef, useState } from "react";
+import { focusRing } from "@web/components/ui/settings-primitives";
 
 /**
  * The localhost services rail (left column): a live, scannable list of what's
@@ -85,7 +86,7 @@ export function ServicesTile({ style, className }: { style?: CSSProperties; clas
                 tabIndex={tabIndex}
                 onClick={() => setAdding(true)}
                 aria-label="Pin a service by port"
-                className="grid size-5 place-items-center rounded-md text-muted-foreground/80 transition-colors hover:bg-foreground/[0.06] hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
+                className={`grid size-5 place-items-center rounded-md text-muted-foreground/80 transition-colors hover:bg-foreground/[0.06] hover:text-foreground ${focusRing}`}
               >
                 <Plus className="size-3.5" />
               </button>
@@ -157,7 +158,7 @@ function ServiceGroup({
         tabIndex={tabIndex}
         onClick={onToggle}
         aria-expanded={open}
-        className="group/group flex w-full items-center gap-2.5 border-border border-b py-3 text-left last:border-b-0 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
+        className={`group/group flex w-full items-center gap-2.5 border-border border-b py-3 text-left last:border-b-0 hover:text-foreground ${focusRing}`}
       >
         <ChevronRight
           className={`size-3 shrink-0 text-muted-foreground/60 transition-transform duration-150 ${open ? "rotate-90" : ""}`}
@@ -310,7 +311,7 @@ function RowActions({
 }) {
   const tabIndex = useTabIndex("services");
   const iconButton =
-    "grid size-6 place-items-center rounded-md text-muted-foreground/70 transition-colors hover:bg-foreground/[0.06] hover:text-foreground focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40 disabled:opacity-40";
+    `grid size-6 place-items-center rounded-md text-muted-foreground/70 transition-colors hover:bg-foreground/[0.06] hover:text-foreground focus-visible:opacity-100 ${focusRing} disabled:opacity-40`;
   return (
     <span className="flex items-center gap-1 opacity-0 transition-opacity group-hover:opacity-100 has-[:focus-visible]:opacity-100">
       {pinned ? (
@@ -380,12 +381,6 @@ function StatusDot({ online }: { online: boolean }) {
 function AddServiceForm({ onSubmit }: { onSubmit: (port: number, name?: string) => void }) {
   const [port, setPort] = useState("");
   const [name, setName] = useState("");
-  const portRef = useRef<HTMLInputElement>(null);
-
-  useEffect(() => {
-    portRef.current?.focus();
-  }, []);
-
   function submit(event: FormEvent) {
     event.preventDefault();
     const parsed = Number(port);
@@ -394,12 +389,12 @@ function AddServiceForm({ onSubmit }: { onSubmit: (port: number, name?: string) 
   }
 
   const field =
-    "rounded-lg border border-border bg-foreground/[0.04] px-2.5 py-1.5 text-foreground text-sm placeholder:text-muted-foreground focus-visible:border-accent/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/30";
+    `rounded-lg border border-border bg-foreground/[0.04] px-2.5 py-1.5 text-foreground text-sm placeholder:text-muted-foreground focus-visible:border-accent/40 ${focusRing}`;
   return (
     <form onSubmit={submit} className="flex flex-col gap-2.5">
       <div className="flex gap-2">
         <input
-          ref={portRef}
+          data-autofocus
           value={port}
           onChange={(e) => setPort(e.target.value)}
           inputMode="numeric"
@@ -417,7 +412,7 @@ function AddServiceForm({ onSubmit }: { onSubmit: (port: number, name?: string) 
       </div>
       <button
         type="submit"
-        className="rounded-lg bg-accent/90 px-3 py-2 font-medium text-accent-foreground text-sm transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50"
+        className={`rounded-lg bg-accent/90 px-3 py-2 font-medium text-accent-foreground text-sm transition-colors hover:bg-accent ${focusRing}`}
       >
         Pin
       </button>

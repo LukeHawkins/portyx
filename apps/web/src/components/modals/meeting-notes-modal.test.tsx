@@ -50,7 +50,7 @@ function paste(text: string) {
 test("starts empty: no notes, submit disabled, model defaults to sonnet", () => {
   renderModal(noopStream);
   const submit = screen.getByText("Get meeting notes") as HTMLButtonElement;
-  expect(submit.disabled).toBe(true);
+  expect(submit.getAttribute("aria-disabled")).toBe("true");
   expect(screen.queryByLabelText("Copy notes")).toBeNull();
   const select = screen.getByLabelText("Model") as HTMLSelectElement;
   expect(select.value).toBe("sonnet");

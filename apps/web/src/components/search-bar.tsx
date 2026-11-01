@@ -18,6 +18,7 @@ import { Clock, Search } from "lucide-react";
 import { type FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { ShortcutIcon } from "./tiles/shortcuts-tile";
+import { focusRing } from "@web/components/ui/settings-primitives";
 
 /**
  * The search field beneath the clock: type a query to Google it, or a URL/host
@@ -184,11 +185,11 @@ export function SearchBar() {
           autoCorrect="off"
           spellCheck={false}
           tabIndex={tabIndex}
-          className={`h-13 w-full border bg-foreground/[0.04] pr-16 pl-11 text-foreground text-sm caret-accent transition-colors placeholder:text-muted-foreground focus-visible:bg-foreground/[0.06] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40 ${
-            open
-              ? "rounded-t-2xl rounded-b-none border-border border-b-transparent focus-visible:border-accent/40"
-              : "rounded-full border-border focus-visible:border-accent/40"
-          }`}
+          className={`h-13 w-full border bg-foreground/[0.04] pr-16 pl-11 text-foreground text-sm caret-accent transition-colors placeholder:text-muted-foreground focus-visible:bg-foreground/[0.06] ${focusRing} ${
+ open
+ ? "rounded-t-2xl rounded-b-none border-border border-b-transparent focus-visible:border-accent/40"
+ : "rounded-full border-border focus-visible:border-accent/40"
+ }`}
         />
         <kbd className="-translate-y-1/2 pointer-events-none absolute top-1/2 right-4 rounded-md border border-border bg-foreground/[0.05] px-1.5 py-0.5 font-mono text-[0.65rem] text-muted-foreground">
           ⌘K

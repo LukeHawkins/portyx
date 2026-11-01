@@ -391,10 +391,10 @@ test("export and import keep tabPriority, and import rejects an invalid one", as
   await store.patchSettings({ tabPriority: ["todos", "search"] });
   const doc = await exportDoc();
   expect(doc.config.settings.tabPriority).toEqual(["todos", "search"]);
-  doc.config.settings.tabPriority = ["weather"];
+  doc.config.settings.tabPriority = ["controls"];
   const res = await post("/api/config/import", doc);
   expect(res.status).toBe(200);
-  expect(((await res.json()) as PortyxConfig).settings.tabPriority).toEqual(["weather"]);
+  expect(((await res.json()) as PortyxConfig).settings.tabPriority).toEqual(["controls"]);
   (doc.config.settings as unknown as Record<string, unknown>).tabPriority = ["nope"];
   expect((await post("/api/config/import", doc)).status).toBe(400);
 });

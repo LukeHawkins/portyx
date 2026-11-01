@@ -51,7 +51,7 @@ function ask(prompt: string) {
 test("starts empty: no transcript, send disabled, model defaults to sonnet", () => {
   renderModal(noopStream);
   expect(screen.queryByLabelText("Clear conversation")).toBeNull();
-  expect((screen.getByLabelText("Send") as HTMLButtonElement).disabled).toBe(true);
+  expect(screen.getByLabelText("Send").getAttribute("aria-disabled")).toBe("true");
   const select = screen.getByLabelText("Model") as HTMLSelectElement;
   expect(select.value).toBe("sonnet");
   expect(Array.from(select.options).map((o) => o.value)).toEqual(["sonnet", "opus", "haiku"]);

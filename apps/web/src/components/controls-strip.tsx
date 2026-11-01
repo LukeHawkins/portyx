@@ -1,6 +1,7 @@
 import type { PortyxConfig } from "@shared";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { ModalDialog } from "@web/components/ui/modal-dialog";
+import { focusRing } from "@web/components/ui/settings-primitives";
 import { patchConfig } from "@web/lib/api";
 import { useTabIndex } from "@web/lib/use-tab-index";
 import { useUiStore } from "@web/store/ui";
@@ -34,8 +35,7 @@ export function ControlsStrip({ onSettingsOpen }: { onSettingsOpen: () => void }
     themeMutation.mutate({ theme: next });
   }
 
-  const btn =
-    "grid size-8 place-items-center rounded-full text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50";
+  const btn = `grid size-8 place-items-center rounded-full text-muted-foreground transition-colors hover:text-foreground ${focusRing}`;
 
   return (
     <>
@@ -50,7 +50,11 @@ export function ControlsStrip({ onSettingsOpen }: { onSettingsOpen: () => void }
           aria-label={isDark ? "Switch to light theme" : "Switch to dark theme"}
           className={btn}
         >
-          {isDark ? <Sun className="size-4" aria-hidden /> : <Moon className="size-4" aria-hidden />}
+          {isDark ? (
+            <Sun className="size-4" aria-hidden />
+          ) : (
+            <Moon className="size-4" aria-hidden />
+          )}
         </button>
         <button
           type="button"
@@ -61,7 +65,13 @@ export function ControlsStrip({ onSettingsOpen }: { onSettingsOpen: () => void }
         >
           <Info className="size-4" aria-hidden />
         </button>
-        <button type="button" tabIndex={tabIndex} onClick={onSettingsOpen} aria-label="Open settings" className={btn}>
+        <button
+          type="button"
+          tabIndex={tabIndex}
+          onClick={onSettingsOpen}
+          aria-label="Open settings"
+          className={btn}
+        >
           <Settings className="size-4" aria-hidden />
         </button>
       </div>
@@ -75,23 +85,22 @@ function AboutModal({ onClose }: { onClose: () => void }) {
   const titleId = useId();
 
   return (
-    <ModalDialog
-      titleId={titleId}
-      onClose={onClose}
-      className="relative w-full max-w-sm rounded-2xl p-8"
-    >
+    <ModalDialog titleId={titleId} onClose={onClose} className="w-full max-w-sm rounded-2xl p-8">
       <div className="flex flex-col gap-7">
         <button
           type="button"
           onClick={onClose}
           aria-label="Close"
-          className="absolute right-4 top-4 grid size-7 place-items-center rounded-md text-muted-foreground/60 transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50"
+          className={`absolute right-4 top-4 grid size-7 place-items-center rounded-md text-muted-foreground/60 transition-colors hover:text-foreground ${focusRing}`}
         >
           <X className="size-4" aria-hidden />
         </button>
 
         <div className="flex flex-col gap-1.5">
-          <p id={titleId} className="font-display text-3xl text-foreground leading-none tracking-tight">
+          <p
+            id={titleId}
+            className="font-display text-3xl text-foreground leading-none tracking-tight"
+          >
             Portyx
           </p>
           <p className="font-medium text-[0.6rem] text-muted-foreground/60 uppercase tracking-[0.22em]">
@@ -100,9 +109,9 @@ function AboutModal({ onClose }: { onClose: () => void }) {
         </div>
 
         <p className="text-foreground/70 text-sm leading-relaxed">
-          A bespoke browser new-tab dashboard for macOS. Live localhost monitoring,
-          custom shortcuts, native Now Playing, weather, and a local LLM gateway.
-          Built to feel like it belongs on the machine.
+          A bespoke browser new-tab dashboard for macOS. Live localhost monitoring, custom
+          shortcuts, native Now Playing, weather, and a local LLM gateway. Built to feel like it
+          belongs on the machine.
         </p>
 
         <div className="flex items-center justify-between border-t border-border pt-5">
@@ -111,7 +120,7 @@ function AboutModal({ onClose }: { onClose: () => void }) {
             href="https://lukehawkins.eu"
             target="_blank"
             rel="noopener noreferrer"
-            className="rounded-md px-2.5 py-1 font-medium text-foreground/70 text-xs transition-colors hover:bg-foreground/[0.06] hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50"
+            className={`rounded-md px-2.5 py-1 font-medium text-foreground/70 text-xs transition-colors hover:bg-foreground/[0.06] hover:text-foreground ${focusRing}`}
           >
             lukehawkins.eu ↗
           </a>

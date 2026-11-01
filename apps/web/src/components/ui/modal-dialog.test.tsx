@@ -71,7 +71,9 @@ test("a click on the backdrop closes; a click inside does not", () => {
   fireEvent.click(screen.getByText("Inside"));
   expect(onClose).not.toHaveBeenCalled();
   // happy-dom boxes are 0x0, so a point at (-10, -10) is outside the dialog box.
-  fireEvent.click(screen.getByRole("dialog"), { clientX: -10, clientY: -10 });
+  const dialog = screen.getByRole("dialog");
+  fireEvent.pointerDown(dialog, { clientX: -10, clientY: -10 });
+  fireEvent.click(dialog, { clientX: -10, clientY: -10 });
   expect(onClose).toHaveBeenCalledTimes(1);
 });
 
@@ -86,4 +88,44 @@ test("FormModal opens, and Close and Escape both call onClose", () => {
   fireEvent.click(screen.getByLabelText("Close"));
   fireEvent(screen.getByRole("dialog"), new Event("cancel", { cancelable: true }));
   expect(onClose).toHaveBeenCalledTimes(2);
+});
+
+test("a drag that starts inside the box and ends on the backdrop does not close", () => {
+  const onClose = mock(() => {});
+  render(<Harness onClose={onClose} />);
+  openIt();
+  const dialog = screen.getByRole("dialog");
+  fireEvent.pointerDown(dialog, { clientX: 0, clientY: 0 });
+  fireEvent.click(dialog, { clientX: -10, clientY: -10 });
+  expect(onClose).not.toHaveBeenCalled();
+});
+
+test("focus goes to the data-autofocus element on open", () => {
+  render(
+    <ModalDialog titleId="t" onClose={() => {}}>
+      <h2 id="t">T</h2>
+      <button type="button">First</button>
+      <input aria-label="Field" data-autofocus />
+    </ModalDialog>,
+  );
+  expect(document.activeElement).toBe(screen.getByLabelText("Field"));
+});
+
+test("Escape in a nested dialog closes only the inner one", () => {
+  const outer = mock(() => {});
+  const inner = mock(() => {});
+  render(
+    <ModalDialog titleId="o" onClose={outer}>
+      <h2 id="o">Outer</h2>
+      <ModalDialog titleId="i" onClose={inner}>
+        <h2 id="i">Inner</h2>
+      </ModalDialog>
+    </ModalDialog>,
+  );
+  fireEvent(
+    screen.getByRole("dialog", { name: "Inner" }),
+    new Event("cancel", { cancelable: true }),
+  );
+  expect(inner).toHaveBeenCalledTimes(1);
+  expect(outer).not.toHaveBeenCalled();
 });

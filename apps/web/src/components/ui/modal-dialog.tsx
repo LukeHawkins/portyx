@@ -1,4 +1,4 @@
-import { type MouseEvent, type ReactNode, useEffect, useRef } from "react";
+import { type MouseEvent, type PointerEvent, type ReactNode, useEffect, useRef } from "react";
 
 interface ModalDialogProps {
   /** The `id` of the element that holds the dialog title. Gives the dialog its accessible name. */
@@ -24,20 +24,28 @@ export function ModalDialog({ titleId, onClose, children, className = "" }: Moda
     if (!dialog) return;
     const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     if (!dialog.open) dialog.showModal();
+    // `showModal()` focuses the first focusable element. Move focus to the marked one instead.
+    dialog.querySelector<HTMLElement>("[data-autofocus]")?.focus();
     return () => {
       if (dialog.open) dialog.close();
       if (opener?.isConnected) opener.focus();
     };
   }, []);
 
-  function onBackdropClick(e: MouseEvent<HTMLDialogElement>) {
-    // A click on the backdrop targets the dialog itself, outside its box. A click on the panel
-    // padding also targets the dialog, so compare the point with the box.
-    if (e.target !== e.currentTarget) return;
+  const downOutside = useRef(false);
+
+  function isOutside(e: MouseEvent<HTMLDialogElement> | PointerEvent<HTMLDialogElement>) {
+    if (e.target !== e.currentTarget) return false;
     const r = e.currentTarget.getBoundingClientRect();
-    const outside =
-      e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
-    if (outside) onClose();
+    return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
+  }
+
+  // Close only when the press AND the click both land outside the box. A text-selection drag
+  // that starts in a field and ends on the backdrop must not close the dialog.
+  function onBackdropClick(e: MouseEvent<HTMLDialogElement>) {
+    const startedOutside = downOutside.current;
+    downOutside.current = false;
+    if (startedOutside && isOutside(e)) onClose();
   }
 
   return (
@@ -45,7 +53,12 @@ export function ModalDialog({ titleId, onClose, children, className = "" }: Moda
     <dialog
       ref={ref}
       aria-labelledby={titleId}
+      onPointerDown={(e) => {
+        downOutside.current = isOutside(e);
+      }}
       onCancel={(e) => {
+        // React passes `cancel` up from a nested dialog. Act only for this dialog.
+        if (e.target !== e.currentTarget) return;
         e.preventDefault();
         onClose();
       }}

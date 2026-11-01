@@ -50,3 +50,16 @@ test("Escape closes only the picker, then a second Escape reaches the form", () 
   fireEvent.keyDown(trigger, { key: "Escape" });
   expect(escapes).toBe(1);
 });
+
+test("Escape from outside the picker (mouse-opened) still closes only the picker and refocuses the trigger", () => {
+  let escapes = 0;
+  renderPicker(() => escapes++, "");
+  const trigger = screen.getByRole("button", { name: /Choose icon/ });
+  fireEvent.click(trigger);
+  // Safari does not focus a button on click: focus stays on the body.
+  (document.activeElement as HTMLElement | null)?.blur();
+  fireEvent.keyDown(document.body, { key: "Escape" });
+  expect(screen.queryByLabelText("Search brands")).toBeNull();
+  expect(escapes).toBe(0);
+  expect(document.activeElement).toBe(trigger);
+});

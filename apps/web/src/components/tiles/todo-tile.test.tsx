@@ -1,7 +1,7 @@
 import { afterEach, expect, test } from "bun:test";
 import type { TodoItem, TodosResponse } from "@shared";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { TodoTile } from "@web/components/tiles/todo-tile";
 
 // RTL's auto-cleanup doesn't fire under bun:test, so unmount between tests
@@ -79,5 +79,22 @@ test("controls take their Tab slot from settings.tabPriority, or 0 when not list
   renderWith(items, { tabPriority: ["search"] });
   for (const label of ["Add to-do", "Mark as done", "Delete to-do"]) {
     expect(screen.getByLabelText(label).tabIndex).toBe(0);
+  }
+});
+
+test("controls stay focusable while busy: aria-disabled, never disabled", async () => {
+  const origFetch = globalThis.fetch;
+  // The request never settles, so the row stays busy.
+  globalThis.fetch = (() => new Promise(() => {})) as unknown as typeof fetch;
+  try {
+    renderWith([todo({ id: "a", title: "Buy milk", createdAt: 1 })]);
+    const done = screen.getByLabelText("Mark as done");
+    done.focus();
+    fireEvent.click(done);
+    await waitFor(() => expect(done.getAttribute("aria-disabled")).toBe("true"));
+    expect(done.hasAttribute("disabled")).toBe(false);
+    expect(document.activeElement).toBe(done);
+  } finally {
+    globalThis.fetch = origFetch;
   }
 });

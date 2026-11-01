@@ -7,6 +7,7 @@ import { useTabIndex } from "@web/lib/use-tab-index";
 import { cn } from "@web/lib/utils";
 import { Check, ListTodo, Loader2, Plus, X } from "lucide-react";
 import { type CSSProperties, type FormEvent, useState } from "react";
+import { focusRing } from "@web/components/ui/settings-primitives";
 
 /**
  * The to-do rail (top of the left column): a low-friction list synced with Apple
@@ -50,7 +51,7 @@ export function TodoTile({ style, className }: { style?: CSSProperties; classNam
               tabIndex={tabIndex}
               onClick={() => setAddOpen(true)}
               aria-label="Add to-do"
-              className="grid size-5 place-items-center rounded-md text-muted-foreground/80 transition-colors hover:bg-foreground/[0.06] hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
+              className={`grid size-5 place-items-center rounded-md text-muted-foreground/80 transition-colors hover:bg-foreground/[0.06] hover:text-foreground ${focusRing}`}
             >
               <Plus className="size-3.5" />
             </button>
@@ -107,19 +108,18 @@ function AddTodoForm({ busy, onAdd }: { busy: boolean; onAdd: (title: string) =>
   return (
     <form onSubmit={submit} className="flex flex-col gap-3">
       <input
-        // biome-ignore lint/a11y/noAutofocus: modal input — focus is expected
-        autoFocus
+        data-autofocus
         value={value}
         onChange={(e) => setValue(e.target.value)}
         disabled={busy}
         placeholder="What needs doing?"
         aria-label="To-do title"
-        className="rounded-lg border border-border bg-foreground/[0.04] px-2.5 py-1.5 text-foreground text-sm placeholder:text-muted-foreground focus-visible:border-accent/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/30"
+        className={`rounded-lg border border-border bg-foreground/[0.04] px-2.5 py-1.5 text-foreground text-sm placeholder:text-muted-foreground focus-visible:border-accent/40 ${focusRing}`}
       />
       <button
         type="submit"
         disabled={busy || !value.trim()}
-        className="rounded-lg bg-accent/90 px-3 py-2 font-medium text-accent-foreground text-sm transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50 disabled:opacity-50"
+        className={`rounded-lg bg-accent/90 px-3 py-2 font-medium text-accent-foreground text-sm transition-colors hover:bg-accent ${focusRing} disabled:opacity-50`}
       >
         Add
       </button>
@@ -142,10 +142,12 @@ function TodoRow({ todo, busy, onComplete, onRemove }: TodoRowProps) {
       <button
         type="button"
         tabIndex={tabIndex}
-        onClick={onComplete}
-        disabled={busy}
+        onClick={() => {
+          if (!busy) onComplete();
+        }}
+        aria-disabled={busy}
         aria-label="Mark as done"
-        className="grid size-[1.05rem] shrink-0 place-items-center rounded-full border border-muted-foreground/40 text-transparent transition-colors hover:border-accent hover:text-accent/50 focus-visible:text-accent/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40 disabled:opacity-50"
+        className={`grid size-[1.05rem] shrink-0 place-items-center rounded-full border border-muted-foreground/40 text-transparent transition-colors hover:border-accent hover:text-accent/50 focus-visible:text-accent/50 ${focusRing} aria-disabled:opacity-50`}
       >
         <Check className="size-3" strokeWidth={3} aria-hidden />
       </button>
@@ -159,10 +161,12 @@ function TodoRow({ todo, busy, onComplete, onRemove }: TodoRowProps) {
       <button
         type="button"
         tabIndex={tabIndex}
-        onClick={onRemove}
-        disabled={busy}
+        onClick={() => {
+          if (!busy) onRemove();
+        }}
+        aria-disabled={busy}
         aria-label="Delete to-do"
-        className="grid size-6 shrink-0 place-items-center rounded-md text-muted-foreground/70 opacity-0 transition-opacity hover:bg-foreground/[0.06] hover:text-foreground focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40 disabled:opacity-40 group-hover:opacity-100"
+        className={`grid size-6 shrink-0 place-items-center rounded-md text-muted-foreground/70 opacity-0 transition-opacity hover:bg-foreground/[0.06] hover:text-foreground focus-visible:opacity-100 ${focusRing} aria-disabled:opacity-40 group-hover:opacity-100`}
       >
         <X className="size-3" />
       </button>

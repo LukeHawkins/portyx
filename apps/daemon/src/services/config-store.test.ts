@@ -227,9 +227,9 @@ test("tabPriority defaults to the shared default, and a missing or invalid store
 test("a stored tabPriority survives a reload, and patchSettings saves it", async () => {
   await writeFile(
     join(dir, "config.json"),
-    JSON.stringify({ services: [], shortcuts: [], settings: { tabPriority: ["weather"] } }),
+    JSON.stringify({ services: [], shortcuts: [], settings: { tabPriority: ["controls"] } }),
   );
-  expect((await new ConfigStore(dir).read()).settings.tabPriority).toEqual(["weather"]);
+  expect((await new ConfigStore(dir).read()).settings.tabPriority).toEqual(["controls"]);
   const store = new ConfigStore(dir);
   await store.patchSettings({ tabPriority: [] });
   expect((await new ConfigStore(dir).read()).settings.tabPriority).toEqual([]);

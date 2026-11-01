@@ -1,7 +1,9 @@
 import { LUCIDE_ICONS, type LucideIconComponent } from "@web/lib/lucide-icons";
+import { usePickerEscape } from "@web/lib/use-picker-escape";
 import { loadSI, type SIIcon, useSIIcon } from "@web/lib/si-icons";
 import { Link, Search, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { focusRing } from "@web/components/ui/settings-primitives";
 
 type Tab = "brands" | "icons" | "url";
 
@@ -31,6 +33,8 @@ export function IconPicker({ icon, iconUrl, onChange }: IconPickerProps) {
   const [siAll, setSiAll] = useState<SIIcon[]>([]);
   const searchRef = useRef<HTMLInputElement>(null);
   const urlRef = useRef<HTMLInputElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  usePickerEscape(open, () => setOpen(false), triggerRef);
 
   useEffect(() => {
     if (open && siAll.length === 0) {
@@ -76,27 +80,18 @@ export function IconPicker({ icon, iconUrl, onChange }: IconPickerProps) {
   const triggerLabel = slug ?? lucideName ?? (iconUrl ? "Custom URL" : "Choose icon…");
 
   const tabBtn =
-    "rounded-md px-2 py-0.5 font-medium text-[0.65rem] uppercase tracking-[0.16em] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40";
+    `rounded-md px-2 py-0.5 font-medium text-[0.65rem] uppercase tracking-[0.16em] transition-colors ${focusRing}`;
 
   return (
-    // biome-ignore lint/a11y/noStaticElementInteractions: Escape bubbles up from the focusable controls inside
-    <div
-      className="flex flex-col gap-1.5"
-      onKeyDown={(e) => {
-        // Escape closes only the picker, never the form dialog around it.
-        if (e.key !== "Escape" || !open) return;
-        e.preventDefault();
-        e.stopPropagation();
-        setOpen(false);
-      }}
-    >
+    <div className="flex flex-col gap-1.5">
       {/* Trigger + clear: sibling buttons, never nested */}
       <div className="relative">
         <button
+          ref={triggerRef}
           type="button"
           onClick={() => setOpen((v) => !v)}
           aria-expanded={open}
-          className={`flex w-full items-center gap-2 rounded-lg border border-border bg-foreground/[0.04] py-1.5 pl-2.5 text-left text-sm transition-colors hover:bg-foreground/[0.06] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/30 ${hasValue ? "pr-8" : "pr-2.5"}`}
+          className={`flex w-full items-center gap-2 rounded-lg border border-border bg-foreground/[0.04] py-1.5 pl-2.5 text-left text-sm transition-colors hover:bg-foreground/[0.06] ${focusRing} ${hasValue ? "pr-8" : "pr-2.5"}`}
         >
           <PickerTriggerIcon slug={slug} lucideName={lucideName} iconUrl={iconUrl} />
           <span className="flex-1 truncate text-muted-foreground">{triggerLabel}</span>
@@ -106,7 +101,7 @@ export function IconPicker({ icon, iconUrl, onChange }: IconPickerProps) {
             type="button"
             onClick={clear}
             aria-label="Clear icon"
-            className="-translate-y-1/2 absolute top-1/2 right-2 grid size-5 shrink-0 place-items-center rounded text-muted-foreground/60 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
+            className={`-translate-y-1/2 absolute top-1/2 right-2 grid size-5 shrink-0 place-items-center rounded text-muted-foreground/60 hover:text-foreground ${focusRing}`}
           >
             <X className="size-3" />
           </button>
@@ -142,7 +137,7 @@ export function IconPicker({ icon, iconUrl, onChange }: IconPickerProps) {
               onChange={(e) => onChange({ iconUrl: e.target.value || null, icon: null })}
               placeholder="https://example.com/icon.png"
               aria-label="Custom icon URL"
-              className="rounded-md border border-border bg-foreground/[0.04] px-2.5 py-1.5 text-sm placeholder:text-muted-foreground/50 focus-visible:border-accent/40 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent/30"
+              className={`rounded-md border border-border bg-foreground/[0.04] px-2.5 py-1.5 text-sm placeholder:text-muted-foreground/50 focus-visible:border-accent/40 ${focusRing}`}
             />
           ) : (
             <>
@@ -155,7 +150,7 @@ export function IconPicker({ icon, iconUrl, onChange }: IconPickerProps) {
                   onChange={(e) => setQuery(e.target.value)}
                   aria-label={tab === "brands" ? "Search brands" : "Search icons"}
                   placeholder={tab === "brands" ? "Search brands…" : "Search icons…"}
-                  className="w-full rounded-md border border-border bg-foreground/[0.04] py-1 pl-6 pr-2 text-sm placeholder:text-muted-foreground/50 focus-visible:border-accent/40 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent/30"
+                  className={`w-full rounded-md border border-border bg-foreground/[0.04] py-1 pl-6 pr-2 text-sm placeholder:text-muted-foreground/50 focus-visible:border-accent/40 ${focusRing}`}
                 />
               </div>
 
@@ -225,9 +220,9 @@ function SIGridItem({
       title={icon.title}
       aria-label={icon.title}
       aria-pressed={selected}
-      className={`grid aspect-square size-full place-items-center rounded-lg p-1.5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40 ${
-        selected ? "bg-accent/20 ring-1 ring-accent/40" : "hover:bg-foreground/[0.06]"
-      }`}
+      className={`grid aspect-square size-full place-items-center rounded-lg p-1.5 transition-colors ${focusRing} ${
+ selected ? "bg-accent/20 ring-1 ring-accent/40" : "hover:bg-foreground/[0.06]"
+ }`}
     >
       <span
         // biome-ignore lint/security/noDangerouslySetInnerHtml: SVGs are from the simple-icons npm package, not user input
@@ -257,9 +252,9 @@ function LucideGridItem({
       title={name}
       aria-label={name}
       aria-pressed={selected}
-      className={`grid aspect-square size-full place-items-center rounded-lg p-1.5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40 ${
-        selected ? "bg-accent/20 ring-1 ring-accent/40" : "hover:bg-foreground/[0.06]"
-      }`}
+      className={`grid aspect-square size-full place-items-center rounded-lg p-1.5 transition-colors ${focusRing} ${
+ selected ? "bg-accent/20 ring-1 ring-accent/40" : "hover:bg-foreground/[0.06]"
+ }`}
     >
       <Icon className="size-5 text-foreground/80" />
     </button>

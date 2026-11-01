@@ -6,6 +6,7 @@ import { useTabIndex } from "@web/lib/use-tab-index";
 import { cn } from "@web/lib/utils";
 import { Music, Pause, Play, SkipBack, SkipForward } from "lucide-react";
 import { type CSSProperties, useEffect, useState } from "react";
+import { focusRing } from "@web/components/ui/settings-primitives";
 
 /**
  * The Now Playing tile (centre, top-right; DESIGN.md §8): cover artwork, the
@@ -65,8 +66,10 @@ function Track({ track, busy, onControl }: TrackProps) {
   const progress = total && total > 0 ? Math.min(elapsed / total, 1) : 0;
 
   return (
-    // Keyed by track identity so a new track remounts and cross-fades in.
-    <div key={`${track.title}-${track.artist ?? ""}`} className="np-fade np-track flex flex-col gap-4">
+    <div className="flex flex-col gap-4">
+      {/* Keyed by track identity so a new track cross-fades in. The transport buttons stay outside
+          it, so a press never remounts the focused button. */}
+      <div key={`${track.title}-${track.artist ?? ""}`} className="np-fade np-track flex flex-col gap-4">
       <div className="flex items-center gap-4">
         <Artwork track={track} />
         <div className="np-meta flex min-w-0 flex-col gap-0.5">
@@ -98,6 +101,7 @@ function Track({ track, busy, onControl }: TrackProps) {
           </div>
         )}
       </div>
+      </div>
 
       <div className="flex items-center justify-center gap-2">
         <TransportButton label="Previous" onClick={() => onControl("previous")} disabled={busy}>
@@ -106,10 +110,12 @@ function Track({ track, busy, onControl }: TrackProps) {
         <button
           type="button"
           tabIndex={tabIndex}
-          onClick={() => onControl("togglePlayPause")}
-          disabled={busy}
+          onClick={() => {
+            if (!busy) onControl("togglePlayPause");
+          }}
+          aria-disabled={busy}
           aria-label={track.playing ? "Pause" : "Play"}
-          className="grid size-11 place-items-center rounded-full bg-accent text-accent-foreground transition-all hover:brightness-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50 disabled:opacity-50"
+          className={`grid size-11 place-items-center rounded-full bg-accent text-accent-foreground transition-all hover:brightness-110 ${focusRing} aria-disabled:opacity-50`}
         >
           {track.playing ? (
             <Pause className="size-5" />
@@ -162,10 +168,12 @@ function TransportButton({
     <button
       type="button"
       tabIndex={tabIndex}
-      onClick={onClick}
-      disabled={disabled}
+      onClick={() => {
+        if (!disabled) onClick();
+      }}
+      aria-disabled={disabled}
       aria-label={label}
-      className="grid size-9 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-foreground/[0.06] hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40 disabled:opacity-50"
+      className={`grid size-9 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-foreground/[0.06] hover:text-foreground ${focusRing} aria-disabled:opacity-50`}
     >
       {children}
     </button>

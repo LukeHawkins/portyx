@@ -11,6 +11,7 @@ import {
 } from "@web/lib/llm";
 import { ArrowUp, Eraser, Sparkles, Square } from "lucide-react";
 import { type CSSProperties, type FormEvent, useEffect, useRef, useState } from "react";
+import { focusRing } from "@web/components/ui/settings-primitives";
 
 /**
  * The Assistant tile (centre column, below the clock): an ask-bar wired to the
@@ -112,7 +113,7 @@ export function AssistantTile({
                 type="button"
                 onClick={clear}
                 aria-label="Clear conversation"
-                className="grid size-5 place-items-center rounded text-muted-foreground/70 transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
+                className={`grid size-5 place-items-center rounded text-muted-foreground/70 transition-colors hover:text-foreground ${focusRing}`}
               >
                 <Eraser className="size-3.5" aria-hidden />
               </button>
@@ -149,14 +150,14 @@ export function AssistantTile({
           aria-label="Ask the assistant"
           placeholder="Ask anything…"
           autoComplete="off"
-          className="h-11 w-full rounded-xl border border-border bg-foreground/[0.04] pr-12 pl-3.5 text-foreground text-sm caret-accent transition-colors placeholder:text-muted-foreground focus-visible:border-accent/40 focus-visible:bg-foreground/[0.06] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
+          className={`h-11 w-full rounded-xl border border-border bg-foreground/[0.04] pr-12 pl-3.5 text-foreground text-sm caret-accent transition-colors placeholder:text-muted-foreground focus-visible:border-accent/40 focus-visible:bg-foreground/[0.06] ${focusRing}`}
         />
         {streaming ? (
           <button
             type="button"
             onClick={stop}
             aria-label="Stop"
-            className="-translate-y-1/2 absolute top-1/2 right-2 grid size-8 place-items-center rounded-lg bg-foreground/10 text-foreground transition-colors hover:bg-foreground/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50"
+            className={`-translate-y-1/2 absolute top-1/2 right-2 grid size-8 place-items-center rounded-lg bg-foreground/10 text-foreground transition-colors hover:bg-foreground/15 ${focusRing}`}
           >
             <Square className="size-3.5 fill-current" aria-hidden />
           </button>
@@ -165,7 +166,7 @@ export function AssistantTile({
             type="submit"
             disabled={!input.trim()}
             aria-label="Send"
-            className="-translate-y-1/2 absolute top-1/2 right-2 grid size-8 place-items-center rounded-lg bg-accent text-accent-foreground transition-all hover:brightness-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50 disabled:opacity-40"
+            className={`-translate-y-1/2 absolute top-1/2 right-2 grid size-8 place-items-center rounded-lg bg-accent text-accent-foreground transition-all hover:brightness-110 ${focusRing} disabled:opacity-40`}
           >
             <ArrowUp className="size-4" aria-hidden />
           </button>
@@ -207,7 +208,7 @@ function ModelSelect({
       onChange={(e) => onChange(e.target.value as GatewayModel)}
       disabled={disabled}
       aria-label="Model"
-      className="cursor-pointer rounded-md border border-border bg-foreground/[0.04] px-1.5 py-0.5 font-medium text-[0.62rem] text-muted-foreground uppercase tracking-[0.12em] transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40 disabled:opacity-50"
+      className={`cursor-pointer rounded-md border border-border bg-foreground/[0.04] px-1.5 py-0.5 font-medium text-[0.62rem] text-muted-foreground uppercase tracking-[0.12em] transition-colors hover:text-foreground ${focusRing} disabled:opacity-50`}
     >
       {GATEWAY_MODELS.map((m) => (
         <option key={m} value={m}>

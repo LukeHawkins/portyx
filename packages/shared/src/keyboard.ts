@@ -13,7 +13,6 @@ export const TAB_TARGETS = [
   "services",
   "todos",
   "now-playing",
-  "weather",
   "controls",
 ] as const;
 export type TabTarget = (typeof TAB_TARGETS)[number];

@@ -6,6 +6,7 @@ import { KeyboardSection } from "@web/components/settings-keyboard-section";
 afterEach(cleanup);
 
 let current: string[] = [];
+let delay = 0;
 let calls: { method: string; body?: unknown }[] = [];
 const origFetch = globalThis.fetch;
 beforeAll(() => {
@@ -15,7 +16,9 @@ beforeAll(() => {
     if (method === "PATCH") {
       current = (JSON.parse(String(init?.body)) as { tabPriority: string[] }).tabPriority;
     }
-    return Promise.resolve(new Response(JSON.stringify({ settings: { tabPriority: current } })));
+    const res = new Response(JSON.stringify({ settings: { tabPriority: current } }));
+    if (delay === 0) return Promise.resolve(res);
+    return new Promise((resolve) => setTimeout(() => resolve(res), delay));
   }) as unknown as typeof fetch;
 });
 afterAll(() => {
@@ -23,6 +26,7 @@ afterAll(() => {
 });
 beforeEach(() => {
   calls = [];
+  delay = 0;
 });
 
 function setup(tabPriority: string[]) {
@@ -38,6 +42,7 @@ function setup(tabPriority: string[]) {
   );
 }
 
+const settle = () => new Promise((r) => setTimeout(r, 30));
 const patches = () => calls.filter((c) => c.method === "PATCH");
 const btn = (name: string) => screen.getByRole("button", { name });
 
@@ -70,8 +75,10 @@ test("move down sends the swapped order", async () => {
 
 test("the first row cannot move up and the last cannot move down", () => {
   setup(["search", "shortcuts"]);
-  expect((btn("Move up Search") as HTMLButtonElement).disabled).toBe(true);
-  expect((btn("Move down Shortcuts") as HTMLButtonElement).disabled).toBe(true);
+  expect(btn("Move up Search").getAttribute("aria-disabled")).toBe("true");
+  expect(btn("Move down Shortcuts").getAttribute("aria-disabled")).toBe("true");
+  fireEvent.click(btn("Move up Search"));
+  expect(patches()).toHaveLength(0);
 });
 
 test("remove sends the list without that area", async () => {
@@ -89,8 +96,41 @@ test("add appends the chosen area", async () => {
 });
 
 test("reset restores the default", async () => {
-  setup(["weather"]);
+  setup(["controls"]);
   fireEvent.click(btn("Reset to default"));
   await waitFor(() => expect(patches()).toHaveLength(1));
   expect(patches()[0].body).toEqual({ tabPriority: ["search", "quick-launch", "shortcuts"] });
+});
+
+test("focus follows the moved row to the same button", async () => {
+  setup(["search", "quick-launch", "shortcuts", "todos"]);
+  btn("Move down Quick Launch").focus();
+  fireEvent.click(btn("Move down Quick Launch"));
+  await waitFor(() => expect(document.activeElement).toBe(btn("Move down Quick Launch")));
+  expect(screen.getAllByRole("listitem")[2].textContent).toContain("Quick Launch");
+});
+
+test("at the new edge focus moves to the row's other move button", async () => {
+  setup(["search", "quick-launch", "shortcuts"]);
+  fireEvent.click(btn("Move down Quick Launch"));
+  await waitFor(() => expect(document.activeElement).toBe(btn("Move up Quick Launch")));
+  await settle();
+  fireEvent.click(btn("Move up Quick Launch"));
+  await waitFor(() => expect(patches()).toHaveLength(2));
+  await settle();
+  fireEvent.click(btn("Move up Quick Launch"));
+  await settle();
+  await waitFor(() => expect(document.activeElement).toBe(btn("Move down Quick Launch")));
+});
+
+test("buttons stay enabled (focusable) while a save is pending", async () => {
+  setup(["search", "quick-launch", "shortcuts"]);
+  delay = 150;
+  const remove = btn("Remove Search");
+  remove.focus();
+  fireEvent.click(remove);
+  await waitFor(() => expect(remove.getAttribute("aria-disabled")).toBe("true"));
+  expect(remove.hasAttribute("disabled")).toBe(false);
+  expect(document.activeElement).toBe(remove);
+  await waitFor(() => expect(patches()).toHaveLength(1));
 });

@@ -1,5 +1,5 @@
 import { afterEach, expect, test } from "bun:test";
-import { cleanup, render } from "@testing-library/react";
+import { act, cleanup, render } from "@testing-library/react";
 import { ClockSweep } from "@web/components/tiles/clock-tile";
 import { useUiStore } from "@web/store/ui";
 
@@ -41,4 +41,16 @@ test("ClockSweep does not run the rAF loop under prefers-reduced-motion", () => 
   // Static state: the tick ring still shows, the moving hand does not.
   expect(container.querySelector("svg")).not.toBeNull();
   expect(container.querySelectorAll("div[style*='blur']").length).toBe(0);
+});
+
+test("ClockSweep reacts to a live prefers-reduced-motion change", () => {
+  const { calls, mql, listeners } = setup(false);
+  const { container } = render(<ClockSweep />);
+  expect(container.querySelectorAll("div[style*='blur']").length).toBe(1);
+  mql.matches = true;
+  act(() => {
+    for (const fn of listeners) fn();
+  });
+  expect(container.querySelectorAll("div[style*='blur']").length).toBe(0);
+  expect(calls.raf).toBeGreaterThan(0);
 });

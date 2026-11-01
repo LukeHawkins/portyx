@@ -1,4 +1,6 @@
+import { useQuery } from "@tanstack/react-query";
 import { FormModal } from "@web/components/ui/form-modal";
+import { focusRing } from "@web/components/ui/settings-primitives";
 import { fetchConfig } from "@web/lib/api";
 import {
   type ChatMessage,
@@ -8,7 +10,6 @@ import {
   type GatewayModel,
   streamChat,
 } from "@web/lib/llm";
-import { useQuery } from "@tanstack/react-query";
 import { ArrowUp, Eraser, Square } from "lucide-react";
 import { type FormEvent, useEffect, useRef, useState } from "react";
 
@@ -109,7 +110,7 @@ function AssistantChat({ streamFn }: { streamFn: typeof streamChat }) {
             type="button"
             onClick={clear}
             aria-label="Clear conversation"
-            className="grid size-7 place-items-center rounded-md text-muted-foreground/70 transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
+            className={`grid size-7 place-items-center rounded-md text-muted-foreground/70 transition-colors hover:text-foreground ${focusRing}`}
           >
             <Eraser className="size-3.5" aria-hidden />
           </button>
@@ -142,29 +143,27 @@ function AssistantChat({ streamFn }: { streamFn: typeof streamChat }) {
           aria-label="Ask the assistant"
           placeholder="Ask anything…"
           autoComplete="off"
-          // biome-ignore lint/a11y/noAutofocus: modal input should be focused on open
-          autoFocus
-          className="h-11 w-full rounded-xl border border-border bg-foreground/[0.04] pr-12 pl-3.5 text-foreground text-sm caret-accent transition-colors placeholder:text-muted-foreground focus-visible:border-accent/40 focus-visible:bg-foreground/[0.06] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
+          data-autofocus
+          className={`h-11 w-full rounded-xl border border-border bg-foreground/[0.04] pr-12 pl-3.5 text-foreground text-sm caret-accent transition-colors placeholder:text-muted-foreground focus-visible:border-accent/40 focus-visible:bg-foreground/[0.06] ${focusRing}`}
         />
-        {streaming ? (
-          <button
-            type="button"
-            onClick={stop}
-            aria-label="Stop"
-            className="-translate-y-1/2 absolute top-1/2 right-2 grid size-8 place-items-center rounded-lg bg-foreground/10 text-foreground transition-colors hover:bg-foreground/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50"
-          >
+        {/* One mounted button: keyboard focus stays on it when Send turns into Stop. */}
+        <button
+          type={streaming ? "button" : "submit"}
+          onClick={streaming ? stop : undefined}
+          aria-disabled={!streaming && !input.trim()}
+          aria-label={streaming ? "Stop" : "Send"}
+          className={`-translate-y-1/2 absolute top-1/2 right-2 grid size-8 place-items-center rounded-lg transition-all aria-disabled:opacity-40 ${focusRing} ${
+            streaming
+              ? "bg-foreground/10 text-foreground hover:bg-foreground/15"
+              : "bg-accent text-accent-foreground hover:brightness-110"
+          }`}
+        >
+          {streaming ? (
             <Square className="size-3.5 fill-current" aria-hidden />
-          </button>
-        ) : (
-          <button
-            type="submit"
-            disabled={!input.trim()}
-            aria-label="Send"
-            className="-translate-y-1/2 absolute top-1/2 right-2 grid size-8 place-items-center rounded-lg bg-accent text-accent-foreground transition-all hover:brightness-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50 disabled:opacity-40"
-          >
+          ) : (
             <ArrowUp className="size-4" aria-hidden />
-          </button>
-        )}
+          )}
+        </button>
       </form>
     </div>
   );
@@ -197,10 +196,10 @@ function ModelSelect({
   return (
     <select
       value={value}
-      onChange={(e) => onChange(e.target.value as GatewayModel)}
-      disabled={disabled}
+      onChange={(e) => !disabled && onChange(e.target.value as GatewayModel)}
+      aria-disabled={disabled}
       aria-label="Model"
-      className="cursor-pointer rounded-md border border-border bg-foreground/[0.04] px-1.5 py-0.5 font-medium text-[0.62rem] text-muted-foreground uppercase tracking-[0.12em] transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40 disabled:opacity-50"
+      className={`cursor-pointer rounded-md border border-border bg-foreground/[0.04] px-1.5 py-0.5 font-medium text-[0.62rem] text-muted-foreground uppercase tracking-[0.12em] transition-colors hover:text-foreground ${focusRing} aria-disabled:opacity-50`}
     >
       {GATEWAY_MODELS.map((m) => (
         <option key={m} value={m}>

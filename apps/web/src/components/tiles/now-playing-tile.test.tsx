@@ -1,7 +1,7 @@
 import { afterEach, expect, test } from "bun:test";
 import type { NowPlayingState } from "@shared";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import { NowPlayingTile } from "@web/components/tiles/now-playing-tile";
 
 // RTL's auto-cleanup doesn't fire under bun:test (see services-tile.test.tsx).
@@ -18,6 +18,7 @@ function renderWith(state: NowPlayingState, extraSettings: Record<string, unknow
       <NowPlayingTile />
     </QueryClientProvider>,
   );
+  return queryClient;
 }
 
 test("shows the empty state when nothing is playing", () => {
@@ -104,4 +105,17 @@ test("the empty state text is not dimmed by a card-wide opacity", () => {
   for (let el: HTMLElement | null = text; el; el = el.parentElement) {
     expect(el.className).not.toMatch(/(^|\s)opacity-/);
   }
+});
+
+test("focus stays on Next when the track changes", async () => {
+  const client = renderWith(playing);
+  const next = screen.getByLabelText("Next");
+  next.focus();
+  expect(document.activeElement).toBe(next);
+  client.setQueryData<NowPlayingState>(["nowplaying"], {
+    track: { title: "Other", artist: "Band", duration: 90, elapsed: 0, playing: true },
+  });
+  await waitFor(() => expect(screen.getByText("Other")).toBeTruthy());
+  expect(screen.getByLabelText("Next")).toBe(next);
+  expect(document.activeElement).toBe(next);
 });
