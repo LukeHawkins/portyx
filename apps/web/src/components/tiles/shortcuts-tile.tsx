@@ -129,11 +129,11 @@ export function ShortcutsTile({ style, className }: { style?: CSSProperties; cla
 
         <div className="-mr-2 flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto pr-2">
           {query.isError ? (
-            <Empty text="Daemon offline — retrying" />
+            <Empty text="Daemon offline. Retrying…" />
           ) : query.isLoading ? (
             <Skeleton />
           ) : visible.length === 0 ? (
-            <Empty text="No shortcuts yet — add a URL or an app" />
+            <Empty text="No shortcuts yet. Add a URL or an app" />
           ) : (
             groups.map(([category, items]) => (
               <ShortcutGroup
@@ -735,7 +735,7 @@ export function ShortcutForm({ shortcut, busy, existingCategories = [], onSubmit
         {kind === "utility" ? (
           <SelectField
             value={target}
-            options={tools.map((u) => ({ value: u.id, label: `${u.name} — ${u.description}` }))}
+            options={tools.map((u) => ({ value: u.id, label: `${u.name}: ${u.description}` }))}
             onChange={selectUtility}
             ariaLabel="Built-in tool"
             fieldClass={field}
@@ -775,7 +775,7 @@ export function ShortcutForm({ shortcut, busy, existingCategories = [], onSubmit
           id="sc-name"
           value={name}
           onChange={(e) => setName(e.target.value)}
-          placeholder="Optional — auto-filled from target"
+          placeholder="Optional: filled in from the target"
           aria-label="Name"
           className={field}
         />

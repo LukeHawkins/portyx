@@ -172,7 +172,7 @@ function LocationSection({
             {detectMutation.isPending
               ? "Detecting…"
               : detectMutation.isError
-                ? "Detection failed — check your connection."
+                ? "Detection failed. Check your connection."
                 : loc
                   ? loc.label
                   : "Detecting…"}
@@ -677,7 +677,7 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
           <p role="alert" className="text-destructive text-sm">
             {mutation.error instanceof Error
               ? mutation.error.message
-              : "Save failed — check the daemon is running."}
+              : "Save failed. Check the daemon is running."}
           </p>
         )}
 

@@ -96,11 +96,11 @@ export function ServicesTile({ style, className }: { style?: CSSProperties; clas
 
         <div className="-mr-2 flex min-h-0 flex-1 flex-col overflow-y-auto pr-2">
           {query.isError ? (
-            <Empty text="Daemon offline — retrying" />
+            <Empty text="Daemon offline. Retrying…" />
           ) : query.isLoading ? (
             <Skeleton />
           ) : services.length === 0 ? (
-            <Empty text="Nothing listening — start something on localhost" />
+            <Empty text="Nothing listening. Start something on localhost" />
           ) : (
             <>
               {[...groups.entries()].map(([name, members]) => (

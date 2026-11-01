@@ -60,7 +60,7 @@ export function TodoTile({ style, className }: { style?: CSSProperties; classNam
 
         <div className="-mr-2 flex min-h-0 flex-1 flex-col overflow-y-auto pr-2">
           {query.isError ? (
-            <Empty text="Daemon offline — retrying" />
+            <Empty text="Daemon offline. Retrying…" />
           ) : query.isLoading ? (
             <Skeleton />
           ) : items.length === 0 ? (
@@ -181,7 +181,7 @@ function SyncBadge({ pending, error }: { pending?: boolean; error?: boolean }) {
     return (
       <span
         role="img"
-        title="Sync failed — will retry"
+        title="Sync failed. Will retry"
         aria-label="Sync failed"
         className="size-1.5 shrink-0 rounded-full bg-amber-400/80"
       />

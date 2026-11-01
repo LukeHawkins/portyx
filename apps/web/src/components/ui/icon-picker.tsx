@@ -201,7 +201,7 @@ export function IconPicker({ icon, iconUrl, onChange }: IconPickerProps) {
               </div>
               {!q && (
                 <p className="text-center text-[0.65rem] text-muted-foreground/40">
-                  Showing 60 — search to find more
+                  Showing 60. Search to find more
                 </p>
               )}
             </>
