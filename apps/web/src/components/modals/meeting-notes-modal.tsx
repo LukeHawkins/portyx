@@ -1,14 +1,6 @@
-import { useQuery } from "@tanstack/react-query";
 import { FormModal } from "@web/components/ui/form-modal";
 import { focusRing } from "@web/components/ui/settings-primitives";
-import { fetchConfig } from "@web/lib/api";
-import {
-  DEFAULT_GATEWAY_URL,
-  GATEWAY_MODELS,
-  GATEWAY_TOKEN,
-  type GatewayModel,
-  streamChat,
-} from "@web/lib/llm";
+import { GATEWAY_MODELS, type GatewayModel, streamChat } from "@web/lib/llm";
 import { Check, Copy, Square } from "lucide-react";
 import { type FormEvent, useEffect, useRef, useState } from "react";
 
@@ -69,9 +61,6 @@ Output only the notes. No intro line such as "Here are your notes".`;
 
 /** The tool itself, separated so the modal shell stays thin. */
 function MeetingNotes({ streamFn }: { streamFn: typeof streamChat }) {
-  const config = useQuery({ queryKey: ["config"], queryFn: fetchConfig });
-  const baseUrl = config.data?.settings.gateway.baseUrl || DEFAULT_GATEWAY_URL;
-
   const [transcript, setTranscript] = useState("");
   const [model, setModel] = useState<GatewayModel>("sonnet");
   const [notes, setNotes] = useState("");
@@ -97,8 +86,6 @@ function MeetingNotes({ streamFn }: { streamFn: typeof streamChat }) {
     try {
       await streamFn(
         {
-          baseUrl,
-          token: GATEWAY_TOKEN,
           model,
           messages: [
             { role: "system", content: MEETING_NOTES_PROMPT },

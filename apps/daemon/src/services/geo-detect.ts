@@ -1,14 +1,17 @@
 import type { GeoLocation } from "@shared";
 
-interface IpApiResponse {
-  status: "success" | "fail";
+interface IpLookupResponse {
+  success: boolean;
   city: string;
-  lat: number;
-  lon: number;
+  latitude: number;
+  longitude: number;
 }
 
+/** HTTPS, free, no key. The fields used are `success`, `city`, `latitude`, `longitude`. */
+export const IP_LOOKUP_URL = "https://ipwho.is/?fields=success,city,latitude,longitude";
+
 /**
- * Detect approximate location from the machine's outbound IP via ip-api.com.
+ * Detect approximate location from the machine's outbound IP via ipwho.is (HTTPS).
  * Returns null on any network failure or unexpected response — callers treat
  * null as "keep using whatever location is already configured".
  */
@@ -20,23 +23,23 @@ export async function detectLocationByIp(
     const timer = setTimeout(() => controller.abort(), 5_000);
     let res: Response;
     try {
-      res = await fetchImpl("http://ip-api.com/json?fields=status,city,lat,lon", {
+      res = await fetchImpl(IP_LOOKUP_URL, {
         signal: controller.signal,
       });
     } finally {
       clearTimeout(timer);
     }
     if (!res.ok) return null;
-    const data = (await res.json()) as IpApiResponse;
+    const data = (await res.json()) as IpLookupResponse;
     if (
-      data.status !== "success" ||
+      data.success !== true ||
       !data.city ||
-      typeof data.lat !== "number" ||
-      typeof data.lon !== "number"
+      typeof data.latitude !== "number" ||
+      typeof data.longitude !== "number"
     ) {
       return null;
     }
-    return { lat: data.lat, lon: data.lon, label: data.city };
+    return { lat: data.latitude, lon: data.longitude, label: data.city };
   } catch {
     return null;
   }

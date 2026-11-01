@@ -1,3 +1,4 @@
+export { aiRoutes } from "./ai";
 export { appRoutes } from "./apps";
 export { configRoutes } from "./config";
 export { validateConfigExport } from "./config-import-validation";

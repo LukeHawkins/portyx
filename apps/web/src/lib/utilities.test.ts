@@ -1,5 +1,5 @@
 import { afterEach, expect, test } from "bun:test";
-import { aiAvailableNow, isAiAvailable, setAiAvailableOverride } from "@web/lib/use-ai-available";
+import { aiAvailableNow, setAiAvailableOverride } from "@web/lib/use-ai-available";
 import { availableUtilities, BUILTIN_UTILITIES, visibleShortcuts } from "@web/lib/utilities";
 import { useUiStore } from "@web/store/ui";
 
@@ -10,12 +10,6 @@ afterEach(() => {
 
 test("both built-in tools need AI", () => {
   expect(BUILTIN_UTILITIES.every((u) => u.requires === "ai")).toBe(true);
-});
-
-test("isAiAvailable is true only for a non-empty token", () => {
-  expect(isAiAvailable("")).toBe(false);
-  expect(isAiAvailable("  ")).toBe(false);
-  expect(isAiAvailable("tok")).toBe(true);
 });
 
 test("availableUtilities drops AI tools without AI", () => {

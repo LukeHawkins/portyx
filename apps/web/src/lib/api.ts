@@ -1,4 +1,5 @@
 import type {
+  AiStatus,
   AppsResponse,
   BackupStatus,
   ChooseFolderResponse,
@@ -100,10 +101,7 @@ export async function renameService(port: number, name: string | null): Promise<
 }
 
 /** Set (or clear, with `null`) a pinned service's display group. */
-export async function groupService(
-  port: number,
-  group: string | null,
-): Promise<ServicesResponse> {
+export async function groupService(port: number, group: string | null): Promise<ServicesResponse> {
   const res = await fetch(`/api/services/${port}`, {
     method: "PATCH",
     headers: { "content-type": "application/json" },
@@ -340,4 +338,21 @@ export async function chooseFolder(): Promise<ChooseFolderResponse> {
   const res = await fetch("/api/system/choose-folder", { method: "POST" });
   if (!res.ok) return throwApiError(res, "Could not open the folder dialog");
   return (await res.json()) as ChooseFolderResponse;
+}
+
+/** Fetch whether the daemon holds an AI token. The token itself is never returned. */
+export async function fetchAiStatus(): Promise<AiStatus> {
+  const res = await fetch("/api/ai/status");
+  if (!res.ok) throw new Error(`AI status failed: ${res.status}`);
+  return (await res.json()) as AiStatus;
+}
+
+/** Store (`string`) or remove (`null`) the AI token on the daemon. Write-only. */
+export async function putAiToken(token: string | null): Promise<void> {
+  const res = await fetch("/api/ai/token", {
+    method: "PUT",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ token }),
+  });
+  if (!res.ok) return throwApiError(res, "AI token update failed");
 }

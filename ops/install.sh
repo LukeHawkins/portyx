@@ -84,6 +84,31 @@ if [[ -z "$TOKEN" && -f "$ENV_FILE" ]]; then
 fi
 MODEL="${CLAUDE_MODEL:-sonnet}"
 
+# --- AI token for the daemon -------------------------------------------------
+# The daemon proxies AI calls and adds the token itself, so the browser never holds
+# it. Write the token once into <config dir>/ai-token (mode 0600). Never overwrite an
+# existing file (a token set in Settings wins) and never print the token.
+AI_TOKEN="$TOKEN"
+if [[ -z "$AI_TOKEN" ]]; then
+  AI_TOKEN="${VITE_GATEWAY_TOKEN:-}"
+fi
+if [[ -z "$AI_TOKEN" && -f "$ENV_FILE" ]]; then
+  AI_TOKEN="$(grep -E '^[[:space:]]*VITE_GATEWAY_TOKEN=' "$ENV_FILE" | tail -1 \
+    | sed -E 's/^[[:space:]]*VITE_GATEWAY_TOKEN=//; s/[[:space:]]+#.*$//; s/^"(.*)"$/\1/; s/^'\''(.*)'\''$/\1/' || true)"
+fi
+CONFIG_DIR="${PORTYX_CONFIG_DIR:-$HOME/Library/Application Support/portyx}"
+AI_TOKEN_FILE="$CONFIG_DIR/ai-token"
+if [[ -n "$AI_TOKEN" && ! -e "$AI_TOKEN_FILE" ]]; then
+  mkdir -p "$CONFIG_DIR"
+  ( umask 077; printf '%s\n' "$AI_TOKEN" > "$AI_TOKEN_FILE.tmp.$$" )
+  chmod 600 "$AI_TOKEN_FILE.tmp.$$"
+  mv "$AI_TOKEN_FILE.tmp.$$" "$AI_TOKEN_FILE"
+  echo "✓ daemon AI token written to $AI_TOKEN_FILE (mode 0600)"
+elif [[ -n "$AI_TOKEN" ]]; then
+  echo "› daemon AI token: kept the existing $AI_TOKEN_FILE"
+fi
+unset AI_TOKEN
+
 if [[ ! -x "$GATEWAY_BIN" ]]; then
   echo "› gateway: skipped — binary missing. Run: bash ops/build-gateway.sh"
 elif [[ -z "$CLAUDE_BIN" ]]; then

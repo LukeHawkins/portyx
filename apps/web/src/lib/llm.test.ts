@@ -9,18 +9,16 @@ import {
 
 // --- buildChatRequest (request shaping) -----------------------------------
 
-test("buildChatRequest targets /v1/chat/completions with bearer auth and a streaming body", () => {
+test("buildChatRequest targets the same-origin proxy with no Authorization header", () => {
   const { url, init } = buildChatRequest({
-    baseUrl: "http://localhost:8787",
-    token: "secret",
     model: "opus",
     messages: [{ role: "user", content: "hi" }],
   });
 
-  expect(url).toBe("http://localhost:8787/v1/chat/completions");
+  expect(url).toBe("/api/ai/v1/chat/completions");
   expect(init.method).toBe("POST");
   const headers = init.headers as Record<string, string>;
-  expect(headers.authorization).toBe("Bearer secret");
+  expect(Object.keys(headers).map((k) => k.toLowerCase())).not.toContain("authorization");
   expect(headers["content-type"]).toBe("application/json");
 
   const body = JSON.parse(init.body as string);
@@ -31,21 +29,9 @@ test("buildChatRequest targets /v1/chat/completions with bearer auth and a strea
   });
 });
 
-test("buildChatRequest trims trailing slashes off the base URL", () => {
-  const { url } = buildChatRequest({
-    baseUrl: "https://gw.example.com///",
-    token: "t",
-    model: "sonnet",
-    messages: [],
-  });
-  expect(url).toBe("https://gw.example.com/v1/chat/completions");
-});
-
 test("buildChatRequest forwards the abort signal", () => {
   const controller = new AbortController();
   const { init } = buildChatRequest({
-    baseUrl: "http://localhost:8787",
-    token: "t",
     model: "haiku",
     messages: [],
     signal: controller.signal,
@@ -134,10 +120,7 @@ test("streamChat invokes onDelta for each fragment of a successful stream", asyn
   ) as unknown as typeof fetch;
 
   const out: string[] = [];
-  await streamChat(
-    { baseUrl: "http://localhost:8787", token: "t", model: "sonnet", messages: [] },
-    (d) => out.push(d),
-  );
+  await streamChat({ model: "sonnet", messages: [] }, (d) => out.push(d));
   expect(out.join("")).toBe("one two");
 });
 
@@ -145,16 +128,49 @@ test("streamChat throws a token-specific message on 401", async () => {
   globalThis.fetch = mock(
     async () => new Response("unauthorized", { status: 401 }),
   ) as unknown as typeof fetch;
-  await expect(
-    streamChat({ baseUrl: "http://x", token: "bad", model: "sonnet", messages: [] }, () => {}),
-  ).rejects.toThrow("Gateway rejected the token.");
+  await expect(streamChat({ model: "sonnet", messages: [] }, () => {})).rejects.toThrow(
+    "The AI backend rejected the token.",
+  );
+});
+
+test("streamChat sends no Authorization header to the proxy URL", async () => {
+  const fetchMock = mock(
+    async (_url: string, _init?: RequestInit) =>
+      new Response(streamOf(["data: [DONE]\n\n"]), { status: 200 }),
+  );
+  globalThis.fetch = fetchMock as unknown as typeof fetch;
+  await streamChat({ model: "sonnet", messages: [] }, () => {});
+  const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+  expect(url).toBe("/api/ai/v1/chat/completions");
+  const names = Object.keys(init.headers as Record<string, string>).map((k) => k.toLowerCase());
+  expect(names).not.toContain("authorization");
+});
+
+test("streamChat maps 503 ai_unavailable to the Connect message", async () => {
+  globalThis.fetch = mock(
+    async () =>
+      new Response(JSON.stringify({ error: "No AI token", code: "ai_unavailable" }), {
+        status: 503,
+      }),
+  ) as unknown as typeof fetch;
+  await expect(streamChat({ model: "sonnet", messages: [] }, () => {})).rejects.toThrow(
+    "Connect an AI backend in Settings.",
+  );
+});
+
+test("streamChat maps 502 ai_upstream to a backend-unreachable message", async () => {
+  globalThis.fetch = mock(
+    async () =>
+      new Response(JSON.stringify({ error: "down", code: "ai_upstream" }), { status: 502 }),
+  ) as unknown as typeof fetch;
+  await expect(streamChat({ model: "sonnet", messages: [] }, () => {})).rejects.toThrow(
+    /could not be reached/,
+  );
 });
 
 test("streamChat throws a status-bearing message on a generic failure", async () => {
   globalThis.fetch = mock(
     async () => new Response("boom", { status: 500 }),
   ) as unknown as typeof fetch;
-  await expect(
-    streamChat({ baseUrl: "http://x", token: "t", model: "sonnet", messages: [] }, () => {}),
-  ).rejects.toThrow(/500/);
+  await expect(streamChat({ model: "sonnet", messages: [] }, () => {})).rejects.toThrow(/500/);
 });

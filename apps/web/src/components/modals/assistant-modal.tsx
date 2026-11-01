@@ -1,15 +1,6 @@
-import { useQuery } from "@tanstack/react-query";
 import { FormModal } from "@web/components/ui/form-modal";
 import { focusRing } from "@web/components/ui/settings-primitives";
-import { fetchConfig } from "@web/lib/api";
-import {
-  type ChatMessage,
-  DEFAULT_GATEWAY_URL,
-  GATEWAY_MODELS,
-  GATEWAY_TOKEN,
-  type GatewayModel,
-  streamChat,
-} from "@web/lib/llm";
+import { type ChatMessage, GATEWAY_MODELS, type GatewayModel, streamChat } from "@web/lib/llm";
 import { ArrowUp, Eraser, Square } from "lucide-react";
 import { type FormEvent, useEffect, useRef, useState } from "react";
 
@@ -36,9 +27,6 @@ export function AssistantModal({
 
 /** The chat UI itself, separated so the modal shell stays thin. */
 function AssistantChat({ streamFn }: { streamFn: typeof streamChat }) {
-  const config = useQuery({ queryKey: ["config"], queryFn: fetchConfig });
-  const baseUrl = config.data?.settings.gateway.baseUrl || DEFAULT_GATEWAY_URL;
-
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [input, setInput] = useState("");
   const [model, setModel] = useState<GatewayModel>("sonnet");
@@ -69,9 +57,8 @@ function AssistantChat({ streamFn }: { streamFn: typeof streamChat }) {
     const controller = new AbortController();
     abortRef.current = controller;
     try {
-      await streamFn(
-        { baseUrl, token: GATEWAY_TOKEN, model, messages: history, signal: controller.signal },
-        (delta) => setMessages((prev) => appendDelta(prev, delta)),
+      await streamFn({ model, messages: history, signal: controller.signal }, (delta) =>
+        setMessages((prev) => appendDelta(prev, delta)),
       );
       setMessages((prev) => dropTrailingEmptyAssistant(prev));
     } catch (err) {
