@@ -1,5 +1,6 @@
 import { join } from "node:path";
 import {
+  aiRoutes,
   appRoutes,
   configRoutes,
   DEV_WEB_ORIGIN,
@@ -18,6 +19,7 @@ import {
   weatherRoutes,
 } from "@daemon/routes";
 import {
+  AiTokenStore,
   BackupService,
   ConfigStore,
   EventBus,
@@ -85,6 +87,10 @@ export interface AppOptions {
    * tests never subscribe or write); tests inject one with a throwaway folder.
    */
   backup?: BackupService;
+  /** AI token store. Defaults to one next to `config.json`; tests inject a throwaway one. */
+  aiTokens?: AiTokenStore;
+  /** `fetch` used by the AI proxy. Defaults to the global `fetch`; tests may inject. */
+  aiFetch?: typeof fetch;
   /** Search history store. Defaults to one next to `config.json`; tests inject a throwaway one. */
   history?: HistoryStore;
 }
@@ -115,6 +121,7 @@ export function createApp(store: ConfigStore, bus: EventBus, options: AppOptions
   const todos = options.todos ?? new TodoSync(new TodoStore(), bus);
   const backup = options.backup ?? createBackupService(store);
   const history = options.history ?? new HistoryStore();
+  const aiTokens = options.aiTokens ?? new AiTokenStore();
   // Switching search history off deletes what was stored.
   store.onSettingsChange(async (prev, next) => {
     if (prev.searchHistory && !next.searchHistory) await history.clear();
@@ -130,6 +137,7 @@ export function createApp(store: ConfigStore, bus: EventBus, options: AppOptions
   // The one security guard: Host, Origin and content type checks for every /api route.
   app.use("/api/*", requestGuard());
 
+  app.route("/api/ai", aiRoutes(store, aiTokens, options.aiFetch));
   app.route("/api/apps", appRoutes());
   app.route("/api/health", healthRoutes());
   app.route("/api/history", historyRoutes(store, history));

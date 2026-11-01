@@ -1,6 +1,7 @@
 import type { AccentColor, PortyxConfig } from "@shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { BackgroundSection } from "@web/components/settings-background-section";
+import { AiBackendSection } from "@web/components/settings-ai-section";
 import { SettingsBackupSection } from "@web/components/settings-backup-section";
 import { KeyboardSection } from "@web/components/settings-keyboard-section";
 import { SettingsSearchSection } from "@web/components/settings-search-section";
@@ -315,59 +316,6 @@ function IntervalsSection({
   );
 }
 
-/** Gateway base URL form. */
-function GatewaySection({
-  configData,
-  onPatch,
-  pending,
-}: {
-  configData: PortyxConfig | undefined;
-  onPatch: (patch: Parameters<typeof patchConfig>[0]) => void;
-  pending: boolean;
-}) {
-  const [baseUrl, setBaseUrl] = useState(configData?.settings.gateway.baseUrl ?? "");
-
-  const trimmed = baseUrl.trim();
-  // Empty = use same-origin proxy (Vite dev proxy / daemon prod proxy).
-  const gwValid = trimmed === "" || URL.canParse(trimmed);
-  const gwDirty = trimmed !== (configData?.settings.gateway.baseUrl ?? "").trim();
-
-  const gwProblem =
-    gwDirty && !gwValid ? "Enter a full URL, for example http://localhost:8787." : null;
-
-  function submit(e: FormEvent) {
-    e.preventDefault();
-    if (!canSave({ dirty: gwDirty, valid: gwValid, pending })) return;
-    onPatch({ gateway: { baseUrl: trimmed } });
-  }
-
-  return (
-    <div>
-      <SectionLabel>LLM Gateway</SectionLabel>
-      <form onSubmit={submit} className="flex flex-col gap-2">
-        <div className="flex flex-col gap-1">
-          <label htmlFor="settings-gateway-url" className="text-muted-foreground text-xs">
-            Base URL
-          </label>
-          <input
-            id="settings-gateway-url"
-            value={baseUrl}
-            onChange={(e) => setBaseUrl(e.target.value)}
-            placeholder="Leave empty to use local gateway"
-            aria-invalid={gwProblem ? true : undefined}
-            aria-describedby={gwProblem ? "settings-gateway-problem" : undefined}
-            className={inputCls}
-          />
-        </div>
-        <FieldProblem id="settings-gateway-problem" text={gwProblem} />
-        <div className="flex justify-end">
-          <SaveButton dirty={gwDirty} valid={gwValid} pending={pending} />
-        </div>
-      </form>
-    </div>
-  );
-}
-
 /** Shortcuts display preferences — saved to config.json (localStorage is only the cache). */
 function ShortcutsSection({
   onPatch,
@@ -419,7 +367,7 @@ function EffectsSection({
   );
 }
 
-/** Collapsible wrapper around Intervals + Gateway — low-traffic settings. */
+/** Collapsible wrapper around Intervals + AI backend — low-traffic settings. */
 function AdvancedSection({
   configData,
   onPatch,
@@ -450,7 +398,7 @@ function AdvancedSection({
         <div className="mt-4 flex flex-col gap-6">
           <IntervalsSection configData={configData} onPatch={onPatch} pending={pending} />
           <div className="border-t border-border" />
-          <GatewaySection configData={configData} onPatch={onPatch} pending={pending} />
+          <AiBackendSection configData={configData} onPatch={onPatch} pending={pending} />
         </div>
       )}
     </div>
@@ -572,7 +520,7 @@ function AccentColorSection({
 
 /**
  * Glass overlay panel for all user-configurable settings: background, weather
- * location, refresh intervals, and the LLM gateway URL. All sections persist via
+ * location, refresh intervals, and the AI backend. All sections persist via
  * PATCH /api/config and propagate to every open tab over SSE (DESIGN.md §8).
  * Services and shortcuts are managed directly in their tiles.
  */

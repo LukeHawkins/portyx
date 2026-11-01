@@ -1,11 +1,16 @@
+import { AI_PROXY_PREFIX } from "@shared";
+
 /**
- * Minimal OpenAI-compatible client for the Phase 2 LLM gateway
- * (`claude-code-proxy`). Talks `POST /v1/chat/completions` with SSE streaming.
- * The daemon is deliberately *not* in this path — the SPA is a direct OpenAI
- * client (ARCHITECTURE.md "Data Flow"). Pure helpers (`buildChatRequest`,
+ * Minimal OpenAI-compatible client. Talks `POST ${AI_PROXY_PREFIX}/chat/completions`
+ * (same origin) with SSE streaming. The daemon proxies the call to the gateway and
+ * adds the token itself: the browser never holds it and sends no `Authorization`
+ * header. Pure helpers (`buildChatRequest`,
  * `parseDataLines`, `chunkText`) are split out so request shaping and stream
  * parsing are unit-testable without a network.
  */
+
+/** Shown when the daemon holds no token (503 `ai_unavailable`). */
+export const AI_UNAVAILABLE_MESSAGE = "Connect an AI backend in Settings.";
 
 /** Per-request models the gateway maps (DEVOPS.md "LLM gateway"). */
 export const GATEWAY_MODELS = ["sonnet", "opus", "haiku"] as const;
@@ -17,30 +22,21 @@ export interface ChatMessage {
 }
 
 export interface ChatRequest {
-  baseUrl: string;
-  token: string;
   model: GatewayModel;
   messages: ChatMessage[];
   signal?: AbortSignal;
 }
 
-/** Gateway origin + token from the build-time env (Vite inlines `VITE_*`). */
-export const GATEWAY_TOKEN = import.meta.env.VITE_GATEWAY_TOKEN ?? "";
-export const DEFAULT_GATEWAY_URL = import.meta.env.VITE_GATEWAY_URL ?? "http://localhost:8787";
-
 /** Shape the fetch call for a streaming completion (no I/O — testable). */
-export function buildChatRequest({ baseUrl, token, model, messages, signal }: ChatRequest): {
+export function buildChatRequest({ model, messages, signal }: ChatRequest): {
   url: string;
   init: RequestInit;
 } {
   return {
-    url: `${baseUrl.replace(/\/+$/, "")}/v1/chat/completions`,
+    url: `${AI_PROXY_PREFIX}/chat/completions`,
     init: {
       method: "POST",
-      headers: {
-        "content-type": "application/json",
-        authorization: `Bearer ${token}`,
-      },
+      headers: { "content-type": "application/json" },
       body: JSON.stringify({ model, messages, stream: true }),
       signal,
     },
@@ -115,12 +111,22 @@ export async function streamChat(req: ChatRequest, onDelta: (text: string) => vo
   for await (const delta of streamDeltas(res.body)) onDelta(delta);
 }
 
-/** Best-effort human-readable message from a failed gateway response. */
+/** Best-effort human-readable message from a failed proxy response. */
 async function gatewayErrorMessage(res: Response): Promise<string> {
-  if (res.status === 401 || res.status === 403) return "Gateway rejected the token.";
-  const detail = await res
+  const raw = await res
     .text()
     .then((t) => t.trim())
     .catch(() => "");
-  return detail ? `Gateway error (${res.status}): ${detail}` : `Gateway error (${res.status}).`;
+  let code = "";
+  try {
+    code = (JSON.parse(raw) as { code?: string }).code ?? "";
+  } catch {
+    // Not JSON: fall through to the generic message.
+  }
+  if (res.status === 503 && code === "ai_unavailable") return AI_UNAVAILABLE_MESSAGE;
+  if (res.status === 401 || res.status === 403) return "The AI backend rejected the token.";
+  if (res.status === 502 || code === "ai_upstream") {
+    return "The AI backend could not be reached. Check the base URL in Settings.";
+  }
+  return raw ? `Gateway error (${res.status}): ${raw}` : `Gateway error (${res.status}).`;
 }

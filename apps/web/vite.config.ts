@@ -10,9 +10,8 @@ export default defineConfig({
   plugins: [react(), tailwindcss()],
   define: { __APP_VERSION__: JSON.stringify(version) },
   // The single `.env.local` lives at the monorepo root (see DEVOPS.md), not in
-  // apps/web — point Vite there so `VITE_*` vars (gateway URL/token) inline at
-  // build. Without this the prod bundle ships an empty token and the assistant
-  // 401s, since `bun run build` doesn't forward the root env into Vite's cwd.
+  // apps/web — point Vite there so `VITE_*` vars (e.g. the dev daemon URL) inline
+  // at build. The AI token is never a `VITE_*` var: the daemon holds it.
   envDir: fileURLToPath(new URL("../..", import.meta.url)),
   resolve: {
     alias: {
@@ -30,12 +29,6 @@ export default defineConfig({
         // IPv4 literal, not `localhost`: the daemon binds 127.0.0.1 only, and
         // `localhost` can resolve to IPv6 (::1) first on macOS, which would miss it.
         target: "http://127.0.0.1:37291",
-        changeOrigin: true,
-      },
-      // Proxy LLM gateway requests same-origin so the browser never crosses ports
-      // (cross-origin fetch to :8787 would need CORS, which claude-code-proxy lacks).
-      "/v1": {
-        target: "http://127.0.0.1:8787",
         changeOrigin: true,
       },
     },
