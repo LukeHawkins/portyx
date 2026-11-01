@@ -10,12 +10,15 @@ export {
   defaultConfig,
   defaultConfigDir,
   mergeSettings,
+  type ReloadResult,
   type ServicePatchInput,
   type ServicePinInput,
   type ShortcutInput,
   type ShortcutPatch,
   writeJsonAtomic,
 } from "./config-store";
+export { ConfigWatcher, type ConfigWatcherOptions } from "./config-watcher";
+export { DirWatch } from "./dir-watch";
 export { EventBus } from "./event-bus";
 export { detectLocationByIp } from "./geo-detect";
 export { HistoryStore } from "./history-store";
@@ -60,6 +63,7 @@ export {
 } from "./shortcut-icons";
 export { LaunchError, launchArgs, launchShortcut } from "./shortcut-launch";
 export { deriveShortcutName, ShortcutMonitor } from "./shortcut-monitor";
+export { defaultRiceDir, ThemeService, type ThemeServiceOptions } from "./theme-service";
 export { type TodoPatch, TodoStore } from "./todo-store";
 export { TodoSync, type TodoSyncOptions } from "./todo-sync";
 export {

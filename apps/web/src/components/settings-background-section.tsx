@@ -6,6 +6,7 @@ import {
   type WallpaperDirError,
 } from "@shared";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { ThemeLine } from "@web/components/settings-theme-line";
 import { FolderField, validateFolder } from "@web/components/ui/folder-field";
 import { focusRing, SectionLabel } from "@web/components/ui/settings-primitives";
 import { fetchWallpapers, type patchConfig, wallpaperUrl } from "@web/lib/api";
@@ -280,6 +281,8 @@ export function BackgroundSection({
         {bg.mode === "image" && (
           <ImagePicker configData={configData} onPatch={onPatch} pending={pending} />
         )}
+
+        <ThemeLine />
       </div>
     </div>
   );

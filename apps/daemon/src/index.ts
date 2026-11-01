@@ -2,10 +2,12 @@ import {
   app,
   backup,
   bus,
+  configWatcher,
   monitor,
   nowPlaying,
   shortcutMonitor,
   store,
+  theme,
   todos,
   weather,
 } from "@daemon/app";
@@ -46,10 +48,17 @@ weather.start();
 // recorded in the backup status and never crash the daemon.
 backup.start();
 
+// Live reload: one watcher on the rice folder (theme.css) and one on the config folder
+// (config.json, outside edits only). Both release on shutdown. No polling.
+theme.start();
+void configWatcher.start().catch(() => {});
+
 // launchd stops the agent with SIGTERM. Flush a pending (debounced) backup first so a
 // change made in the last 2 s is not lost. `flush` never rejects.
 for (const signal of ["SIGTERM", "SIGINT"] as const) {
   process.on(signal, () => {
+    theme.stop();
+    configWatcher.stop();
     void backup.flush().finally(() => process.exit(0));
   });
 }

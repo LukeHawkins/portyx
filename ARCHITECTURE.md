@@ -91,6 +91,24 @@ User state spans three JSON documents the daemon persists — `config.json`, `to
 
 **Folder paths and import.** `backupDir` and `wallpapersDir` use one rule, `isAbsoluteFolderPath` (`packages/shared/src/paths.ts`): starts with `/`, no NUL, 1 to 1024 characters, no `..` segment. The daemon checks it on PATCH, and the settings `FolderField` uses it as its `validate` rule. Import and restore never take either folder from a file (a junk `wallpapersDir` in a file is ignored, not an error). They keep the file's `wallpaper` filename only if this Mac's effective folder lists it (the `WallpaperStore` listing), else `wallpaper` becomes null. `background` comes from the file. A settings-listener error (for example a failed history clear) is logged and never fails the write, nor skips the `config` event.
 
+### Rice folder, theme file and live reload
+
+Users and AI agents customise portyx by editing files and see the result at once. Two files are watched, each by one `fs.watch` on its folder (`services/dir-watch.ts`). Editors replace files by rename, so the folder is watched, not the file. If the folder does not exist, the nearest existing ancestor is watched, and the watch moves into the folder when it appears. There is no polling. Both watchers release on SIGTERM and SIGINT.
+
+**Rice folder.** Env `PORTYX_RICE_DIR`, default `~/.config/portyx/`. The daemon never creates it. A missing folder or file means "no theme".
+
+**Theme file.** `<rice dir>/theme.css` (`THEME_FILE`), handled by `ThemeService` (`services/theme-service.ts`). The file is untrusted input. It is read only if it is a regular file of at most `THEME_MAX_BYTES`. A larger file, a folder, or an unreadable file gives `exists: false` and an `error` in `ThemeState`, and the CSS is served empty. `version` is a content hash. After a change (debounced about 100 ms) the service publishes a `theme` SSE event, but only when the `ThemeState` differs. Every new SSE client also gets the current `theme` state on connect.
+- `GET /api/theme` returns `ThemeState`.
+- `GET /api/theme.css` returns the CSS as `text/css; charset=utf-8` with `X-Content-Type-Options: nosniff`, `Cache-Control: no-cache`, and `ETag: "<version>"` (quoted, as HTTP requires). It answers 304 to a matching `If-None-Match`. With no file the body is empty and there is no `ETag`.
+- Routes take no path parameter. Only that one file can be served.
+
+**Config live reload.** `ConfigWatcher` (`services/config-watcher.ts`) watches `config.json` in the config folder. A change from outside the daemon (a hand or AI edit) is re-read by `ConfigStore.reloadFromDisk()` through the same `withDefaults` path as a normal read. Then the watcher publishes `config`, and the monitors re-scan (`services` and `shortcuts` events), like after an import.
+- The daemon's own writes are ignored: the store keeps a hash of the last content it wrote, read or loaded, and a change with the same hash is skipped. This prevents a reload loop.
+- Debounce is about 150 ms.
+- Invalid JSON, an invalid shape (not an object, `services` or `shortcuts` not an array, `settings` not an object) or a file over 1 MB: the in-memory config stays, the file is never overwritten, and one log line is written (no file content). The next change is tried again. A deleted file is ignored.
+- A valid outside edit reaches the write observers like any write, so `BackupService` backs it up. It also runs the settings listeners (for example, search history off clears the history).
+- `history.json` is not watched.
+
 ### Request guard
 
 One middleware (`apps/daemon/src/routes/request-guard.ts`) is mounted once in `createApp` for `/api/*`. No route has its own guard. The rules run in this order. A failure returns `{ error, code }`.

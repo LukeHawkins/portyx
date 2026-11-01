@@ -53,6 +53,27 @@ The whole aesthetic is **frosted glass over a gradient photo**, so it gets its o
 - **backdrop-filter:** write only the standard `backdrop-filter` in source. The CSS build emits the `-webkit-` twin itself. A hand-written `-webkit-backdrop-filter` beside it made the build drop the standard property, so Chromium showed no blur.
 - Text: high-contrast primary, a muted secondary for labels/metadata (the small-caps section labels: `DEVELOPMENT`, `WORK`, …).
 
+## 4a. User theme
+
+A user (or their AI agent) overrides the design tokens in `~/.config/portyx/theme.css` (the folder is `PORTYX_RICE_DIR`). The daemon serves it at `/api/theme.css` and pushes a `theme` event on every change, so an edit shows at once with no reload. Settings, Background shows "Custom theme: active" or "none", the path, and any error.
+
+**Load order.** `apps/web/vite.config.ts` adds `<link id="portyx-user-theme">` as the last tag in `<head>`, after the built app CSS. On equal specificity the theme wins. `:root` and `.light` have the same specificity, so a theme rule in `:root` also overrides `.light` values. Put light overrides in `:root.light`. The accent colour that a user picks in Settings is an inline style on `<html>`, and it beats the theme file for `--accent` and `--accent-foreground`.
+
+**Tokens a theme may override** (names in `apps/web/src/index.css`):
+- Dark (`:root`) and light (`:root.light`): `--background`, `--foreground`, `--muted`, `--muted-foreground`, `--accent`, `--accent-foreground`, `--glass-fill`, `--glass-border`, `--glass-highlight`, `--surface-solid`, `--card`, `--popover`, `--secondary`, `--input`.
+- Dark only in source, safe in both: `--destructive`, `--secondary-foreground`, `--popover-foreground`, `--card-foreground`, `--primary`, `--primary-foreground`, `--border`, `--ring`, `--glass-blur`, `--radius`, `--space-bento`, `--space-page`.
+- Fonts: `--font-sans`, `--font-display`, `--font-mono`.
+- Keep text legible: `--foreground` on `--glass-fill` needs 4.5:1 or better. Do not override the `--color-*` aliases.
+
+```css
+:root {
+  --accent: oklch(0.8 0.15 160);
+  --glass-fill: oklch(0.2 0.03 250 / 0.5);
+  --radius: 0.75rem;
+}
+:root.light { --accent: oklch(0.45 0.15 160); }
+```
+
 ## 5. Space & layout
 
 - Generous padding inside cards; the clock tile is the calm visual anchor with the most negative space.

@@ -4,6 +4,7 @@ import type {
   NowPlayingMonitor,
   ServiceMonitor,
   ShortcutMonitor,
+  ThemeService,
   TodoSync,
   WeatherService,
 } from "@daemon/services";
@@ -16,7 +17,7 @@ const HEARTBEAT_MS = 30_000;
 
 /**
  * `GET /api/events` — the SSE channel. On connect it pushes the current config,
- * services, shortcuts, now-playing, to-dos, and weather snapshots so a freshly-opened
+ * services, shortcuts, now-playing, to-dos, weather, and theme snapshots so a freshly-opened
  * tab converges immediately, then relays every bus event until the client disconnects.
  * A periodic `ping` keeps the connection alive.
  */
@@ -28,6 +29,7 @@ export function eventRoutes(
   nowPlaying: NowPlayingMonitor,
   weather: WeatherService,
   todos: TodoSync,
+  theme: ThemeService,
 ): Hono {
   return new Hono().get("/", (c) =>
     streamSSE(c, async (stream) => {
@@ -51,6 +53,8 @@ export function eventRoutes(
       void writer.write({ event: "nowplaying", data: JSON.stringify(nowPlaying.state) });
       void writer.write({ event: "todos", data: JSON.stringify(await todos.snapshot()) });
       void writer.write({ event: "weather", data: JSON.stringify(weather.state) });
+
+      void writer.write({ event: "theme", data: JSON.stringify(await theme.state()) });
 
       unsubscribe = bus.subscribe((event) => {
         void writer.write({ event: event.type, data: JSON.stringify(event.data) });
