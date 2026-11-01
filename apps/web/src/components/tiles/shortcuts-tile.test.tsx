@@ -369,3 +369,19 @@ test("the tool (select) form marks its first field for initial focus", () => {
   fireEvent.click(screen.getByRole("button", { name: "Tool" }));
   expect(screen.getByLabelText("Built-in tool").hasAttribute("data-autofocus")).toBe(true);
 });
+
+test("two fast clicks on Remove send one delete", async () => {
+  const deletes: string[] = [];
+  // The delete never settles, so the second click lands while the first is in flight.
+  globalThis.fetch = mock((url: string, init?: RequestInit) => {
+    if (init?.method === "DELETE") deletes.push(String(url));
+    return new Promise(() => {});
+  }) as unknown as typeof fetch;
+  renderWith(oneUrl);
+  fireEvent.click(screen.getByLabelText("Edit shortcuts"));
+  const remove = screen.getByLabelText("Remove GitHub");
+  fireEvent.click(remove);
+  await waitFor(() => expect(remove.getAttribute("aria-disabled")).toBe("true"));
+  fireEvent.click(remove);
+  expect(deletes).toEqual(["/api/shortcuts/u1"]);
+});

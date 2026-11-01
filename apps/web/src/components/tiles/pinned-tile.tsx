@@ -124,7 +124,7 @@ export function PinnedTile({ style, className }: { style?: CSSProperties; classN
                     aria-disabled={edit.isPending}
                     tabIndex={tabIndex}
                     aria-label={`Unpin ${s.name}`}
-                    className={`-right-1 -top-1 absolute grid size-5 place-items-center rounded-full border border-border bg-background text-muted-foreground shadow-sm transition-colors hover:text-foreground ${focusRing}`}
+                    className={`-right-1 -top-1 absolute grid size-5 place-items-center rounded-full border border-border bg-background text-muted-foreground shadow-sm transition-colors hover:text-foreground ${focusRing} aria-disabled:opacity-40`}
                   >
                     <X className="size-3" />
                   </button>

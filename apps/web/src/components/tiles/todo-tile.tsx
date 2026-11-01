@@ -167,7 +167,7 @@ function TodoRow({ todo, busy, onComplete, onRemove }: TodoRowProps) {
         }}
         aria-disabled={busy}
         aria-label="Delete to-do"
-        className={`grid size-6 shrink-0 place-items-center rounded-md text-muted-foreground/70 opacity-0 transition-opacity hover:bg-foreground/[0.06] hover:text-foreground focus-visible:opacity-100 ${focusRing} group-hover:opacity-100`}
+        className={`grid size-6 shrink-0 place-items-center rounded-md text-muted-foreground/70 opacity-0 transition-opacity hover:bg-foreground/[0.06] hover:text-foreground focus-visible:opacity-100 ${focusRing} group-hover:opacity-100 aria-disabled:group-hover:opacity-40 aria-disabled:focus-visible:opacity-40`}
       >
         <X className="size-3" />
       </button>

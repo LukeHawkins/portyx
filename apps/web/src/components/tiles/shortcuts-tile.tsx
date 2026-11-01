@@ -138,6 +138,7 @@ export function ShortcutsTile({ style, className }: { style?: CSSProperties; cla
                 items={items}
                 editing={editing}
                 busy={launch.isPending}
+                removing={mutation.isPending}
                 dragOverId={dragOverId}
                 onLaunch={(id, kind, target) => {
                   void record(id);
@@ -194,6 +195,8 @@ interface ShortcutGroupProps {
   items: ShortcutView[];
   editing: boolean;
   busy: boolean;
+  /** A shortcut change (such as a delete) is in flight. */
+  removing: boolean;
   dragOverId: string | null;
   onLaunch: (id: string, kind: ShortcutView["kind"], target: string) => void;
   onEdit: (id: string) => void;
@@ -207,7 +210,7 @@ interface ShortcutGroupProps {
 
 /** A category section: small-caps label + a grid of shortcut tiles. */
 function ShortcutGroup({
-  label, items, editing, busy, dragOverId,
+  label, items, editing, busy, removing, dragOverId,
   onLaunch, onEdit, onRemove,
   onDragStart, onDragOver, onDragLeave, onDrop, onDragEnd,
 }: ShortcutGroupProps) {
@@ -223,6 +226,7 @@ function ShortcutGroup({
             shortcut={s}
             editing={editing}
             busy={busy}
+            removing={removing}
             isDragOver={dragOverId === s.id}
             onLaunch={() => onLaunch(s.id, s.kind, s.target)}
             onEdit={() => onEdit(s.id)}
@@ -243,6 +247,7 @@ interface ShortcutItemProps {
   shortcut: ShortcutView;
   editing: boolean;
   busy: boolean;
+  removing: boolean;
   isDragOver: boolean;
   onLaunch: () => void;
   onEdit: () => void;
@@ -255,7 +260,7 @@ interface ShortcutItemProps {
 }
 
 /** One launch tile: a brand icon + label. Launches on click; edits when editing. */
-function ShortcutItem({ shortcut, editing, busy, isDragOver, onLaunch, onEdit, onRemove, onDragStart, onDragOver, onDragLeave, onDrop, onDragEnd }: ShortcutItemProps) {
+function ShortcutItem({ shortcut, editing, busy, removing, isDragOver, onLaunch, onEdit, onRemove, onDragStart, onDragOver, onDragLeave, onDrop, onDragEnd }: ShortcutItemProps) {
   const tabIndex = useTabIndex("shortcuts");
   const showLabels = useUiStore((s) => s.showShortcutLabels);
   const { anchorProps } = useRecordShortcut();
@@ -335,11 +340,11 @@ function ShortcutItem({ shortcut, editing, busy, isDragOver, onLaunch, onEdit, o
           type="button"
           tabIndex={tabIndex}
           onClick={() => {
-            if (!busy) onRemove();
+            if (!removing) onRemove();
           }}
-          aria-disabled={busy}
+          aria-disabled={removing}
           aria-label={`Remove ${shortcut.name}`}
-          className={`-right-1 -top-1 absolute grid size-5 place-items-center rounded-full border border-border bg-background text-muted-foreground shadow-sm transition-colors hover:text-foreground ${focusRing}`}
+          className={`-right-1 -top-1 absolute grid size-5 place-items-center rounded-full border border-border bg-background text-muted-foreground shadow-sm transition-colors hover:text-foreground ${focusRing} aria-disabled:opacity-40`}
         >
           <X className="size-3" />
         </button>

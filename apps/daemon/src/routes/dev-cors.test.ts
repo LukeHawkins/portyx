@@ -21,7 +21,9 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
-  process.env.NODE_ENV = savedEnv;
+  // Restore exactly: assigning undefined would store the string "undefined".
+  if (savedEnv === undefined) delete process.env.NODE_ENV;
+  else process.env.NODE_ENV = savedEnv;
   await rm(dir, { recursive: true, force: true });
 });
 
