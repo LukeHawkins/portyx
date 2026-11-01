@@ -38,6 +38,9 @@ bun run test:daemon      # Daemon tests only
 bun run build            # builds the SPA; daemon serves it at :5050 in prod
 bun run start            # build SPA then launch daemon in production mode (NODE_ENV=production); use this when running the dashboard without launchd (e.g. quick prod smoke test)
 bash ops/install.sh      # build + install/reload the launchd agents (see DEVOPS.md)
+bun run build:binary     # dist/portyx: one arm64 binary (daemon + CLI + embedded SPA), no Bun at runtime. PORTYX_VERSION=1.2.3 sets the version. See DEVOPS.md "Compiled binary and Homebrew"
+# GOTCHA: the binary always runs production rules (NODE_ENV is fixed at build time). Its default port is 5050, not 37292.
+# Smoke-test it with a throwaway PORTYX_CONFIG_DIR + PORTYX_DISABLE_REMINDERS=1 on a spare port, never 5050/5051/8787.
 ```
 
 ## Ports (convention)

@@ -13,6 +13,7 @@
     "dev:web": "bun run --filter '@portyx/web' dev",
     "dev:daemon": "bun run --filter '@portyx/daemon' dev",
     "build": "bun run --filter '@portyx/web' build",
+    "build:binary": "bun ops/build-binary.ts",
     "test": "bun run --filter '*' test",
     "test:web": "bun run --filter '@portyx/web' test",
     "test:daemon": "bun run --filter '@portyx/daemon' test",

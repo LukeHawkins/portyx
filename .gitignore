@@ -28,3 +28,6 @@ tests/e2e/screenshots/
 # LLM gateway — built from source by ops/build-gateway.sh, not committed
 ops/bin/
 ops/.gateway-src/
+
+# bun build --compile temp files (ops/build-binary.ts removes them)
+*.bun-build

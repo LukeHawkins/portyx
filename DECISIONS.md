@@ -334,3 +334,37 @@ The `SearchBar` component (`apps/web/src/components/search-bar.tsx`) filters sho
 **Why:** the search bar auto-focuses on every new tab, so "type to find a shortcut" costs zero extra interaction vs. a separate command palette trigger. Extending the existing component keeps the UI surface minimal — no new tile, modal, or ⌘K shortcut required.
 
 **Rejected:** a dedicated ⌘K command palette overlay (extra complexity, extra trigger; the search bar is already the natural landing zone for keyboard intent). Shortcut data is already in the TanStack Query cache from `["shortcuts"]`, so no extra fetch is needed.
+
+## Distribution: a compiled binary from a Homebrew tap, user files in a rice folder (2026-11-01)
+
+A Homebrew formula in the owner's tap (`LukeHawkins/homebrew-tap`) installs one signed arm64 binary, built with `bun build --compile`. The binary holds the daemon, the CLI and the built SPA. `brew services` runs it. No Bun is needed at runtime. Intel is out of scope. Taken by Luke on 2026-10-31 (SPIKE-2026-10-31 section 3); built on branch `brew`.
+
+Three locations, three owners:
+
+| Layer | Location | Owner | Update |
+|---|---|---|---|
+| Core: daemon, CLI, embedded SPA | Homebrew prefix (`opt_bin/portyx`) | portyx | `brew upgrade` replaces it |
+| Rice: `theme.css`, later widgets and layout | `~/.config/portyx/` (`PORTYX_RICE_DIR`) | the user and the user's AI | core never writes it |
+| Private data: config, to-dos, history | `~/Library/Application Support/portyx/` (`PORTYX_CONFIG_DIR`) | the user | backed up, never shared |
+
+**Why:**
+- A user who edits source in the Homebrew prefix loses the edits on every upgrade. User files outside core survive (LazyVim, oh-my-zsh, Übersicht, SketchyBar, Obsidian, Home Assistant).
+- `/opt/homebrew/bin/bun` is ad-hoc signed. The Reminders grant is tied to its build hash, so every `brew upgrade bun` resets it. A binary signed with a stable identity can keep it (risk R3, to test).
+- The binary starts in about 0.15 s and uses about 43 MB RAM. It is 62 MB (25 MB gzipped).
+- The Claude Code gateway is opt-in and never shipped (its licence is CC BY-NC-SA).
+
+**R1 result (2026-11-01): GO.** A user widget can be compiled inside the binary. Proof of concept: a compiled binary ran `Bun.build` at request time on a `tile.tsx` in a rice folder outside the binary, with no `node_modules` in any parent folder. A plugin maps `react`, `react/jsx-runtime`, `react/jsx-dev-runtime` and `portyx` to shims on `globalThis.__portyx`. Every other bare import is an error. Local imports (`./format.ts`) are bundled into one ES module. Headless Chromium rendered the widget into the host page. `useState` and `useEffect` worked, so the widget used the host's one React instance. Cold transpile took 22 ms; warm, 2 to 11 ms with an mtime cache. An npm import returns HTTP 422 `Cannot import "lodash": widgets may only import react and portyx`. A syntax error returns 422, and the binary stays up. Notes for Phase 18:
+- Generate the `react` shim's named exports from `Object.keys(react)`.
+- Pick the production JSX runtime (`Bun.build` inside the binary emits `jsxDEV`), or keep a `jsxDEV` shim.
+- Pass line and column from `AggregateError.errors` or `result.logs`. `String(error)` gives only "Syntax Error".
+- Key the cache on the mtimes of all bundled inputs, not only `tile.tsx`.
+- CSS imports and sourcemaps are not tested.
+
+So the fallback ("the formula depends on `bun` and runs core from source") is not needed.
+
+**Rejected:**
+- A tap that ships source and needs Bun: edits are lost on upgrade, and Bun's ad-hoc signature resets the Reminders grant.
+- Fork + rebase, and a template repo: no precedent survives updates this way.
+- An Intel build: Intel is Homebrew Tier 3 since September 2026.
+
+**Port:** the binary's default port is 5050, the same as the launchd source install, so the Safari homepage does not change. `bun run start` from source keeps 37292.

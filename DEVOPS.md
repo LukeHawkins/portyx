@@ -108,6 +108,68 @@ launchctl print gui/$(id -u)/eu.lukehawkins.portyx.daemon | head -40   # state, 
 lsof -iTCP -sTCP:LISTEN -P -n | grep -E '5050|8787'                            # are they up?
 ```
 
+## Compiled binary and Homebrew (distribution)
+
+The decided distribution (SPIKE-2026-10-31 section 3, `DECISIONS.md`): a Homebrew formula in the owner's tap installs one signed arm64 binary, run by `brew services`. No Bun is needed at runtime. Intel is out of scope. The launchd source install above keeps working unchanged.
+
+### Build the binary
+
+```bash
+bun run build:binary                       # → dist/portyx (about 62 MB, 25 MB gzipped)
+PORTYX_VERSION=1.2.3 bun run build:binary  # bake a release version (default: root package.json)
+```
+
+`ops/build-binary.ts` does 3 steps:
+1. It builds the SPA with `VITE_GATEWAY_URL` and `VITE_GATEWAY_TOKEN` set to empty. A developer's `.env.local` token never lands in a binary. It also passes `PORTYX_VERSION`, so the version in the UI matches `portyx version`.
+2. It writes `dist/.binary-src/spa-manifest.ts` (every file in `apps/web/dist`, imported `with { type: "file" }`) and `dist/.binary-src/entry.ts`. The entry calls `registerBuild()` (`apps/daemon/src/build-info.ts`) with the version, the commit and the manifest, then runs the CLI.
+3. It runs `bun build --compile --production --no-compile-autoload-dotenv --no-compile-autoload-bunfig --target=bun-darwin-arm64` and removes any `*.bun-build` temp files.
+
+How the binary serves the SPA (`apps/daemon/src/app.ts`):
+- `PORTYX_WEB_DIST` set: serve that folder from disk (dev, the launchd source install, or a binary pointed at a local build).
+- Else, inside the binary: serve the embedded files (`embedded-spa.ts`), with the same `compress()` and immutable `/assets/*` cache header. A missing `/assets/*` file is a 404 in both modes, so an old tab after an upgrade never caches `index.html` as an asset.
+- Else (source run): `apps/web/dist` next to the source. `import.meta.dir` is `/$bunfs/root` inside the binary, so this fallback is source-only.
+
+`--production` fixes `NODE_ENV=production` at build time. The binary always runs the production rules.
+
+Smoke test (never on 5050, 5051 or 8787):
+
+```bash
+D=$(mktemp -d)
+PORTYX_CONFIG_DIR=$D/cfg PORTYX_CACHE_DIR=$D/cache PORTYX_RICE_DIR=$D/rice PORTYX_DISABLE_REMINDERS=1 \
+  dist/portyx serve --port 5096 &
+curl -s http://127.0.0.1:5096/api/health ; kill %1
+```
+
+### CLI (same binary)
+
+| Command | What it does |
+|---|---|
+| `portyx` / `portyx serve [--port N]` | Runs the daemon and the dashboard. Port: `--port`, else `DAEMON_PORT`, else **5050** (the same port as the launchd install, so the Safari homepage does not change). `bun run start` from source keeps its 37292 default |
+| `portyx version` | Prints `portyx <version> (<commit>)`. A source run prints `portyx dev` |
+| `portyx doctor [--port N]` | Read-only checks: `media-control` on `PATH`, the data folder (`PORTYX_CONFIG_DIR`), the rice folder (`PORTYX_RICE_DIR`, default `~/.config/portyx`), whether portyx answers on the port, and the Safari homepage hint. Exit 1 when a check fails |
+| `portyx update [--yes]` | Prints `brew update && brew upgrade portyx && brew services restart portyx`. In a terminal it asks first. Without a terminal it runs only with `--yes`. It refuses when the binary is not in a Homebrew Cellar |
+
+Code: `apps/daemon/src/cli/` (one file per command, co-located tests). `serve` imports the daemon lazily, so the other commands start no engines.
+
+### Formula and release
+
+- Formula: `packaging/homebrew/portyx.rb`. It installs `bin/portyx`, depends on `media-control` and `arch: :arm64`, and has a `service do` block (`portyx serve`, `keep_alive`, logs in `$(brew --prefix)/var/log/portyx.log`, `PATH` from `std_service_path_env`). The `url` points to the GitHub release tarball. The `sha256` is a placeholder. The formula goes in the tap repo `LukeHawkins/homebrew-tap` (`Formula/portyx.rb`).
+- Release: `.github/workflows/release.yml` runs on a `v*` tag on `macos-14`. It runs typecheck and tests, builds with `PORTYX_VERSION` from the tag, and signs. With the secrets `MACOS_CERT_P12_BASE64`, `MACOS_CERT_PASSWORD` and `MACOS_SIGN_IDENTITY` it signs with that identity (hardened runtime, `packaging/macos/entitlements.plist`). Without them it signs ad-hoc. Then it smoke-tests the binary, creates `portyx-<version>-darwin-arm64.tar.gz`, prints the `url` and `sha256` for the formula in the job summary, and attaches the tarball to the release.
+- Release steps: tag `vX.Y.Z` and push the tag. Copy the `url` and `sha256` from the job summary into the tap formula. Push the tap.
+- Brew service port or data folder for a preview (for example the cutover test on `:5051`): set `DAEMON_PORT` and `PORTYX_CONFIG_DIR` in the service environment. Do not edit the formula.
+
+### README note: Install with Homebrew (coming)
+
+For the README team. Paste when the first release and the tap exist:
+
+```bash
+brew install lukehawkins/tap/portyx
+brew services start portyx
+portyx doctor
+```
+
+Then set Safari > Settings > General > Homepage to `http://localhost:5050`. Apple silicon only. Customisation lives in `~/.config/portyx/`. Private data stays in `~/Library/Application Support/portyx/`. Update with `portyx update`.
+
 ## Migration log
 
 - _Record host changes, domain/tunnel moves, and other one-time infra events here with dates._

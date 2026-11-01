@@ -1,4 +1,6 @@
 import { join } from "node:path";
+import { type EmbeddedSpa, embeddedSpa } from "@daemon/build-info";
+import { embeddedSpaHandler } from "@daemon/embedded-spa";
 import {
   appRoutes,
   configRoutes,
@@ -43,6 +45,11 @@ export interface AppOptions {
    * serves it (single-origin prod). Left unset in dev, where Vite serves it.
    */
   webDist?: string;
+  /**
+   * The SPA embedded in the compiled binary (see `build-info.ts`). Used only when
+   * `webDist` is unset, so `PORTYX_WEB_DIST` still overrides it.
+   */
+  embeddedSpa?: EmbeddedSpa;
   /**
    * Wallpaper store. Defaults to one reading the folder from settings (fallback env WALLPAPERS_DIR); tests inject one
    * pointed at a throwaway directory.
@@ -161,9 +168,9 @@ export function createApp(store: ConfigStore, bus: EventBus, options: AppOptions
   app.route("/api/weather", weatherRoutes(weather));
 
   // Prod: serve the built SPA, falling back to index.html for client-side routes.
-  if (options.webDist) {
-    const indexHtml = join(options.webDist, "index.html");
-
+  // From disk when webDist is set, else from the files embedded in the binary.
+  const spaSource = options.webDist ?? options.embeddedSpa;
+  if (spaSource) {
     // Compress JS/CSS for the first cold load (browser caches the result after).
     app.use("/*", compress());
 
@@ -175,18 +182,25 @@ export function createApp(store: ConfigStore, bus: EventBus, options: AppOptions
       }
     });
 
-    app.use("/*", serveStatic({ root: options.webDist }));
-    app.get("/*", (c) => {
-      // Unknown API paths are a real 404; everything else is a SPA route.
-      if (c.req.path.startsWith("/api/")) return c.notFound();
-      return new Response(Bun.file(indexHtml), {
-        headers: {
-          "content-type": "text/html; charset=utf-8",
-          // Always revalidate — references the hashed asset filenames which change on rebuild.
-          "Cache-Control": "no-cache",
-        },
+    if (typeof spaSource === "object") {
+      app.get("/*", embeddedSpaHandler(spaSource));
+    } else {
+      const indexHtml = join(spaSource, "index.html");
+      app.use("/*", serveStatic({ root: spaSource }));
+      app.get("/*", (c) => {
+        // Unknown API paths are a real 404; everything else is a SPA route.
+        if (c.req.path.startsWith("/api/")) return c.notFound();
+        // A missing hashed asset is a 404, never index.html under the immutable header.
+        if (c.req.path.startsWith("/assets/")) return c.notFound();
+        return new Response(Bun.file(indexHtml), {
+          headers: {
+            "content-type": "text/html; charset=utf-8",
+            // Always revalidate — references the hashed asset filenames which change on rebuild.
+            "Cache-Control": "no-cache",
+          },
+        });
       });
-    });
+    }
   }
 
   return app;
@@ -248,9 +262,15 @@ export const todos = new TodoSync(todoStore, bus);
  */
 export const backup = createBackupService(store);
 
-// Resolve the SPA bundle relative to this file so it's correct regardless of the
-// process working directory (launchd runs the daemon from `apps/daemon`).
-const webDist = process.env.PORTYX_WEB_DIST ?? join(import.meta.dir, "../../web/dist");
+// PORTYX_WEB_DIST wins (dev, the launchd source install, a binary pointed at a
+// local build). Else the compiled binary serves its embedded SPA. Else resolve the
+// bundle relative to this file, so a source run works from any working directory
+// (launchd runs the daemon from `apps/daemon`). In a compiled binary
+// `import.meta.dir` is `/$bunfs/root`, so that last fallback is source-only.
+const embedded = embeddedSpa();
+const webDist =
+  process.env.PORTYX_WEB_DIST || (embedded ? undefined : join(import.meta.dir, "../../web/dist"));
+const isProduction = process.env.NODE_ENV === "production";
 
 /**
  * The daemon's app. Exported so the server entry binds it and tests exercise
@@ -265,5 +285,6 @@ export const app = createApp(store, bus, {
   weather,
   todos,
   backup,
-  webDist: process.env.NODE_ENV === "production" ? webDist : undefined,
+  webDist: isProduction ? webDist : undefined,
+  embeddedSpa: isProduction && !webDist ? (embedded ?? undefined) : undefined,
 });
