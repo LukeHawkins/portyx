@@ -2,12 +2,33 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath, URL } from "node:url";
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
-import { defineConfig } from "vite";
+import { defineConfig, type Plugin } from "vite";
 
 const { version } = JSON.parse(readFileSync("./package.json", "utf-8")) as { version: string };
 
+/**
+ * Add the user theme link as the LAST tag in `<head>`. Vite injects the built app CSS link
+ * at the end of head, so a link written in index.html would load before it and lose. The
+ * `post` order runs after that injection. Same specificity, later source wins.
+ */
+function userThemeLink(): Plugin {
+  return {
+    name: "portyx-user-theme-link",
+    transformIndexHtml: {
+      order: "post",
+      handler: () => [
+        {
+          tag: "link",
+          attrs: { id: "portyx-user-theme", rel: "stylesheet", href: "/api/theme.css" },
+          injectTo: "head",
+        },
+      ],
+    },
+  };
+}
+
 export default defineConfig({
-  plugins: [react(), tailwindcss()],
+  plugins: [react(), tailwindcss(), userThemeLink()],
   define: { __APP_VERSION__: JSON.stringify(version) },
   // The single `.env.local` lives at the monorepo root (see DEVOPS.md), not in
   // apps/web — point Vite there so `VITE_*` vars (gateway URL/token) inline at

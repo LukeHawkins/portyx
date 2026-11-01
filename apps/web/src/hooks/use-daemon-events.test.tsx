@@ -220,3 +220,19 @@ test("a config frame with the same wallpapers folder leaves the wallpaper list a
   );
   expect(queryClient.getQueryState(["wallpapers"])?.isInvalidated).toBe(false);
 });
+
+test("a theme frame sets the link version, then removes it when the file is gone", () => {
+  document.getElementById("portyx-user-theme")?.remove();
+  mountHook();
+  const base = { path: "/p/theme.css", error: null };
+  FakeEventSource.last?.emit("theme", JSON.stringify({ ...base, exists: true, version: "v7" }));
+  expect(document.getElementById("portyx-user-theme")?.getAttribute("href")).toBe(
+    "/api/theme.css?v=v7",
+  );
+  FakeEventSource.last?.emit("theme", JSON.stringify({ ...base, exists: true, version: "v8" }));
+  expect(document.getElementById("portyx-user-theme")?.getAttribute("href")).toBe(
+    "/api/theme.css?v=v8",
+  );
+  FakeEventSource.last?.emit("theme", JSON.stringify({ ...base, exists: false, version: null }));
+  expect(document.getElementById("portyx-user-theme")).toBeNull();
+});

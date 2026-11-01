@@ -3,12 +3,14 @@ import type {
   PortyxConfig,
   ServicesResponse,
   ShortcutsResponse,
+  ThemeState,
   TodosResponse,
   WeatherState,
 } from "@shared";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { fetchConfig } from "@web/lib/api";
+import { fetchConfig, fetchTheme } from "@web/lib/api";
 import { syncConfigToStore } from "@web/lib/config-sync";
+import { applyUserTheme } from "@web/lib/user-theme";
 import { useUiStore } from "@web/store/ui";
 import { useEffect } from "react";
 
@@ -34,6 +36,13 @@ export function useDaemonEvents(): void {
   useEffect(() => {
     if (config.data) void syncConfigToStore(config.data, queryClient);
   }, [config.data, queryClient]);
+
+  // The user theme file (~/.config/portyx/theme.css). The first paint uses the static
+  // link in index.html; this state sets its version. Failure leaves the link as is.
+  const theme = useQuery({ queryKey: ["theme"], queryFn: fetchTheme, retry: false });
+  useEffect(() => {
+    if (theme.data) applyUserTheme(theme.data);
+  }, [theme.data]);
 
   const setConnected = useUiStore((s) => s.setConnected);
 
@@ -82,6 +91,10 @@ export function useDaemonEvents(): void {
       on<TodosResponse>("todos", (data) =>
         queryClient.setQueryData<TodosResponse>(["todos"], data),
       );
+      on<ThemeState>("theme", (data) => {
+        queryClient.setQueryData<ThemeState>(["theme"], data);
+        applyUserTheme(data);
+      });
       on<WeatherState>("weather", (data) =>
         queryClient.setQueryData<WeatherState>(["weather"], data),
       );

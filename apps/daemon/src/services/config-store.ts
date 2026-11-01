@@ -1,5 +1,5 @@
-import { randomUUID } from "node:crypto";
-import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
+import { createHash, randomUUID } from "node:crypto";
+import { mkdir, readFile, rename, stat, writeFile } from "node:fs/promises";
 import { homedir, userInfo } from "node:os";
 import { join } from "node:path";
 import {
@@ -115,6 +115,24 @@ export function defaultConfigDir(): string {
   );
 }
 
+/** The exact text `writeJsonAtomic` stores for a document. */
+function serializeJson(data: unknown): string {
+  return `${JSON.stringify(data, null, 2)}\n`;
+}
+
+/** Content hash used to tell the daemon's own writes from outside edits. */
+function hashText(text: string): string {
+  return createHash("sha256").update(text).digest("hex");
+}
+
+/** An external `config.json` larger than this is refused (a real config is a few KB). */
+const EXTERNAL_MAX_BYTES = 1024 * 1024;
+
+/** Outcome of re-reading `config.json` after an outside change. */
+export type ReloadResult =
+  | { status: "reloaded"; config: PortyxConfig }
+  | { status: "unchanged" | "missing" | "invalid" };
+
 /**
  * Write a JSON document atomically (temp file + rename) so a crash mid-write can
  * never leave a truncated file. The temp name is unique so two concurrent writes
@@ -123,7 +141,7 @@ export function defaultConfigDir(): string {
 export async function writeJsonAtomic(dir: string, file: string, data: unknown): Promise<void> {
   await mkdir(dir, { recursive: true });
   const tmp = `${file}.${process.pid}.${Math.random().toString(36).slice(2)}.tmp`;
-  await writeFile(tmp, `${JSON.stringify(data, null, 2)}\n`, "utf8");
+  await writeFile(tmp, serializeJson(data), "utf8");
   await rename(tmp, file);
 }
 
@@ -136,6 +154,15 @@ type PersistedConfig = {
 
 function isObject(v: unknown): v is Record<string, unknown> {
   return typeof v === "object" && v !== null && !Array.isArray(v);
+}
+
+/** The minimum an outside edit needs: an object whose known sections have the right type. */
+function isPlausibleConfig(v: unknown): v is PersistedConfig {
+  if (!isObject(v)) return false;
+  if (v.services !== undefined && !Array.isArray(v.services)) return false;
+  if (v.shortcuts !== undefined && !Array.isArray(v.shortcuts)) return false;
+  if (v.settings !== undefined && !isObject(v.settings)) return false;
+  return true;
 }
 
 /**
@@ -263,10 +290,19 @@ export class ConfigStore {
   // Post-write observers (the backup service). Fire-and-forget: they can never block or fail a write.
   private readonly listeners = new Set<(config: PortyxConfig) => void>();
   private readonly settingsListeners: SettingsListener[] = [];
+  // Hash of the file content the store last wrote, read, or loaded. An outside edit differs.
+  private lastHash: string | null = null;
+  // Hash of the last outside edit that was refused, so one bad save logs once.
+  private lastInvalidHash: string | null = null;
 
   constructor(dir: string = defaultConfigDir()) {
     this.dir = dir;
     this.file = join(dir, "config.json");
+  }
+
+  /** The folder that holds `config.json`. */
+  get directory(): string {
+    return this.dir;
   }
 
   /** Read the config, falling back to defaults if missing or unparseable. */
@@ -274,6 +310,7 @@ export class ConfigStore {
     if (this.cache) return this.cache;
     try {
       const raw = await readFile(this.file, "utf8");
+      this.lastHash = hashText(raw);
       this.cache = withDefaults(JSON.parse(raw) as PersistedConfig);
     } catch {
       // Missing file or invalid JSON → start from defaults (don't crash the daemon).
@@ -284,8 +321,14 @@ export class ConfigStore {
 
   /** Persist a full config document atomically and refresh the cache. */
   async write(config: PortyxConfig): Promise<void> {
+    // Remember what this write puts on disk, so the file watcher can ignore it.
+    this.lastHash = hashText(serializeJson(config));
     await writeJsonAtomic(this.dir, this.file, config);
     this.cache = config;
+    this.notifyWrite(config);
+  }
+
+  private notifyWrite(config: PortyxConfig): void {
     for (const listener of this.listeners) {
       try {
         listener(config);
@@ -293,6 +336,52 @@ export class ConfigStore {
         // An observer failure must never fail a config write.
       }
     }
+  }
+
+  /**
+   * Re-read `config.json` after the file watcher saw a change. The file may have been edited by
+   * hand or by an AI agent, so it is untrusted: a change the daemon made itself (same content
+   * hash) is ignored; invalid JSON or an invalid shape keeps the in-memory config and never
+   * touches the file. A valid change goes through `withDefaults`, then reaches the write and
+   * settings observers exactly like a normal write (so backup sees it). Runs in the store mutex.
+   */
+  reloadFromDisk(): Promise<ReloadResult> {
+    return this.mutate(async (): Promise<ReloadResult> => {
+      let raw: string;
+      try {
+        const info = await stat(this.file);
+        if (!info.isFile()) return { status: "missing" };
+        if (info.size > EXTERNAL_MAX_BYTES) return this.refuseExternal(null, "file too large");
+        raw = await readFile(this.file, "utf8");
+      } catch {
+        return { status: "missing" };
+      }
+      const hash = hashText(raw);
+      if (hash === this.lastHash) return { status: "unchanged" };
+      if (hash === this.lastInvalidHash) return { status: "invalid" };
+      let parsed: unknown;
+      try {
+        parsed = JSON.parse(raw);
+      } catch {
+        return this.refuseExternal(hash, "invalid JSON");
+      }
+      if (!isPlausibleConfig(parsed)) return this.refuseExternal(hash, "invalid shape");
+      const prev = this.cache ?? defaultConfig();
+      const next = withDefaults(parsed);
+      this.lastHash = hash;
+      this.lastInvalidHash = null;
+      this.cache = next;
+      this.notifyWrite(next);
+      await this.notifySettings(prev.settings, next.settings);
+      return { status: "reloaded", config: next };
+    });
+  }
+
+  /** Log one line (never the file content) and keep the current config. */
+  private refuseExternal(hash: string | null, why: string): ReloadResult {
+    this.lastInvalidHash = hash;
+    console.error(`config.json changed outside the daemon but was ignored (${why})`);
+    return { status: "invalid" };
   }
 
   /** Observe every persisted config. Returns an unsubscribe function. */

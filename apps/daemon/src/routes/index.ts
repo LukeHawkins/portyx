@@ -22,6 +22,7 @@ export {
 } from "./shortcut-validation";
 export { shortcutRoutes } from "./shortcuts";
 export { type SpawnFn, type SpawnResult, systemRoutes } from "./system";
+export { themeRoutes } from "./theme";
 export { validateTodoCreate, validateTodoPatch } from "./todo-validation";
 export { todoRoutes } from "./todos";
 export { wallpaperRoutes } from "./wallpapers";

@@ -12,6 +12,7 @@ import type {
   SettingsPatch,
   ShortcutKind,
   ShortcutsResponse,
+  ThemeState,
   TodosResponse,
   WallpaperListResponse,
   WeatherState,
@@ -39,6 +40,13 @@ export async function fetchConfig(): Promise<PortyxConfig> {
   const res = await fetch("/api/config");
   if (!res.ok) throw new Error(`Config fetch failed: ${res.status}`);
   return (await res.json()) as PortyxConfig;
+}
+
+/** Fetch the user theme file state (path, exists, version, error). */
+export async function fetchTheme(): Promise<ThemeState> {
+  const res = await fetch("/api/theme");
+  if (!res.ok) throw new Error(`Theme fetch failed: ${res.status}`);
+  return (await res.json()) as ThemeState;
 }
 
 /** Fetch the list of available wallpaper filenames. */

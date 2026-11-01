@@ -3,7 +3,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createApp } from "@daemon/app";
-import { ConfigStore, EventBus } from "@daemon/services";
+import { ConfigStore, EventBus, ThemeService } from "@daemon/services";
 import type { Hono } from "hono";
 
 let dir: string;
@@ -13,7 +13,9 @@ let bus: EventBus;
 beforeEach(async () => {
   dir = await mkdtemp(join(tmpdir(), "portyx-events-"));
   bus = new EventBus();
-  app = createApp(new ConfigStore(dir), bus);
+  app = createApp(new ConfigStore(dir), bus, {
+    theme: new ThemeService({ dir: join(dir, "rice") }),
+  });
 });
 
 afterEach(async () => {
@@ -55,12 +57,12 @@ async function readFrames(
   return frames;
 }
 
-test("GET /api/events pushes the six snapshot frames on connect", async () => {
+test("GET /api/events pushes the seven snapshot frames on connect", async () => {
   const res = await app.request("/api/events");
   expect(res.headers.get("content-type")).toContain("text/event-stream");
   if (!res.body) throw new Error("no body");
 
-  const frames = await readFrames(res.body, 6);
+  const frames = await readFrames(res.body, 7);
   expect(frames.map((f) => f.event)).toEqual([
     "config",
     "services",
@@ -68,6 +70,7 @@ test("GET /api/events pushes the six snapshot frames on connect", async () => {
     "nowplaying",
     "todos",
     "weather",
+    "theme",
   ]);
   // The config frame carries the real document.
   expect(JSON.parse(frames[0].data).settings.theme).toBe("dark");
@@ -79,7 +82,7 @@ test("a bus.publish after connect is relayed to the stream", async () => {
   if (!res.body) throw new Error("no body");
 
   // Publish once the snapshot has been consumed; the relayed frame follows.
-  const framesPromise = readFrames(res.body, 7);
+  const framesPromise = readFrames(res.body, 8);
   // Wait until this stream has subscribed to the bus. A fixed sleep raced the
   // subscribe under CPU load and dropped the event (about 1 run in 3).
   const deadline = Date.now() + 2000;
@@ -95,7 +98,7 @@ test("a bus.publish after connect is relayed to the stream", async () => {
   });
 
   const frames = await framesPromise;
-  const relayed = frames[6];
+  const relayed = frames[7];
   expect(relayed.event).toBe("services");
   expect(JSON.parse(relayed.data).services[0].port).toBe(9999);
 });

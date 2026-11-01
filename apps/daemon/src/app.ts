@@ -12,6 +12,7 @@ import {
   serviceRoutes,
   shortcutRoutes,
   systemRoutes,
+  themeRoutes,
   todoRoutes,
   validateConfigExport,
   wallpaperRoutes,
@@ -20,6 +21,7 @@ import {
 import {
   BackupService,
   ConfigStore,
+  ConfigWatcher,
   EventBus,
   effectiveWallpapersDir,
   HistoryStore,
@@ -27,6 +29,7 @@ import {
   ServiceMonitor,
   ShortcutIcons,
   ShortcutMonitor,
+  ThemeService,
   TodoStore,
   TodoSync,
   WallpaperStore,
@@ -87,6 +90,11 @@ export interface AppOptions {
   backup?: BackupService;
   /** Search history store. Defaults to one next to `config.json`; tests inject a throwaway one. */
   history?: HistoryStore;
+  /**
+   * Theme file service. Defaults to one over `PORTYX_RICE_DIR` (inert until `start()`);
+   * tests inject one pointed at a throwaway folder.
+   */
+  theme?: ThemeService;
 }
 
 /** The backup service for a store: validation rules come from the import validator. */
@@ -115,6 +123,7 @@ export function createApp(store: ConfigStore, bus: EventBus, options: AppOptions
   const todos = options.todos ?? new TodoSync(new TodoStore(), bus);
   const backup = options.backup ?? createBackupService(store);
   const history = options.history ?? new HistoryStore();
+  const theme = options.theme ?? new ThemeService();
   // Switching search history off deletes what was stored.
   store.onSettingsChange(async (prev, next) => {
     if (prev.searchHistory && !next.searchHistory) await history.clear();
@@ -150,12 +159,13 @@ export function createApp(store: ConfigStore, bus: EventBus, options: AppOptions
   );
   app.route(
     "/api/events",
-    eventRoutes(store, bus, monitor, shortcutMonitor, nowPlaying, weather, todos),
+    eventRoutes(store, bus, monitor, shortcutMonitor, nowPlaying, weather, todos, theme),
   );
   app.route("/api/services", serviceRoutes(store, bus, monitor));
   app.route("/api/shortcuts", shortcutRoutes(store, bus, shortcutMonitor, shortcutIcons));
   app.route("/api/nowplaying", nowPlayingRoutes(nowPlaying));
   app.route("/api/system", systemRoutes(options.spawn, options.dialogTimeoutMs));
+  app.route("/api", themeRoutes(theme));
   app.route("/api/todos", todoRoutes(todos));
   app.route("/api/wallpapers", wallpaperRoutes(wallpapers));
   app.route("/api/weather", weatherRoutes(weather));
@@ -248,6 +258,25 @@ export const todos = new TodoSync(todoStore, bus);
  */
 export const backup = createBackupService(store);
 
+/**
+ * The running daemon's theme file service (`<rice dir>/theme.css`). The server entry calls
+ * `start()` after binding (one watcher) and publishes each change as a `theme` event.
+ */
+export const theme = new ThemeService();
+theme.onChange((state) => bus.publish({ type: "theme", data: state }));
+
+/**
+ * Live reload for `config.json`: outside edits reach every open tab. After a valid edit the
+ * monitors re-scan, like after an import. Started by the server entry; inert until then.
+ */
+export const configWatcher = new ConfigWatcher(store, bus, {
+  afterReload: async () => {
+    await monitor.refresh();
+    await shortcutMonitor.refresh();
+    void shortcutMonitor.warm().catch(() => {});
+  },
+});
+
 // Resolve the SPA bundle relative to this file so it's correct regardless of the
 // process working directory (launchd runs the daemon from `apps/daemon`).
 const webDist = process.env.PORTYX_WEB_DIST ?? join(import.meta.dir, "../../web/dist");
@@ -265,5 +294,6 @@ export const app = createApp(store, bus, {
   weather,
   todos,
   backup,
+  theme,
   webDist: process.env.NODE_ENV === "production" ? webDist : undefined,
 });
