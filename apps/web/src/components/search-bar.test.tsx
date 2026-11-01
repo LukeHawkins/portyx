@@ -2,9 +2,13 @@ import { afterAll, afterEach, beforeAll, beforeEach, expect, mock, spyOn, test }
 import type { HistoryEntry, ShortcutView } from "@shared";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { setAiAvailableOverride } from "@web/lib/use-ai-available";
 import { SearchBar } from "@web/components/search-bar";
 
-afterEach(cleanup);
+afterEach(() => {
+  setAiAvailableOverride(null);
+  cleanup();
+});
 
 const NOW = Date.now();
 const shortcuts: ShortcutView[] = [
@@ -193,4 +197,28 @@ test("Cmd+K and tab visibility do not pull focus out of an open dialog", () => {
   expect(focus).toHaveBeenCalledTimes(1);
   document.dispatchEvent(new Event("visibilitychange"));
   expect(focus).toHaveBeenCalledTimes(2);
+});
+
+test("tool shortcuts are not searchable without AI, and are with AI", async () => {
+  shortcuts.push({
+    id: "ai",
+    kind: "utility",
+    target: "assistant",
+    category: "Tools",
+    pinned: false,
+    name: "AI Assistant",
+  });
+  try {
+    setAiAvailableOverride(false);
+    const off = search("assistant");
+    await off.type();
+    expect(screen.queryByText("AI Assistant")).toBeNull();
+    cleanup();
+    setAiAvailableOverride(true);
+    const on = search("assistant");
+    await on.type();
+    await waitFor(() => expect(screen.getByText("AI Assistant")).toBeTruthy());
+  } finally {
+    shortcuts.pop();
+  }
 });

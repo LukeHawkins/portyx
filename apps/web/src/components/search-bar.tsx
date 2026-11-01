@@ -8,6 +8,8 @@ import {
   resolveSearch,
 } from "@web/lib/search";
 import { useHistoryEnabled } from "@web/lib/use-history-enabled";
+import { useAiAvailable } from "@web/lib/use-ai-available";
+import { visibleShortcuts } from "@web/lib/utilities";
 import { useRecordShortcut } from "@web/lib/use-record-shortcut";
 import { useTabIndex } from "@web/lib/use-tab-index";
 import { useUiStore } from "@web/store/ui";
@@ -39,7 +41,12 @@ export function SearchBar() {
   const historyEnabled = useHistoryEnabled();
   const { record } = useRecordShortcut();
   const { data } = useQuery({ queryKey: ["shortcuts"], queryFn: fetchShortcuts });
-  const allShortcuts = data?.shortcuts ?? [];
+  const aiAvailable = useAiAvailable();
+  // Tools that need a missing AI backend stay in the config but are not searchable.
+  const allShortcuts = useMemo(
+    () => visibleShortcuts(data?.shortcuts ?? [], aiAvailable),
+    [data, aiAvailable],
+  );
 
   // History is fetched once the field is focused. It auto-focuses on mount, so in
   // practice this runs right after the first paint, never in the render path.

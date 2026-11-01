@@ -1,4 +1,6 @@
 import type { AccentColor, Settings } from "@shared";
+import { aiAvailableNow } from "@web/lib/use-ai-available";
+import { availableUtilities, findUtility } from "@web/lib/utilities";
 import { create } from "zustand";
 
 type Theme = "dark" | "light";
@@ -100,7 +102,12 @@ export const useUiStore = create<UiState>((set) => ({
   connected: true,
   setConnected: (connected) => set({ connected }),
   openModal: null,
-  openModalById: (id) => set({ openModal: id }),
+  openModalById: (id) => {
+    // A tool whose backend is missing does nothing.
+    const tool = findUtility(id);
+    if (tool && !availableUtilities(aiAvailableNow()).includes(tool)) return;
+    set({ openModal: id });
+  },
   closeModal: () => set({ openModal: null }),
   showShortcutLabels:
     typeof localStorage !== "undefined"

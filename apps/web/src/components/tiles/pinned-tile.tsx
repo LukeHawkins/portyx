@@ -5,8 +5,10 @@ import { FormModal } from "@web/components/ui/form-modal";
 import { GlassCard, TileHeader } from "@web/components/ui/glass-card";
 import { fetchShortcuts, launchShortcut, reorderShortcuts, updateShortcut } from "@web/lib/api";
 import { useRecordShortcut } from "@web/lib/use-record-shortcut";
+import { useAiAvailable } from "@web/lib/use-ai-available";
 import { useTabIndex } from "@web/lib/use-tab-index";
 import { useUiStore } from "@web/store/ui";
+import { visibleShortcuts } from "@web/lib/utilities";
 import { cn } from "@web/lib/utils";
 import { Pin, X } from "lucide-react";
 import { type CSSProperties, useRef, useState } from "react";
@@ -24,7 +26,9 @@ export function PinnedTile({ style, className }: { style?: CSSProperties; classN
   const tabIndex = useTabIndex("quick-launch");
   const query = useQuery({ queryKey: ["shortcuts"], queryFn: fetchShortcuts });
   const allShortcuts = query.data?.shortcuts ?? [];
-  const pinned = allShortcuts.filter((s) => s.pinned);
+  const aiAvailable = useAiAvailable();
+  // Tools that need a missing AI backend stay in the config but are hidden here.
+  const pinned = visibleShortcuts(allShortcuts, aiAvailable).filter((s) => s.pinned);
   const editing = useUiStore((s) => s.shortcutsEditing);
   const openModalById = useUiStore((s) => s.openModalById);
   const setDraggingPinnedId = useUiStore((s) => s.setDraggingPinnedId);

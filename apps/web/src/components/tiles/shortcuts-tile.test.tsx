@@ -3,11 +3,15 @@ import type { ShortcutsResponse, ShortcutView } from "@shared";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { ShortcutForm, ShortcutIcon, ShortcutsTile } from "@web/components/tiles/shortcuts-tile";
+import { setAiAvailableOverride } from "@web/lib/use-ai-available";
 import { useUiStore } from "@web/store/ui";
 
 // RTL's auto-cleanup doesn't fire under bun:test (see services-tile.test.tsx).
 // Also reset shared Zustand UI state so tests don't bleed into each other.
+// The Tool kind needs an AI backend: these tests assume one unless a test turns it off.
+beforeEach(() => setAiAvailableOverride(true));
 afterEach(() => {
+  setAiAvailableOverride(null);
   useUiStore.setState({ shortcutsEditing: false });
   cleanup();
 });
@@ -384,4 +388,49 @@ test("two fast clicks on Remove send one delete", async () => {
   await waitFor(() => expect(remove.getAttribute("aria-disabled")).toBe("true"));
   fireEvent.click(remove);
   expect(deletes).toEqual(["/api/shortcuts/u1"]);
+});
+
+// --- AI-dependent tools ---
+
+const toolShortcut: ShortcutView = {
+  id: "t1",
+  kind: "utility",
+  target: "assistant",
+  category: "Tools",
+  pinned: false,
+  name: "AI Assistant",
+};
+
+test("the add form offers URL, App and Tool with AI", () => {
+  renderForm(() => {});
+  for (const name of ["URL", "App", "Tool"]) {
+    expect(screen.getByRole("button", { name })).toBeTruthy();
+  }
+});
+
+test("the add form offers only URL and App without AI", () => {
+  setAiAvailableOverride(false);
+  renderForm(() => {});
+  expect(screen.getByRole("button", { name: "URL" })).toBeTruthy();
+  expect(screen.getByRole("button", { name: "App" })).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Tool" })).toBeNull();
+});
+
+test("the tool select lists every tool with AI", () => {
+  renderForm(() => {});
+  fireEvent.click(screen.getByRole("button", { name: "Tool" }));
+  fireEvent.click(screen.getByLabelText("Built-in tool"));
+  expect(screen.getAllByRole("option").length).toBe(2);
+});
+
+test("tool shortcuts are hidden from the grid without AI and stay in the config", () => {
+  setAiAvailableOverride(false);
+  renderWith([toolShortcut, ...oneUrl]);
+  expect(screen.queryByLabelText("Launch AI Assistant")).toBeNull();
+  expect(screen.getByLabelText("Launch GitHub")).toBeTruthy();
+  // Not deleted: they come back when AI is available.
+  cleanup();
+  setAiAvailableOverride(true);
+  renderWith([toolShortcut, ...oneUrl]);
+  expect(screen.getByLabelText("Launch AI Assistant")).toBeTruthy();
 });

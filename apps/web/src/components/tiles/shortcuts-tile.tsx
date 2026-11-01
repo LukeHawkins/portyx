@@ -19,7 +19,8 @@ import { useRecordShortcut } from "@web/lib/use-record-shortcut";
 import { usePickerEscape } from "@web/lib/use-picker-escape";
 import { useTabIndex } from "@web/lib/use-tab-index";
 import { cn } from "@web/lib/utils";
-import { BUILTIN_UTILITIES, findUtility } from "@web/lib/utilities";
+import { useAiAvailable } from "@web/lib/use-ai-available";
+import { availableUtilities, findUtility, visibleShortcuts } from "@web/lib/utilities";
 import { useUiStore } from "@web/store/ui";
 import { Check, ChevronDown, LayoutGrid, MoreHorizontal, Plus, X } from "lucide-react";
 import { type CSSProperties, type FormEvent, useEffect, useRef, useState } from "react";
@@ -38,6 +39,9 @@ export function ShortcutsTile({ style, className }: { style?: CSSProperties; cla
   const tabIndex = useTabIndex("shortcuts");
   const query = useQuery({ queryKey: ["shortcuts"], queryFn: fetchShortcuts });
   const shortcuts = query.data?.shortcuts ?? [];
+  const aiAvailable = useAiAvailable();
+  // Tools that need a missing AI backend stay in the config but are hidden here.
+  const visible = visibleShortcuts(shortcuts, aiAvailable);
   const openModalById = useUiStore((s) => s.openModalById);
 
   // The acting tab applies a mutation's own response immediately; SSE reconciles
@@ -60,9 +64,9 @@ export function ShortcutsTile({ style, className }: { style?: CSSProperties; cla
   const [dragOverId, setDragOverId] = useState<string | null>(null);
 
   // Pinned shortcuts appear in the Pinned tile above; hide them from the rail.
-  const groups = groupByCategory(shortcuts.filter((s) => !s.pinned));
+  const groups = groupByCategory(visible.filter((s) => !s.pinned));
   const editTarget =
-    typeof form === "string" && form !== "add" ? shortcuts.find((s) => s.id === form) : undefined;
+    typeof form === "string" && form !== "add" ? visible.find((s) => s.id === form) : undefined;
 
   function closeForm() {
     setForm(null);
@@ -128,7 +132,7 @@ export function ShortcutsTile({ style, className }: { style?: CSSProperties; cla
             <Empty text="Daemon offline — retrying" />
           ) : query.isLoading ? (
             <Skeleton />
-          ) : shortcuts.length === 0 ? (
+          ) : visible.length === 0 ? (
             <Empty text="No shortcuts yet — add a URL or an app" />
           ) : (
             groups.map(([category, items]) => (
@@ -631,6 +635,8 @@ export interface ShortcutFormProps {
 
 /** Add/edit form: kind toggle, target/utility picker, optional name + icon + category. */
 export function ShortcutForm({ shortcut, busy, existingCategories = [], onSubmit }: ShortcutFormProps) {
+  const aiAvailable = useAiAvailable();
+  const tools = availableUtilities(aiAvailable);
   const [kind, setKind] = useState<ShortcutKind>(shortcut?.kind ?? "url");
   const [target, setTarget] = useState(shortcut?.target ?? "");
   const [name, setName] = useState(shortcut?.name ?? "");
@@ -654,7 +660,7 @@ export function ShortcutForm({ shortcut, busy, existingCategories = [], onSubmit
     setKind(k);
     if (k === "utility" && !shortcut) {
       // Pre-fill from the first registered utility so the form is ready to submit.
-      const first = BUILTIN_UTILITIES[0];
+      const first = tools[0];
       if (first) {
         setTarget(first.id);
         setName(first.name);
@@ -705,7 +711,7 @@ export function ShortcutForm({ shortcut, busy, existingCategories = [], onSubmit
   return (
     <form onSubmit={submit} className="flex flex-col gap-3">
       <div className="flex gap-1.5">
-        {(["url", "app", "utility"] as const).map((k) => (
+        {(tools.length > 0 || kind === "utility" ? (["url", "app", "utility"] as const) : (["url", "app"] as const)).map((k) => (
           <button
             key={k}
             type="button"
@@ -729,7 +735,7 @@ export function ShortcutForm({ shortcut, busy, existingCategories = [], onSubmit
         {kind === "utility" ? (
           <SelectField
             value={target}
-            options={BUILTIN_UTILITIES.map((u) => ({ value: u.id, label: `${u.name} — ${u.description}` }))}
+            options={tools.map((u) => ({ value: u.id, label: `${u.name} — ${u.description}` }))}
             onChange={selectUtility}
             ariaLabel="Built-in tool"
             fieldClass={field}

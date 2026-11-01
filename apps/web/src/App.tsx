@@ -6,6 +6,7 @@ import { SettingsDialog } from "@web/components/settings-dialog";
 import { Wallpaper } from "@web/components/wallpaper";
 import { useApplyTheme } from "@web/hooks/use-apply-theme";
 import { useDaemonEvents } from "@web/hooks/use-daemon-events";
+import { useAiAvailable } from "@web/lib/use-ai-available";
 import { useUiStore } from "@web/store/ui";
 import { lazy, Suspense, useState } from "react";
 
@@ -19,6 +20,7 @@ export function App() {
 
   const [settingsOpen, setSettingsOpen] = useState(false);
   const { openModal, closeModal } = useUiStore();
+  const aiAvailable = useAiAvailable();
 
   return (
     <>
@@ -26,8 +28,8 @@ export function App() {
       <RestoreNotice />
       <Dashboard onSettingsOpen={() => setSettingsOpen(true)} />
       {settingsOpen && <SettingsDialog onClose={() => setSettingsOpen(false)} />}
-      {openModal === "assistant" && <AssistantModal onClose={closeModal} />}
-      {openModal === "meeting-notes" && <MeetingNotesModal onClose={closeModal} />}
+      {aiAvailable && openModal === "assistant" && <AssistantModal onClose={closeModal} />}
+      {aiAvailable && openModal === "meeting-notes" && <MeetingNotesModal onClose={closeModal} />}
       {import.meta.hot && DevTools && (
         <Suspense>
           <DevTools />

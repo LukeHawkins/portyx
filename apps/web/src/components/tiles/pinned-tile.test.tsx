@@ -2,9 +2,13 @@ import { afterEach, beforeEach, expect, mock, test } from "bun:test";
 import type { ShortcutsResponse } from "@shared";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { setAiAvailableOverride } from "@web/lib/use-ai-available";
 import { PinnedTile } from "@web/components/tiles/pinned-tile";
 
-afterEach(cleanup);
+afterEach(() => {
+  setAiAvailableOverride(null);
+  cleanup();
+});
 
 function renderWith(
   shortcuts: ShortcutsResponse["shortcuts"],
@@ -124,4 +128,17 @@ test("launch buttons take their Tab slot from settings.tabPriority, or 0 when no
   cleanup();
   renderWith(pinned, true, { tabPriority: ["search"] });
   expect(screen.getByLabelText("Launch GitHub").tabIndex).toBe(0);
+});
+
+test("pinned tool shortcuts are hidden without AI and shown with AI", () => {
+  const tool: ShortcutsResponse["shortcuts"] = [
+    { id: "t1", kind: "utility", target: "assistant", category: "Tools", pinned: true, name: "AI Assistant" },
+  ];
+  setAiAvailableOverride(false);
+  renderWith(tool);
+  expect(screen.queryByLabelText("Launch AI Assistant")).toBeNull();
+  cleanup();
+  setAiAvailableOverride(true);
+  renderWith(tool);
+  expect(screen.getByLabelText("Launch AI Assistant")).toBeTruthy();
 });
