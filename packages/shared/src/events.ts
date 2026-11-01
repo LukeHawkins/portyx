@@ -3,6 +3,7 @@ import type { NowPlayingState } from "./nowplaying";
 import type { ServicesResponse } from "./services";
 import type { ShortcutsResponse } from "./shortcuts";
 import type { TodosResponse } from "./todos";
+import type { ThemeState } from "./theme";
 import type { WeatherState } from "./weather";
 
 /**
@@ -16,4 +17,5 @@ export type DaemonEvent =
   | { type: "shortcuts"; data: ShortcutsResponse }
   | { type: "nowplaying"; data: NowPlayingState }
   | { type: "todos"; data: TodosResponse }
-  | { type: "weather"; data: WeatherState };
+  | { type: "weather"; data: WeatherState }
+  | { type: "theme"; data: ThemeState };
