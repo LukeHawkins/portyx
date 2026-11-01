@@ -213,9 +213,9 @@ To make a change:
 
 portyx works fully without AI. The AI assistant and the meeting-notes tool need an endpoint that speaks the OpenAI chat API, for example Ollama, LM Studio, OpenAI, or the Claude Code gateway below.
 
-1. Copy `.env.example` to `.env.local`. Set `VITE_GATEWAY_TOKEN` to your endpoint's key.
-2. Run `bash ops/install.sh`. The build puts the key into the dashboard code.
-3. In **Settings**, then **LLM Gateway**, set your endpoint's address.
+1. In **Settings > Advanced > AI backend**, set your endpoint's address and paste your endpoint's key. The daemon stores the key and the browser never sees it.
+2. For the Claude Code gateway, set `LLM_GATEWAY_TOKEN` in `.env.local`. Run `bash ops/install.sh`. It writes the daemon token file once.
+3. Check that the address in **Settings** matches your endpoint.
 4. Add a shortcut of the "utility" kind and pick "AI Assistant" or "Meeting Notes".
 
 **Known weakness:** the key is stored in the built dashboard code. The daemon serves that code only on `localhost`, but any program on your Mac can read it. Use a local endpoint (such as Ollama), or a key with a spending limit. Moving the key into the daemon is planned.
@@ -290,7 +290,7 @@ A general Mac backup often skips `Application Support`, so portyx has its own ba
 | You want to see what went wrong | Read the log: `tail -f ~/Library/Logs/portyx/daemon.log` |
 | To-dos do not reach Reminders | System Settings, then Privacy & Security, then Automation: allow Reminders for `bun`. |
 | Now Playing is empty | Run `brew install media-control`. |
-| The AI tools say "unauthorised" | Set `VITE_GATEWAY_TOKEN` in `.env.local`, then run `bash ops/install.sh` again. |
+| The AI tools say "unauthorised" | Paste the key again in **Settings > Advanced > AI backend**. |
 | You set `WALLPAPERS_DIR` and see no images | The folder does not exist. Remove the line from `.env.local`, or pick a folder in Settings > Background. |
 
 ## For contributors

@@ -1,0 +1,134 @@
+name: release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.2
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Typecheck
+        run: bun run typecheck
+
+      - name: Test
+        run: bun run test
+
+      - name: Derive version
+        env:
+          TAG: ${{ github.ref_name }}
+        run: echo "VERSION=${TAG#v}" >> "$GITHUB_ENV"
+
+      - name: Build binary
+        run: PORTYX_VERSION="$VERSION" bun run build:binary
+
+      - name: Sign binary
+        env:
+          MACOS_CERT_P12_BASE64: ${{ secrets.MACOS_CERT_P12_BASE64 }}
+          MACOS_CERT_PASSWORD: ${{ secrets.MACOS_CERT_PASSWORD }}
+          MACOS_SIGN_IDENTITY: ${{ secrets.MACOS_SIGN_IDENTITY }}
+        run: |
+          set -euo pipefail
+          if [ -n "${MACOS_CERT_P12_BASE64:-}" ] && [ -z "${MACOS_SIGN_IDENTITY:-}" ]; then
+            echo "::error::MACOS_CERT_P12_BASE64 is set but MACOS_SIGN_IDENTITY is empty. Set both, or neither for an ad-hoc signature."
+            exit 1
+          fi
+          if [ -n "${MACOS_CERT_P12_BASE64:-}" ]; then
+            KEYCHAIN="$RUNNER_TEMP/portyx-signing.keychain-db"
+            KEYCHAIN_PASSWORD="$(openssl rand -base64 24)"
+            echo "KEYCHAIN=$KEYCHAIN" >> "$GITHUB_ENV"
+            echo "$MACOS_CERT_P12_BASE64" | base64 --decode > "$RUNNER_TEMP/cert.p12"
+            security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+            security set-keychain-settings -lut 21600 "$KEYCHAIN"
+            security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+            security import "$RUNNER_TEMP/cert.p12" -P "$MACOS_CERT_PASSWORD" -f pkcs12 -k "$KEYCHAIN" -T /usr/bin/codesign
+            rm -f "$RUNNER_TEMP/cert.p12"
+            security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+            security list-keychains -d user -s "$KEYCHAIN" login.keychain-db
+            TIMESTAMP=""
+            case "$MACOS_SIGN_IDENTITY" in
+              "Developer ID"*) TIMESTAMP="--timestamp" ;;
+            esac
+            codesign --force --options runtime $TIMESTAMP \
+              --entitlements packaging/macos/entitlements.plist \
+              --keychain "$KEYCHAIN" --sign "$MACOS_SIGN_IDENTITY" dist/portyx
+          else
+            echo "No signing certificate set. Using an ad-hoc signature."
+            codesign --force --sign - dist/portyx
+          fi
+          codesign --verify --verbose=2 dist/portyx
+          codesign -dv dist/portyx
+
+      - name: Remove temporary keychain
+        if: always()
+        run: |
+          if [ -n "${KEYCHAIN:-}" ]; then
+            security delete-keychain "$KEYCHAIN" || true
+          fi
+          rm -f "$RUNNER_TEMP/cert.p12"
+
+      - name: Smoke test
+        run: |
+          set -euo pipefail
+          PORT="$(python3 -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1]); s.close()')"
+          WORK="$(mktemp -d)"
+          DAEMON_PORT="$PORT" \
+          PORTYX_CONFIG_DIR="$WORK/config" \
+          PORTYX_CACHE_DIR="$WORK/cache" \
+          PORTYX_RICE_DIR="$WORK/rice" \
+          PORTYX_DISABLE_REMINDERS=1 \
+            dist/portyx serve > "$WORK/serve.log" 2>&1 &
+          PID=$!
+          trap 'kill "$PID" 2>/dev/null || true' EXIT
+          OK=0
+          for _ in $(seq 1 30); do
+            if curl -fsS "http://127.0.0.1:$PORT/api/health" | grep -q '"status":"ok"'; then
+              OK=1
+              break
+            fi
+            sleep 1
+          done
+          if [ "$OK" -ne 1 ]; then
+            echo "Health check failed."
+            cat "$WORK/serve.log"
+            exit 1
+          fi
+          curl -fsS "http://127.0.0.1:$PORT/" > /dev/null
+          echo "Smoke test passed."
+
+      - name: Package
+        run: |
+          set -euo pipefail
+          ASSET="portyx-$VERSION-darwin-arm64.tar.gz"
+          tar -C dist -czf "dist/$ASSET" portyx
+          SHA="$(shasum -a 256 "dist/$ASSET" | awk '{print $1}')"
+          echo "ASSET=dist/$ASSET" >> "$GITHUB_ENV"
+          echo "sha256: $SHA"
+          {
+            echo "## portyx $VERSION"
+            echo
+            echo "Paste into packaging/homebrew/portyx.rb:"
+            echo
+            echo '```ruby'
+            echo "url \"https://github.com/${GITHUB_REPOSITORY}/releases/download/v${VERSION}/${ASSET}\""
+            echo "sha256 \"$SHA\""
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Publish release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: ${{ env.ASSET }}

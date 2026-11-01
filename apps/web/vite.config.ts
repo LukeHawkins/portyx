@@ -4,7 +4,11 @@ import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import { defineConfig, type Plugin } from "vite";
 
-const { version } = JSON.parse(readFileSync("./package.json", "utf-8")) as { version: string };
+// The release build (ops/build-binary.ts) passes PORTYX_VERSION so the UI matches `portyx version`.
+const { version: packageVersion } = JSON.parse(readFileSync("./package.json", "utf-8")) as {
+  version: string;
+};
+const version = process.env.PORTYX_VERSION || packageVersion;
 
 /**
  * Add the user theme link as the LAST tag in `<head>`. Vite injects the built app CSS link
