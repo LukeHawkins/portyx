@@ -120,9 +120,13 @@ export function createApp(store: ConfigStore, bus: EventBus, options: AppOptions
     if (prev.searchHistory && !next.searchHistory) await history.clear();
   });
 
-  // Dev only: the Vite dev server (37293) calls the daemon cross-origin. In prod
-  // the SPA is same-origin so this never fires; either way it's locked to one origin.
-  app.use("/api/*", cors({ origin: DEV_WEB_ORIGIN }));
+  // Dev only: the Vite dev server (37293) calls the daemon cross-origin. In production
+  // no CORS header is sent at all, so a page on the dev port can never read live data.
+  // NODE_ENV is read per request, like the write rule in request-guard.ts.
+  const devCors = cors({ origin: DEV_WEB_ORIGIN });
+  app.use("/api/*", (c, next) =>
+    process.env.NODE_ENV === "production" ? next() : devCors(c, next),
+  );
   // The one security guard: Host, Origin and content type checks for every /api route.
   app.use("/api/*", requestGuard());
 

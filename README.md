@@ -243,14 +243,14 @@ Nothing else. portyx has no account, no analytics and no telemetry. It does not 
 - **JSON only:** every change must be `application/json`. A plain web form cannot send that.
 - **Input checks:** a shortcut opens only `http` and `https` addresses or an app name, through `open` with a fixed argument list and no shell. Reminders text goes to `osascript` as data, never as code.
 - **No password.** Programs that already run on your Mac as you can call it, like any local tool.
-- **Known gap:** CORS still lets a page on `localhost:37293` (the development port) read your config, to-dos and search history in production. A fix is planned.
+- **No CORS in production:** the daemon sends no CORS header to any other origin, so a page on another port cannot read your config, to-dos or search history.
 
 ### Permissions it asks for
 
 - **Automation for Reminders**, to sync to-dos. Optional. macOS gives the grant to `bun`, so it also covers other scripts you run with the same `bun`. After a Bun update, macOS can ask again.
 - A folder dialog, when you click "Choose…" in Settings.
 
-It needs no Full Disk Access, no Accessibility access and no admin password. There is no security contact yet.
+It needs no Full Disk Access, no Accessibility access and no admin password. To report a security problem, see [`SECURITY.md`](SECURITY.md).
 
 ### Where your data lives and how to move it to a new Mac
 
