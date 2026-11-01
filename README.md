@@ -6,7 +6,7 @@
 
 portyx turns the Safari new tab into a frosted-glass dashboard: shortcuts and apps, Now Playing, weather, to-dos, and the local web servers you run (if you are a developer). It runs only on your Mac, with no account, no cloud and no tracking. It is free and open source (MIT). You make it yours in Settings, or by asking your AI coding agent to change the code.
 
-<!-- HERO SCREENSHOT -->
+![The portyx dashboard in the dark theme with the aurora gradient](docs/screenshots/hero-dark-aurora.png)
 
 > **Early developer preview. Install needs Terminal once. After that, everything is in Settings.**
 > - **No Terminal?** There is no app to download yet. Ask a developer friend: they need about 10 minutes, then you change 3 Safari settings in 1 minute. Send them this: *"Please install portyx on my Mac by following the Install section of its README: https://github.com/OWNER/portyx"*. A one-command Homebrew install is planned. To hear when it ships, click **Watch** at the top of this page, then **Custom**, then **Releases**.
@@ -32,6 +32,8 @@ portyx turns the Safari new tab into a frosted-glass dashboard: shortcuts and ap
 ### What it looks like
 
 A grid of rounded glass tiles floats over a soft gradient. A large clock and a search bar sit at the centre. The tiles around them hold your shortcuts, the song that plays, the weather, your to-dos and your local servers. Dark is the default look, and a light theme is one click away.
+
+![The portyx dashboard in the light theme](docs/screenshots/dashboard-light.png)
 
 ### Why not a start-page extension, or Raycast?
 
@@ -128,13 +130,21 @@ Then:
 - **Pin to Quick Launch:** on a shortcut, choose "Pin to quick launch".
 - **Pin a server:** the services tile lists the servers it finds. Pin the ones you want to keep, even when they are down.
 - **Search:** start typing, then press Enter.
+
+  ![Search with a typo match and a history row](docs/screenshots/search-fuzzy.png)
+
 - **Keyboard:** the Tab key moves the focus through every control on the page. By default it visits the search bar, then Quick Launch, then your shortcuts, then everything else in page order. This is the "Tab order". It is about the keyboard, not about the tile layout or browser tabs. Change it in Settings > Keyboard.
+
+![Settings, Keyboard section: the Tab order](docs/screenshots/keyboard-order.png)
 
 ### Make it yours in Settings (no code)
 
 Open **Settings** from the controls on the dashboard. Every change shows at once, with no restart, and you never need Terminal for it.
 
 - **Background:** a gradient, a plain colour, or a folder of your own images. portyx ships no images.
+
+  ![Settings, Background section with the gradient presets](docs/screenshots/settings-background.png)
+
 - **Look:** light or dark theme, accent colour, overlay dimming, clock sweep, and icon labels on or off.
 - **Your name** for the greeting, and your **weather location**.
 - **Keyboard:** choose which areas the Tab key visits first, and in which order.
