@@ -4,7 +4,7 @@ Source of truth for the visual identity. Update it in the same commit as any cha
 
 > Before any real UI work, read [`.claude/design-reference/`](.claude/design-reference/). The critical test: *"If you showed this interface to someone and said 'AI made this,' would they believe you immediately? If yes, it fails."* For this project the bar is higher — the north-star is **"looks like something you'd pay for."**
 
-> **Canonical mockup:** [`.claude/design-reference/mockup.png`](.claude/design-reference/mockup.png) — the agreed visual target. Every "the mockup" reference in the docs points here. For layout and component composition the mockup wins; this file wins for rules and rationale.
+> **Visual target:** the mockup is not in the repo. Every "the mockup" reference in the docs means the original design target. This file holds the rules and rationale.
 
 ---
 
@@ -115,7 +115,7 @@ Direct, warm, personal — it's *your* dashboard. The greeting is human ("Good m
 
 ## 8. Tile inventory (per the mockup)
 
-Concrete composition of each tile in [`mockup.png`](.claude/design-reference/mockup.png). The mockup is the visual target; deviate only with reason.
+Concrete composition of each tile. The original mockup is the visual target; deviate only with reason.
 
 - **To Do** (left rail, upper half) — header `TO DO` + an `n open` / `all clear` count. An always-visible type-and-Enter add field (the lowest-friction add) sits below the header, then hairline-divided rows: an accent completion circle (fills with a check when done) · title · a quiet sync affordance · hover-revealed delete. Completing an item marks it done in Reminders and removes it from the list — only open items are shown (Portyx is the active list, not a completed archive). The list scrolls within the tile, and a long title truncates to one line with `…`. Synced two-way with **Apple Reminders** (→ iPhone over iCloud) by the daemon; a faint spinner marks an item still syncing, a small amber dot one whose last sync failed (auto-retried). *(Implemented Phase 12 — `components/tiles/todo-tile.tsx`, fed live over SSE; cache-first so adds/toggles are instant — see ARCHITECTURE.md / DECISIONS.md.)*
 - **Localhost** (left rail, lower half) — header `LOCALHOST` + an `n / m` count (no "online" word — the number pair is self-explanatory). Rows are an accent status dot · name · `:port` (mono, rendered as a clickable `<a href="http://localhost:PORT">` so you can open the service directly) · `ONLINE`/`OFFLINE` badge. **Both badges use `text-muted-foreground/60`** — no accent highlight for online, so the accent-coloured status dot carries all the "up" signal without the label competing. Offline rows are dimmed, not hidden; pinned services lead, then by port. Hairline dividers between rows; the list scrolls within the tile. Hover reveals per-row pin / rename (inline) / unpin; the header `+` opens an inline "pin by port" form. *(Implemented Phase 4 — `components/tiles/services-tile.tsx`, fed live over SSE via `useDaemonEvents`.)*

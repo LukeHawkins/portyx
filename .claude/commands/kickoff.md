@@ -19,7 +19,7 @@ Ask in focused batches (use the question tool where it helps). Don't guess at pr
 3. **Surfaces** — behind-auth web app? public/marketing site? API? CLI? library? more than one?
 4. **Stack** — confirm the boilerplate defaults (Bun · TS · React+Vite · Hono · Biome) or deviate, with reasons.
 5. **Optional modules** — Database (Postgres+Drizzle / SQLite)? Auth (hand-rolled Argon2 sessions / social)? SSG? Email? Payments? Anything else?
-6. **Hosting** — the Pi (get: project slug, subdomain e.g. `{slug}.lukehawkins.eu`, host ports, whether it needs the DB/backup machinery) or somewhere else? Which domain?
+6. **Hosting** — a self-hosted server (get: project slug, subdomain e.g. `{slug}.example.com`, host ports, whether it needs the DB/backup machinery) or somewhere else? Which domain?
 7. **Design direction** — the vibe in a sentence, fonts, colour/accent, dark or light default. (You'll seed `DESIGN.md` from this; lean on `.claude/design-reference/`.)
 8. **Constraints & non-goals** — deadlines, must-nots, things explicitly out of scope for the MVP.
 
@@ -38,9 +38,9 @@ Iterate until they approve. This is the whole-project plan — get it right here
 Replace every placeholder and write real content. Find them first: `grep -rn "{" --include="*.md" --include="*.json" --include="*.yml" .` — ignore `${...}` shell substitutions and structural JSON/YAML braces; only the `{TOKEN}` and `{prose fill-in}` placeholders need replacing.
 
 **Placeholder legend** (so substitutions are consistent):
-- `{PROJECT_NAME}` — human display name (e.g. `Zaklad`).
-- `{PROJECT}` — slug used in paths, container names, DB name, volumes (e.g. `zaklad`).
-- `{project}` — lowercase slug used inside URLs/subdomains (e.g. `zaklad` in `zaklad.lukehawkins.eu`).
+- `{PROJECT_NAME}` — human display name (e.g. `MyApp`).
+- `{PROJECT}` — slug used in paths, container names, DB name, volumes (e.g. `myapp`).
+- `{project}` — lowercase slug used inside URLs/subdomains (e.g. `myapp` in `myapp.example.com`).
 - `{PORT}`, `{API_PORT}`, `{slug}`, `{VITE_FOO}` — illustrative examples in `DEVOPS.md`; replace with real values or drop the surrounding example.
 
 - **CLAUDE.md** — real pitch, stack table trimmed to what's actually used, and project-specific context/invariants/"never do X" rules. **Delete the boilerplate quote-block at the top.**

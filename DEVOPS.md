@@ -35,6 +35,10 @@ tail -f ~/Library/Logs/portyx/daemon.log
 
 `ops/install.sh` builds the SPA, renders both plists into `~/Library/LaunchAgents/`, and (re)loads the agents — idempotent, safe to re-run after `git pull`. Both set `RunAtLoad` + `KeepAlive` (restart on crash) and log to `~/Library/Logs/portyx/`. The **daemon** plist sets `NODE_ENV=production`, `DAEMON_PORT=5050`, `PORTYX_WEB_DIST` (the built SPA), and `WorkingDirectory` = `apps/daemon` (so Bun resolves its tsconfig aliases). The **gateway** plist runs `ops/bin/claude-code-proxy` with `HOST=127.0.0.1`, `PORT=8787`, `CLAUDE_MODEL`, and `PROXY_API_KEY`; it is **skipped with a hint** (the daemon still installs) if the binary is unbuilt, `claude` isn't on `PATH`, or `LLM_GATEWAY_TOKEN` is unset.
 
+### Uninstall
+
+`bash ops/uninstall.sh` stops and removes the portyx launchd agents and plists. It removes `ops/bin`, `ops/.gateway-src`, `~/Library/Logs/portyx` and `~/Library/Caches/portyx`. It lists every path first. `--dry-run` changes nothing. `--purge` also deletes the data folders (`~/Library/Application Support/portyx`, `~/.config/portyx`), but only after you type `yes`. It never touches the backup folder.
+
 ## Reminders permission (to-do sync)
 
 The to-do list syncs through the macOS **Reminders** app — the daemon shells out to `osascript` (DECISIONS.md), and Reminders carries to-dos to iPhone over iCloud. The first time the daemon scripts Reminders, macOS shows a **one-time Automation consent prompt** ("…wants to control Reminders"). Because the daemon runs as a **LaunchAgent in your GUI session**, it can present that prompt — approve it once. The grant is per-executable (the daemon's `bun`), so it sticks across restarts.
@@ -86,7 +90,7 @@ bash ops/install.sh                # 4. install/reload the launchd agent on :878
   # add  "stream":true  for SSE
   ```
 - **Caddy (optional)** (`ops/Caddyfile`) terminates TLS and reverse-proxies a hostname → `localhost:8787` so other devices reach it as a normal OpenAI endpoint. Only needed for LAN/remote access — the local SPA calls `http://localhost:8787` directly, so the MVP doesn't depend on it. Edit the site address, then `caddy validate --config ops/Caddyfile` and `caddy reload --config ops/Caddyfile`.
-- **Network exposure (optional, later):** the existing personal Cloudflare Tunnel could front Caddy to reach the gateway off-LAN. Not required for the MVP; keep it localhost/LAN until needed. The AI bearer token is already server-side (daemon proxy), so it never ships in the browser bundle.
+- **Network exposure (optional, later):** a tunnel or reverse proxy could front Caddy to reach the gateway off-LAN. Not required for the MVP; keep it localhost/LAN until needed. The AI bearer token is already server-side (daemon proxy), so it never ships in the browser bundle.
 
 ## Environment variables
 

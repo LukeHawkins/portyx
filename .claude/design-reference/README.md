@@ -8,7 +8,6 @@ These references exist so that AI tools (Claude Code, Cursor, etc.) produce desi
 
 | File | Purpose |
 |------|---------|
-| [mockup.png](mockup.png) | **The canonical Portyx visual target** — the agreed dashboard mockup the docs refer to |
 | [anti-patterns.md](anti-patterns.md) | What screams "AI made this" — patterns to actively avoid |
 | [color-and-contrast.md](color-and-contrast.md) | OKLCH, tinted neutrals, palettes, dark mode, accessibility |
 | [typography.md](typography.md) | Type scales, font selection, pairing, vertical rhythm |

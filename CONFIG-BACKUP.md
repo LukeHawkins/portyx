@@ -10,10 +10,10 @@ Review decisions recorded at build time:
 
 ## What happened (2026-10-12)
 
-- In 2026-10, IT moved this Mac from Jamf to Intune. The move wiped the Mac.
-- A backup ran before the wipe (`Cloud/System/mac-*-backup-2026-10-11.zip`). It saved the repo, `.env.local`, the launchd plists and `~/.claude`.
+- In 2026-10, a device management change wiped the Mac.
+- A backup ran before the wipe (a zip file in a cloud folder). It saved the repo, `.env.local`, the launchd plists and `~/.claude`.
 - The backup took only `Library/Fonts` and `Library/LaunchAgents` from `~/Library`. It did not take `~/Library/Application Support/portyx/`.
-- Result: **all user shortcuts (bookmarks) are lost.** No copy exists in Cloud, in git history or anywhere else.
+- Result: **all user shortcuts (bookmarks) are lost.** No copy exists in a cloud folder, in git history or anywhere else.
 - To-dos survived: they sync to Apple Reminders (iCloud), and `TodoSync` pulls them back.
 - After the restore, the daemon wrote a new empty `config.json`. Every shortcut must be added again by hand.
 
@@ -34,7 +34,7 @@ A general Mac backup does not know about `Application Support`. A user who reins
 ## What the fix must do
 
 1. **Export and import.** Settings gets "Export config" (one JSON file) and "Import config". The import validates against the config schema (`config-validation.ts`) before it writes.
-2. **Automatic backup.** The daemon writes a copy of `config.json` to a backup folder that the user selects (for example `~/Cloud/System/portyx/`). It writes after each config change, debounced. It keeps the last N copies with a timestamp in the name. It never overwrites the only copy.
+2. **Automatic backup.** The daemon writes a copy of `config.json` to a backup folder that the user selects (for example `~/Cloud/portyx/`). It writes after each config change, debounced. It keeps the last N copies with a timestamp in the name. It never overwrites the only copy.
 3. **One source of truth for UI settings.** Move the `localStorage` keys (theme, labels, sweep, accent) into `config.json` so the export holds them too. `localStorage` stays only as the no-flash cache.
 4. **Restore on first run.** If `config.json` is new or empty and a backup folder holds a copy, first run offers "Restore from backup" (fits the Phase 16 first-run flow).
 5. **Installer and Homebrew.** `ops/install.sh` (and a future `brew` formula/`brew services`) asks for the backup folder, or reads it from `.env.local` / config. The README states where user data lives and how to move it to a new Mac.
@@ -48,4 +48,4 @@ A general Mac backup does not know about `Application Support`. A user who reins
 
 ## Before this was built (history)
 
-The workaround was to copy `~/Library/Application Support/portyx/config.json` to Cloud by hand after each shortcut change. Now set the backup folder in Settings → Backup instead.
+The workaround was to copy `~/Library/Application Support/portyx/config.json` to a cloud folder by hand after each shortcut change. Now set the backup folder in Settings → Backup instead.

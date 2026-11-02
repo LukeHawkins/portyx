@@ -9,7 +9,7 @@ portyx turns the Safari new tab into a frosted-glass dashboard: shortcuts and ap
 ![The portyx dashboard in the dark theme with the aurora gradient](docs/screenshots/hero-dark-aurora.png)
 
 > **Early developer preview. Install needs Terminal once. After that, everything is in Settings.**
-> - **No Terminal?** There is no app to download yet. Ask a developer friend: they need about 10 minutes, then you change 3 Safari settings in 1 minute. Send them this: *"Please install portyx on my Mac by following the Install section of its README: https://github.com/OWNER/portyx"*. A one-command Homebrew install is planned. To hear when it ships, click **Watch** at the top of this page, then **Custom**, then **Releases**.
+> - **No Terminal?** There is no app to download yet. Ask a developer friend: they need about 10 minutes, then you change 3 Safari settings in 1 minute. Send them this: *"Please install portyx on my Mac by following the Install section of its README: https://github.com/OWNER/portyx"*. A one-command Homebrew install is coming. To hear when it ships, click **Watch** at the top of this page, then **Custom**, then **Releases**.
 > - **Terminal is fine?** Paste one block of commands. See [Install](#install).
 > - **What it costs your Mac:** 1 login item (a program macOS starts when you log in) and about 50 MB of memory. It is a web page that a small helper on your Mac serves to Safari, not a native app.
 >
@@ -107,141 +107,29 @@ cd portyx && git pull && bash ops/install.sh
 ### Uninstall
 
 ```bash
-for f in ~/Library/LaunchAgents/*.portyx.*.plist; do                     # each portyx file (daemon, and gateway if you set it up)
-  launchctl bootout gui/$(id -u) "$f"                                     # stop it
-  rm "$f"                                                                 # remove it from login
-done
-rm -rf ~/Library/Logs/portyx ~/Library/Caches/portyx                      # remove logs and cache
-launchctl list | grep portyx                                              # prints nothing when it is gone
+bash ops/uninstall.sh --dry-run    # list what it would remove, change nothing
+bash ops/uninstall.sh              # stop the agents, remove plists, ops/bin, ops/.gateway-src, logs and cache
 ```
 
-The `*.portyx.*.plist` pattern matches only portyx's own files. To see them first, run `ls ~/Library/LaunchAgents/ | grep portyx`.
+The script keeps your data (`~/Library/Application Support/portyx/`, `~/.config/portyx/`). To delete it too, run `bash ops/uninstall.sh --purge`. It lists the folders and asks you to type `yes`. It never touches your backup folder.
 
 Then:
 1. Delete the `portyx` folder. This also deletes `.env.local`, if you made one.
-2. To delete your data too, delete `~/Library/Application Support/portyx/` and your backup folder.
-3. To remove the Reminders permission, open System Settings, then Privacy & Security, then Automation.
-4. Set your Safari homepage back.
-5. Optional: `brew uninstall bun media-control`.
-
-## Using it
-
-- **Add a shortcut:** in the shortcuts tile, add a website address or pick a Mac app.
-- **Pin to Quick Launch:** on a shortcut, choose "Pin to quick launch".
-- **Pin a server:** the services tile lists the servers it finds. Pin the ones you want to keep, even when they are down.
-- **Search:** start typing, then press Enter.
-
-  ![Search with a typo match and a history row](docs/screenshots/search-fuzzy.png)
-
-- **Keyboard:** the Tab key moves the focus through every control on the page. By default it visits the search bar, then Quick Launch, then your shortcuts, then everything else in page order. This is the "Tab order". It is about the keyboard, not about the tile layout or browser tabs. Change it in Settings > Keyboard.
-
-![Settings, Keyboard section: the Tab order](docs/screenshots/keyboard-order.png)
-
-### Make it yours in Settings (no code)
-
-Open **Settings** from the controls on the dashboard. Every change shows at once, with no restart, and you never need Terminal for it.
-
-- **Background:** a gradient, a plain colour, or a folder of your own images. portyx ships no images.
-
-  ![Settings, Background section with the gradient presets](docs/screenshots/settings-background.png)
-
-- **Look:** light or dark theme, accent colour, overlay dimming, clock sweep, and icon labels on or off.
-- **Your name** for the greeting, and your **weather location**.
-- **Keyboard:** choose which areas the Tab key visits first, and in which order.
-- **Search:** turn search history on or off.
-- **Backup:** choose the backup folder, export and import.
-
-Settings has the 6 gradient presets, but no gradient editor and no font choice. For your own gradient colours or fonts, change the theme variables (see [Theming and dotfiles today](#theming-and-dotfiles-today)).
-
-### Change settings from Terminal (or let an agent do it)
-
-The same settings take a JSON request to the daemon. The change shows at once in every open tab, with no rebuild.
-
-```bash
-# Tab order: areas are search, quick-launch, shortcuts, services, todos, now-playing, weather, controls
-curl -X PATCH http://localhost:5050/api/config -H 'Content-Type: application/json' \
-  -d '{"tabPriority":["todos","search","shortcuts"]}'
-
-# Background, gradient: midnight, dusk, aurora, ember, slate or mist
-curl -X PATCH http://localhost:5050/api/config -H 'Content-Type: application/json' \
-  -d '{"background":{"mode":"gradient","gradient":"aurora"}}'
-
-# Background, plain colour
-curl -X PATCH http://localhost:5050/api/config -H 'Content-Type: application/json' \
-  -d '{"background":{"mode":"color","color":"#1e293b"}}'
-
-# Background, your images: the folder (absolute path), the mode, and one file name in that folder.
-# List the valid file names with: curl -s http://localhost:5050/api/wallpapers
-curl -X PATCH http://localhost:5050/api/config -H 'Content-Type: application/json' \
-  -d '{"wallpapersDir":"/Users/you/Pictures/Wallpapers","background":{"mode":"image"},"wallpaper":"beach.jpg"}'
-
-# Check the result
-curl -s http://localhost:5050/api/config
-```
-
-Only the keys you send change. `tabPriority` replaces the whole list, and the areas you leave out follow in page order. `background` changes only the fields you send. A good request returns the full new config and is saved to `config.json`, so it survives a restart. A bad request returns an error and changes nothing.
-
-## How it works
-
-A web page cannot see your servers, read the music player or open apps. So portyx runs a small background helper on your Mac, called the daemon. macOS starts it at login. The daemon serves the dashboard at `http://localhost:5050` and pushes live changes to the page (Server-Sent Events).
-
-- **Servers:** every 5 seconds it lists open ports with the macOS `lsof` tool, then opens and closes a TCP connection to each one. It sends one HTTP request per new port, once, to read the page title and icon.
-- **Now Playing:** `media-control` reports each change, so there is no polling.
-- **Reminders:** it checks every 60 seconds for changes made on your iPhone.
-- **Weather:** every 15 minutes.
-
-When no portyx tab is visible, all checks except the weather stop. You can change the server and weather intervals in Settings. In a test on an Apple silicon Mac, the daemon used about 50 MB of memory.
-
-## Customise it with AI
-
-To change more than Settings allows, ask an AI coding agent to change the code. The repository holds instructions for agents:
-
-- [`CLAUDE.md`](CLAUDE.md) and the [`.claude/`](.claude/) folder: the project rules, the commands, the code conventions, the test guide and the design guides. Claude Code reads them on its own.
-- [`AGENTS.md`](AGENTS.md): a short entry point for Codex, Cursor, Copilot and Gemini. It points to the same rules and lists every file a new tile touches.
-
-A tile is one box on the dashboard. Some docs also call it a widget.
-
-To make a change:
-
-1. Open the `portyx` folder in your AI agent. In Terminal: `cd portyx`, then start the agent (for example `claude`).
-2. Ask for the change. For example: "Add a tile that shows the Bitcoin price."
-3. The agent adds the tile and its tests, then runs `bun run typecheck` and `bun run test`.
-4. To watch changes as they happen, run `bun run dev` and open `http://localhost:37293`. The page reloads on each save. This starts a second daemon on port 37291. Your live new tab on port 5050 keeps running. Both use the same data folder and Reminders list, unless you start dev with `PORTYX_CONFIG_DIR=/tmp/portyx-dev PORTYX_DISABLE_REMINDERS=1 bun run dev`.
-5. When you are happy, run `bash ops/install.sh` to put the change in your new tab.
-
-**Do updates break my changes?** Not if you commit them. Commit each change in git, and update with `git pull --rebase`. If an update changes the same lines, git stops and asks you (or your agent) to choose. The files most likely to clash are `apps/web/src/components/dashboard.tsx` (where tiles are placed) and `apps/web/src/index.css` (the theme). There are no versioned releases yet, so any update can change any file.
-
-### Theming and dotfiles today
-
-- **Theme variables** live in `apps/web/src/index.css`: colours (`--background`, `--foreground`, `--accent`, `--muted` and more), glass (`--glass-fill`, `--glass-blur`, `--glass-border`, `--glass-highlight`), shape (`--radius`), spacing (`--space-bento`, `--space-page`) and fonts (`--font-sans`, `--font-display`, `--font-mono`). Edit them, or ask your agent to. There is no separate override file yet.
-- **Settings as a file:** "Export config" saves your settings, shortcuts and pinned servers as one JSON file. Keep it in your dotfiles and import it on a new Mac. It holds your shortcuts, so keep private links out of a public repository.
-- **No live reload of `config.json`.** The daemon keeps the config in memory and writes the file with an atomic rename. A hand edit while it runs is lost, and a symlink is replaced by a plain file. Use Settings, "Import config", or the requests above.
-
-**Planned, not built yet:** a personal folder at `~/.config/portyx/` that updates never touch. It will hold your own widgets, a layout file and a `theme.css`, as files you can keep in your dotfiles, with its own `AGENTS.md` and `CLAUDE.md`. Planned commands `portyx widget new` and `portyx check` will create a widget and test it.
-
-## AI features (optional)
-
-portyx works fully without AI. The AI assistant and the meeting-notes tool need an endpoint that speaks the OpenAI chat API, for example Ollama, LM Studio, OpenAI, or the Claude Code gateway below.
-
-1. In **Settings > Advanced > AI backend**, set your endpoint's address and paste your endpoint's key. The daemon stores the key and the browser never sees it.
-2. For the Claude Code gateway, set `LLM_GATEWAY_TOKEN` in `.env.local`. Run `bash ops/install.sh`. It writes the daemon token file once.
-3. Check that the address in **Settings** matches your endpoint.
-4. Add a shortcut of the "utility" kind and pick "AI Assistant" or "Meeting Notes".
-
-**Known weakness:** the key is stored in the built dashboard code. The daemon serves that code only on `localhost`, but any program on your Mac can read it. Use a local endpoint (such as Ollama), or a key with a spending limit. Moving the key into the daemon is planned.
-
-**Claude Code gateway (opt-in).** portyx can use [`claude-code-proxy`](https://github.com/i-am-logger/claude-code-proxy), so the AI tools run on your Claude Code login. The installer does not install it. You build it from source with `bash ops/build-gateway.sh` (needs Rust and a logged-in Claude Code). Its license is CC BY-NC-SA 4.0 (non-commercial). Steps: [`DEVOPS.md`](DEVOPS.md).
+2. To remove the Reminders permission, open System Settings, then Privacy & Security, then Automation.
+3. Set your Safari homepage back.
+4. Optional: `brew uninstall bun media-control`.
 
 ## Privacy and security
 
 ### What leaves your Mac
 
-- Weather requests to Open-Meteo.
-- One location lookup by IP address to `ip-api.com` at first start, over plain HTTP. It stops once a location is set. You cannot turn off this first lookup today.
-- One request to each website you add as a shortcut, to get its icon and title. It follows a limited number of redirects. It does not block private network addresses, so a shortcut to a device on your network is fetched too.
-- AI requests, only to the endpoint you choose.
+- **Weather:** requests to Open-Meteo. They carry your coordinates rounded to 2 decimals. They run every 15 minutes while the daemon runs.
+- **Place names:** when you type a location in Settings, the text goes to a geocoding service to find the place.
+- **IP auto-detect:** a request over HTTPS to `ipwho.is`. That service sees your public IP address. It runs only when "Auto-detect from IP" is on. Turn it off and set the location by hand to avoid it.
+- **Shortcut titles and icons:** the daemon fetches the shortcut URL and its favicon. It follows up to 3 redirects. It never follows a redirect to a private address on another origin. The browser loads no remote images.
+- **AI requests:** only when you connect a backend. They go through the daemon proxy to the endpoint you chose. The opt-in Claude Code gateway passes your prompts to Anthropic.
 
-Nothing else. portyx has no account, no analytics and no telemetry. It does not read your Safari history or bookmarks.
+Nothing else. portyx has no account, no analytics and no telemetry. It makes no update checks. It loads no fonts and uses no CDNs. It does not read your Safari history or bookmarks.
 
 ### How the daemon protects itself
 

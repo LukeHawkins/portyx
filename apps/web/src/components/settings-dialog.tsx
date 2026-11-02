@@ -51,7 +51,7 @@ function DisplayNameSection({
         <input
           value={name}
           onChange={(e) => setName(e.target.value)}
-          placeholder="e.g. Luke"
+          placeholder="e.g. Alex"
           aria-label="Display name"
           className={inputCls}
         />
