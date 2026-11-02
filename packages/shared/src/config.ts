@@ -103,6 +103,12 @@ export interface Settings {
    * Default DEFAULT_TAB_PRIORITY. Every other control follows in page order.
    */
   tabPriority: TabTarget[];
+  /**
+   * Whether the first-run welcome card was completed or skipped. A fresh install
+   * starts false; a config from an earlier version (no field) counts as true, so
+   * existing users never see the card. The daemon always sets it.
+   */
+  onboarded?: boolean;
 }
 
 /** The whole persisted document. */
@@ -134,4 +140,5 @@ export type SettingsPatch = Partial<{
   overlayOpacity: number;
   searchHistory: boolean;
   tabPriority: TabTarget[];
+  onboarded: boolean;
 }>;
