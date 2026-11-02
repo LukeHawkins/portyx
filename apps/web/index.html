@@ -6,15 +6,8 @@
     <title>Portyx — Dashboard</title>
     <meta name="description" content="Personal new-tab dashboard with service monitor, shortcuts, Now Playing, and weather." />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-    <!-- Apply the persisted theme before first paint so a light-mode reload
-         never flashes the dark default. Dark needs no class (it's :root). -->
-    <script>
-      try {
-        if (localStorage.getItem("portyx.theme") === "light") {
-          document.documentElement.classList.add("light");
-        }
-      } catch (_) {}
-    </script>
+    <!-- Apply the persisted theme before first paint (see public/theme-init.js). -->
+    <script src="/theme-init.js"></script>
   </head>
   <body>
     <div id="root"></div>

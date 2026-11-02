@@ -222,3 +222,35 @@ test("tool shortcuts are not searchable without AI, and are with AI", async () =
     shortcuts.pop();
   }
 });
+
+test("typing a javascript:// URL searches the web instead of navigating to it", async () => {
+  const { type } = search("zzz");
+  const input = await type();
+  fireEvent.change(input, { target: { value: "javascript://%0aalert(1)" } });
+  enter(input);
+  expect(assign).toHaveBeenCalledTimes(1);
+  expect(String(assign.mock.calls[0][0])).toStartWith("https://www.google.com/search?q=");
+});
+
+test("a url shortcut with a non-http target is never navigated to", async () => {
+  const bad: ShortcutView = {
+    id: "bad",
+    kind: "url",
+    target: "ftp://evil.test/",
+    category: "X",
+    pinned: false,
+    name: "Badlink",
+  };
+  shortcuts.push(bad);
+  try {
+    const { type } = search("badlink");
+    const input = await type();
+    await waitFor(() => expect(screen.getByText("Badlink")).toBeTruthy());
+    const before = window.location.href;
+    enter(input);
+    expect(window.location.href).toBe(before);
+    expect(window.location.href).not.toStartWith("ftp:");
+  } finally {
+    shortcuts.pop();
+  }
+});

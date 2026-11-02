@@ -1,6 +1,12 @@
-import { expect, test } from "bun:test";
+import { afterEach, expect, test } from "bun:test";
 import { DEFAULT_BACKGROUND, GRADIENT_PRESETS } from "@shared";
-import { GRADIENT_CSS, GRADIENT_LABELS, SOLID_COLORS, scrimVars } from "@web/lib/backgrounds";
+import {
+  GRADIENT_CSS,
+  GRADIENT_LABELS,
+  readCachedBackground,
+  SOLID_COLORS,
+  scrimVars,
+} from "@web/lib/backgrounds";
 
 test("every gradient preset has CSS and a label", () => {
   for (const id of GRADIENT_PRESETS) {
@@ -44,5 +50,32 @@ test("scrim: full strength in image mode only, overlayOpacity scales every mode"
     expect(alpha).toBeLessThan(0.5);
     expect(scrimVars(mode, 2)["--scrim-alpha"]).toBe(alpha * 2);
     expect(scrimVars(mode, 0)["--scrim-alpha"]).toBe(0);
+  }
+});
+
+afterEach(() => localStorage.removeItem("portyx.background"));
+
+function cache(color: string) {
+  localStorage.setItem(
+    "portyx.background",
+    JSON.stringify({ background: { mode: "color", gradient: "midnight", color }, wallpaper: null }),
+  );
+}
+
+test("readCachedBackground accepts a hex colour", () => {
+  cache("#1c3560");
+  expect(readCachedBackground()?.background.color).toBe("#1c3560");
+});
+
+test("readCachedBackground rejects a non-hex cached colour", () => {
+  for (const bad of [
+    "url(https://evil.test/x)",
+    "red",
+    "#12",
+    "#zzzzzz",
+    "#fff; background:url(x)",
+  ]) {
+    cache(bad);
+    expect(readCachedBackground()).toBeNull();
   }
 });

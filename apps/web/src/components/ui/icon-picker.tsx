@@ -1,6 +1,12 @@
-import { LUCIDE_ICONS, type LucideIconComponent } from "@web/lib/lucide-icons";
+import {
+  ICON_SEARCH_DEFAULT_LIMIT,
+  type IconSearchResponse,
+  type IconSearchResult,
+  type IconSet,
+  parseIcon,
+} from "@shared";
+import { DaemonIcon } from "@web/components/ui/daemon-icon";
 import { usePickerEscape } from "@web/lib/use-picker-escape";
-import { loadSI, type SIIcon, useSIIcon } from "@web/lib/si-icons";
 import { Link, Search, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { focusRing } from "@web/components/ui/settings-primitives";
@@ -18,11 +24,24 @@ interface IconPickerProps {
   onChange: (update: IconPickerValue) => void;
 }
 
+/** Search the daemon's icon catalog. Rejects on a non-2xx response. */
+async function searchIcons(
+  set: IconSet,
+  q: string,
+  signal: AbortSignal,
+): Promise<IconSearchResult[]> {
+  const params = new URLSearchParams({ set, q, limit: String(ICON_SEARCH_DEFAULT_LIMIT) });
+  const res = await fetch(`/api/icons/search?${params}`, { signal });
+  if (!res.ok) throw new Error(`Icon search failed: ${res.status}`);
+  return ((await res.json()) as IconSearchResponse).results;
+}
+
 /**
  * Inline icon picker for shortcut forms. Trigger shows the active icon (SI,
- * Lucide, or URL); expands to three tabs: Brands (Simple Icons, lazy-loaded),
- * Icons (curated Lucide set), and URL (custom image URL). Selecting a brand or
- * icon clears iconUrl; typing a URL clears icon.
+ * Lucide, or URL); expands to three tabs: Brands (Simple Icons), Icons (Lucide),
+ * and URL (custom image URL). Brands and Icons search through the daemon
+ * (`GET /api/icons/search`) and render `/api/icons/...` SVGs: no icon catalog is
+ * bundled. Selecting a brand or icon clears iconUrl; typing a URL clears icon.
  */
 export function IconPicker({ icon, iconUrl, onChange }: IconPickerProps) {
   const hasValue = !!(icon || iconUrl);
@@ -30,7 +49,8 @@ export function IconPicker({ icon, iconUrl, onChange }: IconPickerProps) {
   // Default to "url" tab if the shortcut already has a URL icon, so the user sees it immediately.
   const [tab, setTab] = useState<Tab>(() => (iconUrl && !icon ? "url" : "brands"));
   const [query, setQuery] = useState("");
-  const [siAll, setSiAll] = useState<SIIcon[]>([]);
+  const [results, setResults] = useState<IconSearchResult[] | null>(null);
+  const [failed, setFailed] = useState(false);
   const searchRef = useRef<HTMLInputElement>(null);
   const urlRef = useRef<HTMLInputElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -45,12 +65,6 @@ export function IconPicker({ icon, iconUrl, onChange }: IconPickerProps) {
 
 
   useEffect(() => {
-    if (open && siAll.length === 0) {
-      loadSI().then((map) => setSiAll([...map.values()]));
-    }
-  }, [open, siAll.length]);
-
-  useEffect(() => {
     if (!open) return;
     if (tab === "url") {
       setTimeout(() => urlRef.current?.focus(), 40);
@@ -61,14 +75,26 @@ export function IconPicker({ icon, iconUrl, onChange }: IconPickerProps) {
 
   const q = query.toLowerCase().trim();
 
-  const siResults: SIIcon[] = q
-    ? siAll.filter((i) => i.title.toLowerCase().includes(q) || i.slug.includes(q)).slice(0, 60)
-    : siAll.slice(0, 60);
-
-  const lucideEntries = Object.entries(LUCIDE_ICONS);
-  const lucideResults = q
-    ? lucideEntries.filter(([name]) => name.toLowerCase().includes(q)).slice(0, 60)
-    : lucideEntries.slice(0, 60);
+  // Debounced daemon search for the active grid tab; a stale request is aborted.
+  useEffect(() => {
+    if (!open || tab === "url") return;
+    const set: IconSet = tab === "brands" ? "si" : "lucide";
+    const ctrl = new AbortController();
+    setResults(null);
+    setFailed(false);
+    const timer = setTimeout(
+      () => {
+        searchIcons(set, q, ctrl.signal).then(setResults, (err: unknown) => {
+          if ((err as { name?: string })?.name !== "AbortError") setFailed(true);
+        });
+      },
+      q ? 150 : 0,
+    );
+    return () => {
+      clearTimeout(timer);
+      ctrl.abort();
+    };
+  }, [open, tab, q]);
 
   function select(value: string) {
     onChange({ icon: value, iconUrl: null });
@@ -81,11 +107,8 @@ export function IconPicker({ icon, iconUrl, onChange }: IconPickerProps) {
     onChange({ icon: null, iconUrl: null });
   }
 
-  const kind = icon?.startsWith("si:") ? "si" : icon?.startsWith("lucide:") ? "lucide" : null;
-  const slug = kind === "si" ? icon!.slice(3) : null;
-  const lucideName = kind === "lucide" ? icon!.slice(7) : null;
-
-  const triggerLabel = slug ?? lucideName ?? (iconUrl ? "Custom URL" : "Choose icon…");
+  const parsed = parseIcon(icon);
+  const triggerLabel = parsed?.name ?? (iconUrl ? "Custom URL" : "Choose icon…");
 
   const tabBtn =
     `rounded-md px-2 py-0.5 font-medium text-[0.65rem] uppercase tracking-[0.16em] transition-colors ${focusRing}`;
@@ -101,7 +124,7 @@ export function IconPicker({ icon, iconUrl, onChange }: IconPickerProps) {
           aria-expanded={open}
           className={`flex w-full items-center gap-2 rounded-lg border border-border bg-foreground/[0.04] py-1.5 pl-2.5 text-left text-sm transition-colors hover:bg-foreground/[0.06] ${focusRing} ${hasValue ? "pr-8" : "pr-2.5"}`}
         >
-          <PickerTriggerIcon slug={slug} lucideName={lucideName} iconUrl={iconUrl} />
+          <PickerTriggerIcon icon={icon} iconUrl={iconUrl} />
           <span className="flex-1 truncate text-muted-foreground">{triggerLabel}</span>
         </button>
         {hasValue && (
@@ -164,39 +187,31 @@ export function IconPicker({ icon, iconUrl, onChange }: IconPickerProps) {
 
               {/* Grid */}
               <div className="grid max-h-44 grid-cols-6 gap-1.5 overflow-y-auto">
-                {tab === "brands" ? (
-                  siAll.length === 0 ? (
-                    <span className="col-span-6 py-4 text-center text-muted-foreground/60 text-xs">
-                      Loading…
-                    </span>
-                  ) : siResults.length === 0 ? (
-                    <span className="col-span-6 py-4 text-center text-muted-foreground/60 text-xs">
-                      No results
-                    </span>
-                  ) : (
-                    siResults.map((si) => (
-                      <SIGridItem
-                        key={si.slug}
-                        icon={si}
-                        selected={icon === `si:${si.slug}`}
-                        onSelect={() => select(`si:${si.slug}`)}
-                      />
-                    ))
-                  )
-                ) : lucideResults.length === 0 ? (
+                {failed ? (
+                  <span className="col-span-6 py-4 text-center text-muted-foreground/60 text-xs">
+                    Icon search unavailable
+                  </span>
+                ) : results === null ? (
+                  <span className="col-span-6 py-4 text-center text-muted-foreground/60 text-xs">
+                    Loading…
+                  </span>
+                ) : results.length === 0 ? (
                   <span className="col-span-6 py-4 text-center text-muted-foreground/60 text-xs">
                     No results
                   </span>
                 ) : (
-                  lucideResults.map(([name, Icon]) => (
-                    <LucideGridItem
-                      key={name}
-                      name={name}
-                      Icon={Icon}
-                      selected={icon === `lucide:${name}`}
-                      onSelect={() => select(`lucide:${name}`)}
-                    />
-                  ))
+                  results.map((r) => {
+                    const value = `${r.set}:${r.name}`;
+                    return (
+                      <GridItem
+                        key={value}
+                        value={value}
+                        title={r.title}
+                        selected={icon === value}
+                        onSelect={() => select(value)}
+                      />
+                    );
+                  })
                 )}
               </div>
               {!q && (
@@ -212,12 +227,14 @@ export function IconPicker({ icon, iconUrl, onChange }: IconPickerProps) {
   );
 }
 
-function SIGridItem({
-  icon,
+function GridItem({
+  value,
+  title,
   selected,
   onSelect,
 }: {
-  icon: SIIcon;
+  value: string;
+  title: string;
   selected: boolean;
   onSelect: () => void;
 }) {
@@ -225,75 +242,22 @@ function SIGridItem({
     <button
       type="button"
       onClick={onSelect}
-      title={icon.title}
-      aria-label={icon.title}
+      title={title}
+      aria-label={title}
       aria-pressed={selected}
       className={`grid aspect-square size-full place-items-center rounded-lg p-1.5 transition-colors ${focusRing} ${
- selected ? "bg-accent/20 ring-1 ring-accent/40" : "hover:bg-foreground/[0.06]"
- }`}
+        selected ? "bg-accent/20 ring-1 ring-accent/40" : "hover:bg-foreground/[0.06]"
+      }`}
     >
-      <span
-        // biome-ignore lint/security/noDangerouslySetInnerHtml: SVGs are from the simple-icons npm package, not user input
-        dangerouslySetInnerHTML={{ __html: icon.svg }}
-        style={{ color: `#${icon.hex}` }}
-        className="size-5 [&>svg]:size-5 [&>svg]:fill-current"
-      />
-    </button>
-  );
-}
-
-function LucideGridItem({
-  name,
-  Icon,
-  selected,
-  onSelect,
-}: {
-  name: string;
-  Icon: LucideIconComponent;
-  selected: boolean;
-  onSelect: () => void;
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onSelect}
-      title={name}
-      aria-label={name}
-      aria-pressed={selected}
-      className={`grid aspect-square size-full place-items-center rounded-lg p-1.5 transition-colors ${focusRing} ${
- selected ? "bg-accent/20 ring-1 ring-accent/40" : "hover:bg-foreground/[0.06]"
- }`}
-    >
-      <Icon className="size-5 text-foreground/80" />
+      <DaemonIcon icon={value} className="size-5 text-foreground/80" />
     </button>
   );
 }
 
 /** Small icon preview shown in the trigger button. */
-function PickerTriggerIcon({
-  slug,
-  lucideName,
-  iconUrl,
-}: {
-  slug: string | null;
-  lucideName: string | null;
-  iconUrl?: string;
-}) {
-  const siIcon = useSIIcon(slug);
-
-  if (slug && siIcon) {
-    return (
-      <span
-        // biome-ignore lint/security/noDangerouslySetInnerHtml: SVGs are from the simple-icons npm package, not user input
-        dangerouslySetInnerHTML={{ __html: siIcon.svg }}
-        style={{ color: `#${siIcon.hex}` }}
-        className="size-4 shrink-0 [&>svg]:size-4 [&>svg]:fill-current"
-      />
-    );
-  }
-  if (lucideName) {
-    const Icon = LUCIDE_ICONS[lucideName];
-    if (Icon) return <Icon className="size-4 shrink-0 text-foreground/70" />;
+function PickerTriggerIcon({ icon, iconUrl }: { icon?: string; iconUrl?: string }) {
+  if (icon && parseIcon(icon)) {
+    return <DaemonIcon icon={icon} className="size-4 text-foreground/70" />;
   }
   if (iconUrl) {
     return <Link className="size-4 shrink-0 text-muted-foreground/60" />;

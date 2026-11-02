@@ -434,3 +434,69 @@ test("tool shortcuts are hidden from the grid without AI and stay in the config"
   renderWith([toolShortcut, ...oneUrl]);
   expect(screen.getByLabelText("Launch AI Assistant")).toBeTruthy();
 });
+
+// happy-dom resolves a relative <img src> against about:blank and fires a synchronous
+// `error`. Give the window a real origin so the daemon-relative icon URLs load quietly.
+function useLocalOrigin() {
+  (window as unknown as { happyDOM: { setURL(url: string): void } }).happyDOM.setURL(
+    "http://localhost/",
+  );
+}
+
+test("ShortcutIcon renders a brand icon as an img of the daemon SVG URL", () => {
+  useLocalOrigin();
+  const { container } = render(
+    <ShortcutIcon
+      shortcut={{ id: "1", kind: "url", target: "https://a.test", category: "Dev", pinned: false, name: "GH", icon: "si:github" }}
+    />,
+  );
+  expect(container.querySelector("img")?.getAttribute("src")).toBe("/api/icons/v/l1.66.0-s16.24.1/si/github.svg");
+});
+
+test("ShortcutIcon renders a Lucide icon as a currentColor mask of the daemon SVG URL", () => {
+  useLocalOrigin();
+  const { container } = render(
+    <ShortcutIcon
+      shortcut={{ id: "1", kind: "url", target: "https://a.test", category: "Dev", pinned: false, name: "P", icon: "lucide:Pin" }}
+    />,
+  );
+  const mask = container.querySelector("[data-icon-mask]") as HTMLElement | null;
+  expect(mask?.getAttribute("data-icon-mask")).toBe("/api/icons/v/l1.66.0-s16.24.1/lucide/Pin.svg");
+  expect(mask?.className).toContain("bg-current");
+  expect(container.querySelector(":scope > img")).toBeNull();
+});
+
+test("ShortcutIcon falls back to the favicon when the brand icon fails to load", () => {
+  useLocalOrigin();
+  const { container } = render(
+    <ShortcutIcon
+      shortcut={{ id: "1", kind: "url", target: "https://a.test", category: "Dev", pinned: false, name: "X", icon: "si:nope", iconUrl: "http://host/f.png" }}
+    />,
+  );
+  fireEvent.error(container.querySelector("img") as HTMLImageElement);
+  expect(container.querySelector("img")?.getAttribute("src")).toBe("http://host/f.png");
+});
+
+test("a url shortcut with a non-http target is not a link and never navigates", () => {
+  renderWith([
+    { id: "j", kind: "url", target: "javascript:alert(1)", category: "Dev", pinned: false, name: "Evil" },
+  ]);
+  const tile = screen.getByLabelText("Launch Evil");
+  expect(tile.tagName).toBe("BUTTON");
+  const before = window.location.href;
+  fireEvent.click(tile);
+  expect(window.location.href).toBe(before);
+});
+
+test("ShortcutIcon falls back to the letter glyph when the Lucide icon is unknown to the daemon", () => {
+  useLocalOrigin();
+  const { container } = render(
+    <ShortcutIcon
+      shortcut={{ id: "1", kind: "app", target: "Slack", category: "Dev", pinned: false, name: "Slack", icon: "lucide:Gone" }}
+    />,
+  );
+  expect(container.querySelector("[data-icon-mask]")).toBeTruthy();
+  fireEvent.error(container.querySelector("[data-icon-mask] img") as HTMLImageElement);
+  expect(container.querySelector("[data-icon-mask]")).toBeNull();
+  expect(container.textContent).toBe("S");
+});

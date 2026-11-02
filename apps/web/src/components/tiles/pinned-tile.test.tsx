@@ -142,3 +142,20 @@ test("pinned tool shortcuts are hidden without AI and shown with AI", () => {
   renderWith(tool);
   expect(screen.getByLabelText("Launch AI Assistant")).toBeTruthy();
 });
+
+test("a pinned url shortcut with a non-http target is not rendered as a link", () => {
+  renderWith([
+    { id: "j", kind: "url", target: "javascript:alert(1)", category: "Dev", pinned: true, name: "Evil" },
+  ]);
+  expect(screen.getByLabelText("Launch Evil").tagName).toBe("BUTTON");
+});
+
+test("a pinned Lucide icon renders as a daemon-served mask", () => {
+  (window as unknown as { happyDOM: { setURL(url: string): void } }).happyDOM.setURL("http://localhost/");
+  renderWith([
+    { id: "p", kind: "app", target: "Slack", category: "Work", pinned: true, name: "Slack", icon: "lucide:Pin" },
+  ]);
+  expect(
+    screen.getByLabelText("Launch Slack").querySelector("[data-icon-mask]")?.getAttribute("data-icon-mask"),
+  ).toBe("/api/icons/v/l1.66.0-s16.24.1/lucide/Pin.svg");
+});

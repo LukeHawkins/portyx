@@ -1,5 +1,6 @@
-import type { ShortcutKind, ShortcutsResponse, ShortcutView } from "@shared";
+import { isHttpUrl, parseIcon, type ShortcutKind, type ShortcutsResponse, type ShortcutView } from "@shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { DaemonIcon } from "@web/components/ui/daemon-icon";
 import { FormModal } from "@web/components/ui/form-modal";
 import { GlassCard, TileHeader } from "@web/components/ui/glass-card";
 import { IconPicker, type IconPickerValue } from "@web/components/ui/icon-picker";
@@ -13,8 +14,6 @@ import {
   type ShortcutEdit,
   updateShortcut,
 } from "@web/lib/api";
-import { LUCIDE_ICONS } from "@web/lib/lucide-icons";
-import { useSIIcon } from "@web/lib/si-icons";
 import { useRecordShortcut } from "@web/lib/use-record-shortcut";
 import { usePickerEscape } from "@web/lib/use-picker-escape";
 import { useTabIndex } from "@web/lib/use-tab-index";
@@ -147,8 +146,10 @@ export function ShortcutsTile({ style, className }: { style?: CSSProperties; cla
                 onLaunch={(id, kind, target) => {
                   void record(id);
                   if (kind === "utility") openModalById(target);
-                  else if (kind === "url") window.location.href = target;
-                  else launch.mutate(id);
+                  else if (kind === "url") {
+                    // Only http(s) targets may navigate: never javascript:/data: from config.
+                    if (isHttpUrl(target)) window.location.href = target;
+                  } else launch.mutate(id);
                 }}
                 onEdit={(id) => setForm(id)}
                 onRemove={(id) => mutation.mutate(() => removeShortcut(id))}
@@ -300,7 +301,7 @@ function ShortcutItem({ shortcut, editing, busy, removing, isDragOver, onLaunch,
       onDrop={(e) => { e.preventDefault(); onDrop(); }}
       onDragEnd={onDragEnd}
     >
-      {!editing && shortcut.kind === "url" ? (
+      {!editing && shortcut.kind === "url" && isHttpUrl(shortcut.target) ? (
         <a
           ref={(el) => { tileRef.current = el; }}
           href={shortcut.target}
@@ -382,28 +383,20 @@ function ShortcutItem({ shortcut, editing, busy, removing, isDragOver, onLaunch,
 /** The favicon image, falling back to a tinted letter glyph (apps, or a failed fetch). */
 export function ShortcutIcon({ shortcut }: { shortcut: ShortcutView }) {
   // All hooks at top — hooks must not be called conditionally.
-  const siSlug = shortcut.icon?.startsWith("si:") ? shortcut.icon.slice(3) : null;
-  const siIcon = useSIIcon(siSlug);
   // Track *which* URL failed so an edited iconUrl auto-clears the failure state.
   const [failedUrl, setFailedUrl] = useState<string | null>(null);
+  const [failedIcon, setFailedIcon] = useState<string | null>(null);
 
-  // Simple Icons — lazy-loaded, shows placeholder while the module chunk arrives.
-  if (siSlug) {
-    if (!siIcon) return <span className="size-6 rounded bg-foreground/10" />;
+  // Structured icon (Simple Icons / Lucide): the daemon resolves it to SVG, the browser
+  // renders the URL. No icon catalog is bundled.
+  if (shortcut.icon && parseIcon(shortcut.icon) && failedIcon !== shortcut.icon) {
     return (
-      <span
-        // biome-ignore lint/security/noDangerouslySetInnerHtml: SVGs are from the simple-icons npm package, not user input
-        dangerouslySetInnerHTML={{ __html: siIcon.svg }}
-        style={{ color: `#${siIcon.hex}` }}
-        className="size-6 [&>svg]:size-6 [&>svg]:fill-current"
+      <DaemonIcon
+        icon={shortcut.icon}
+        className="size-6 text-foreground/75"
+        onError={() => setFailedIcon(shortcut.icon ?? null)}
       />
     );
-  }
-
-  // Lucide icon from curated list
-  if (shortcut.icon?.startsWith("lucide:")) {
-    const Icon = LUCIDE_ICONS[shortcut.icon.slice(7)];
-    if (Icon) return <Icon className="size-6 text-foreground/75" />;
   }
 
   // URL-based icon (auto-fetched favicon or manual override)

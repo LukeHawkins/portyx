@@ -20,8 +20,8 @@ export interface SearchResolution {
   url: string;
 }
 
-/** A leading URL scheme like `http://`, `https://`, `ftp://`. */
-const SCHEME = /^[a-z][a-z0-9+.-]*:\/\//i;
+/** A leading web scheme. Only `http://` and `https://` navigate: any other scheme is a search. */
+const SCHEME = /^https?:\/\//i;
 
 /** `localhost`, optionally with a `:port` and/or `/path`. */
 const LOCALHOST = /^localhost(:\d+)?(\/.*)?$/i;
@@ -49,7 +49,7 @@ function looksLikeUrl(input: string): boolean {
 export function resolveSearch(raw: string): SearchResolution {
   const input = raw.trim();
 
-  if (SCHEME.test(input)) return { kind: "url", url: input };
+  if (SCHEME.test(input) && isHttpUrl(input)) return { kind: "url", url: input };
   if (looksLikeUrl(input)) return { kind: "url", url: `https://${input}` };
 
   return { kind: "query", url: googleSearchUrl(input) };

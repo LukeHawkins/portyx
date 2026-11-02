@@ -24,6 +24,19 @@ export type {
 export type { DaemonEvent } from "./events";
 export type { HealthResponse } from "./health";
 export {
+  ICON_CATALOG_VERSION,
+  ICON_SEARCH_DEFAULT_LIMIT,
+  ICON_SEARCH_MAX_LIMIT,
+  ICON_SETS,
+  type IconSearchResponse,
+  type IconSearchResult,
+  type IconSet,
+  iconSvgUrl,
+  iconUrlFromIcon,
+  isIconSet,
+  parseIcon,
+} from "./icons";
+export {
   frecency,
   HISTORY_HALF_LIFE_MS,
   HISTORY_KINDS,

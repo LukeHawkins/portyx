@@ -1,8 +1,28 @@
-import { afterEach, expect, test } from "bun:test";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, beforeEach, expect, test } from "bun:test";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { IconPicker } from "@web/components/ui/icon-picker";
 
-afterEach(cleanup);
+const realFetch = globalThis.fetch;
+let requests: string[] = [];
+
+beforeEach(() => {
+  requests = [];
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
+    const url = String(input);
+    requests.push(url);
+    const set = new URL(url, "http://x").searchParams.get("set");
+    const results =
+      set === "si"
+        ? [{ set: "si", name: "github", title: "GitHub", hex: "181717" }]
+        : [{ set: "lucide", name: "SkipForward", title: "SkipForward" }];
+    return Response.json({ set, query: "", total: results.length, results });
+  }) as typeof fetch;
+});
+
+afterEach(() => {
+  globalThis.fetch = realFetch;
+  cleanup();
+});
 
 function renderPicker(onEscape: () => void, icon = "lucide:Home") {
   render(
@@ -25,7 +45,7 @@ test("the clear control is a sibling button, not nested in the trigger", () => {
   expect(clear.tagName).toBe("BUTTON");
 });
 
-test("tabs, grid items and search expose their state and a label", () => {
+test("tabs, grid items and search expose their state and a label", async () => {
   renderPicker(() => {}, "");
   fireEvent.click(screen.getByRole("button", { name: /Choose icon/ }));
   expect(screen.getByRole("button", { name: "Brands" }).getAttribute("aria-pressed")).toBe("true");
@@ -33,6 +53,7 @@ test("tabs, grid items and search expose their state and a label", () => {
   expect(screen.getByLabelText("Search brands")).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: "Icons" }));
   expect(screen.getByLabelText("Search icons")).toBeTruthy();
+  await screen.findByRole("button", { name: "SkipForward" });
   const items = screen.getAllByRole("button").filter((b) => b.hasAttribute("title"));
   expect(items.length).toBeGreaterThan(0);
   for (const item of items) expect(item.getAttribute("aria-pressed")).toBe("false");
@@ -62,4 +83,28 @@ test("Escape from outside the picker (mouse-opened) still closes only the picker
   expect(screen.queryByLabelText("Search brands")).toBeNull();
   expect(escapes).toBe(0);
   expect(document.activeElement).toBe(trigger);
+});
+
+test("the picker searches through the daemon endpoint and renders served SVG URLs", async () => {
+  let picked: unknown = null;
+  render(<IconPicker onChange={(v) => { picked = v; }} />);
+  fireEvent.click(screen.getByRole("button", { name: /Choose icon/ }));
+
+  const brand = await screen.findByRole("button", { name: "GitHub" });
+  expect(requests[0]).toStartWith("/api/icons/search?");
+  expect(requests[0]).toContain("set=si");
+  expect(brand.querySelector("img")?.getAttribute("src")).toBe("/api/icons/v/l1.66.0-s16.24.1/si/github.svg");
+
+  fireEvent.click(screen.getByRole("button", { name: "Icons" }));
+  const lucide = await screen.findByRole("button", { name: "SkipForward" });
+  expect(requests.at(-1)).toContain("set=lucide");
+  expect(lucide.querySelector("[data-icon-mask]")?.getAttribute("data-icon-mask")).toBe(
+    "/api/icons/v/l1.66.0-s16.24.1/lucide/SkipForward.svg",
+  );
+
+  fireEvent.change(screen.getByLabelText("Search icons"), { target: { value: "skip" } });
+  await waitFor(() => expect(requests.at(-1)).toContain("q=skip"));
+
+  fireEvent.click(await screen.findByRole("button", { name: "SkipForward" }));
+  expect(picked).toEqual({ icon: "lucide:SkipForward", iconUrl: null });
 });

@@ -19,10 +19,11 @@ import {
 } from "@web/lib/api";
 import { cn } from "@web/lib/utils";
 import { useQueries } from "@tanstack/react-query";
-import type { CSSProperties } from "react";
+import { type CSSProperties, memo } from "react";
+import { TileErrorBoundary } from "@web/components/tile-error-boundary";
 
 // Cascade order. Each tile's entrance fires when its *own* query settles (see
-// useReveal); the index only spaces the cascade by 90ms steps so tiles that go
+// useReveal); the index only spaces the cascade by 30ms steps so tiles that go
 // ready together still ripple in rather than snapping in as one block.
 const CLOCK = 0;
 const PINNED = 1;
@@ -31,6 +32,21 @@ const SERVICES = 3;
 const WEATHER = 4;
 const NOW_PLAYING = 5;
 const SHORTCUTS = 6;
+
+/** Stable per-tile style objects (30 ms cascade), so memoised tiles skip re-renders. */
+const REVEAL_STEP_MS = 30;
+const DELAY_STYLES: CSSProperties[] = Array.from({ length: 7 }, (_, i) => ({
+  animationDelay: `${i * REVEAL_STEP_MS}ms`,
+}));
+
+const MemoClockTile = memo(ClockTile);
+const MemoClockSweep = memo(ClockSweep);
+const MemoTodoTile = memo(TodoTile);
+const MemoServicesTile = memo(ServicesTile);
+const MemoWeatherTile = memo(WeatherTile);
+const MemoNowPlayingTile = memo(NowPlayingTile);
+const MemoPinnedTile = memo(PinnedTile);
+const MemoShortcutsTile = memo(ShortcutsTile);
 
 /**
  * The bento dashboard shell: tall left rail split in two (to-do over localhost),
@@ -70,37 +86,49 @@ export function Dashboard({ onSettingsOpen }: { onSettingsOpen: () => void }) {
   // stagger delay (applied to the entrance once `is-revealed` triggers it).
   const tile = (index: number, className: string): { className: string; style: CSSProperties } => ({
     className: cn(className, "tile-reveal", shown[index] && "is-revealed"),
-    style: { animationDelay: `${index * 90}ms` },
+    style: DELAY_STYLES[index],
   });
 
   return (
     <main className="bento relative">
       <div className="bento-left">
-        <TodoTile {...tile(TODO, "tile-todo")} />
-        <ServicesTile {...tile(SERVICES, "tile-services")} />
+        <TileErrorBoundary className="tile-todo">
+          <MemoTodoTile {...tile(TODO, "tile-todo")} />
+        </TileErrorBoundary>
+        <TileErrorBoundary className="tile-services">
+          <MemoServicesTile {...tile(SERVICES, "tile-services")} />
+        </TileErrorBoundary>
       </div>
 
       <div className="bento-centre">
-        <PinnedTile {...tile(PINNED, "tile-pinned")} />
+        <TileErrorBoundary className="tile-pinned">
+          <MemoPinnedTile {...tile(PINNED, "tile-pinned")} />
+        </TileErrorBoundary>
 
-        <GlassCard
-          {...tile(CLOCK, "tile-clock relative flex flex-col gap-6 p-8")}
-        >
-          <ClockSweep />
-          <div className="absolute top-4 right-4 z-10">
-            <ControlsStrip onSettingsOpen={onSettingsOpen} />
-          </div>
-          <ClockTile />
-          <SearchBar />
-        </GlassCard>
+        <TileErrorBoundary className="tile-clock">
+          <GlassCard {...tile(CLOCK, "tile-clock relative flex flex-col gap-6 p-8")}>
+            <MemoClockSweep />
+            <div className="absolute top-4 right-4 z-10">
+              <ControlsStrip onSettingsOpen={onSettingsOpen} />
+            </div>
+            <MemoClockTile />
+            <SearchBar />
+          </GlassCard>
+        </TileErrorBoundary>
 
         <div className="bento-centre-top">
-          <WeatherTile {...tile(WEATHER, "tile-weather")} />
-          <NowPlayingTile {...tile(NOW_PLAYING, "tile-now-playing")} />
+          <TileErrorBoundary className="tile-weather">
+            <MemoWeatherTile {...tile(WEATHER, "tile-weather")} />
+          </TileErrorBoundary>
+          <TileErrorBoundary className="tile-now-playing">
+            <MemoNowPlayingTile {...tile(NOW_PLAYING, "tile-now-playing")} />
+          </TileErrorBoundary>
         </div>
       </div>
 
-      <ShortcutsTile {...tile(SHORTCUTS, "tile-shortcuts")} />
+      <TileErrorBoundary className="tile-shortcuts">
+        <MemoShortcutsTile {...tile(SHORTCUTS, "tile-shortcuts")} />
+      </TileErrorBoundary>
     </main>
   );
 }

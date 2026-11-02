@@ -90,8 +90,9 @@ function Track({ track, busy, onControl }: TrackProps) {
       <div className="np-progress flex flex-col gap-1.5">
         <div className="h-1 overflow-hidden rounded-full bg-foreground/[0.08]">
           <div
-            className="h-full rounded-full bg-accent transition-[width] duration-1000 ease-linear"
-            style={{ width: `${progress * 100}%` }}
+            data-testid="np-progress-bar"
+            className="h-full origin-left rounded-full bg-accent transition-transform duration-1000 ease-linear will-change-transform"
+            style={{ transform: `scaleX(${progress})` }}
           />
         </div>
         {total && total > 0 && (
@@ -217,7 +218,7 @@ function useInterpolatedElapsed(track: NowPlayingTrack): number {
   }
 
   // While playing, re-render once a second — the displayed `m:ss` only changes at
-  // 1 Hz, and the bar's 1s linear width transition keeps it gliding smoothly
+  // 1 Hz, and the bar's 1s linear scaleX transition keeps it gliding smoothly
   // between updates, so this is the hottest idle render path at half the old cost.
   // Paused: no interval at all (the bar is frozen), so a parked tab is fully idle.
   useEffect(() => {

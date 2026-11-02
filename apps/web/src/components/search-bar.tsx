@@ -112,7 +112,8 @@ export function SearchBar() {
     if (shortcut.kind === "utility") {
       openModalById(shortcut.target);
     } else if (shortcut.kind === "url") {
-      window.location.href = shortcut.target;
+      // Only ever navigate to http(s), whatever the config holds.
+      if (isHttpUrl(shortcut.target)) window.location.href = shortcut.target;
     } else {
       launchShortcut(shortcut.id);
     }
@@ -122,8 +123,10 @@ export function SearchBar() {
   function openHistory(item: HistoryResult) {
     // Defence in depth: only ever navigate to http(s), whatever the daemon sent.
     if (item.kind === "url" && !isHttpUrl(item.value)) return;
+    const target = item.kind === "url" ? item.value : googleSearchUrl(item.value);
+    if (!isHttpUrl(target)) return;
     if (historyEnabled) void recordHistory(item);
-    window.location.assign(item.kind === "url" ? item.value : googleSearchUrl(item.value));
+    window.location.assign(target);
   }
 
   function activate(index: number) {
@@ -165,6 +168,9 @@ export function SearchBar() {
       launch(shortcutMatches[0]);
       return;
     }
+    // Defence in depth: `resolveSearch` only returns http(s), but check at the sink.
+    
+    if (!isHttpUrl(resolution.url)) return;
     if (historyEnabled) void recordTyped(resolution, trimmed);
     window.location.assign(resolution.url);
   }

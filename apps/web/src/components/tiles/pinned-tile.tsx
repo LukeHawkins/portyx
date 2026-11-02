@@ -1,4 +1,4 @@
-import type { ShortcutsResponse } from "@shared";
+import { isHttpUrl, type ShortcutsResponse } from "@shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ShortcutForm, ShortcutIcon } from "@web/components/tiles/shortcuts-tile";
 import { FormModal } from "@web/components/ui/form-modal";
@@ -89,7 +89,7 @@ export function PinnedTile({ style, className }: { style?: CSSProperties; classN
                   setDraggingPinnedId(null);
                 }}
               >
-                {!editing && s.kind === "url" ? (
+                {!editing && s.kind === "url" && isHttpUrl(s.target) ? (
                   <a
                     href={s.target}
                     {...anchorProps(s.id)}
@@ -108,6 +108,7 @@ export function PinnedTile({ style, className }: { style?: CSSProperties; classN
                       if (launch.isPending || edit.isPending) return;
                       void record(s.id);
                       if (s.kind === "utility") openModalById(s.target);
+                      else if (s.kind === "url") return; // non-http(s) target: never navigate
                       else launch.mutate(s.id);
                     }}
                     aria-disabled={editing ? false : launch.isPending || edit.isPending}

@@ -119,3 +119,12 @@ test("focus stays on Next when the track changes", async () => {
   expect(screen.getByLabelText("Next")).toBe(next);
   expect(document.activeElement).toBe(next);
 });
+
+test("the progress bar animates transform scaleX from the left, not width", () => {
+  renderWith({ track: { title: "Track", playing: false, duration: 200, elapsed: 50 } });
+  const bar = screen.getByTestId("np-progress-bar");
+  expect(bar.style.transform).toBe("scaleX(0.25)");
+  expect(bar.style.width).toBe("");
+  expect(bar.className).toContain("origin-left");
+  expect(bar.className).not.toContain("transition-[width]");
+});

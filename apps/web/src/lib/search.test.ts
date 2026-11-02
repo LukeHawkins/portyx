@@ -158,3 +158,19 @@ test("history rows with a non-http protocol are dropped", () => {
   expect(isHttpUrl("javascript:alert(1)")).toBe(false);
   expect(isHttpUrl("not a url")).toBe(false);
 });
+
+test("only http(s) schemes navigate: every other scheme is a web search", () => {
+  for (const input of [
+    "javascript://%0aalert(1)",
+    "javascript://example.com/%0aalert(1)",
+    "data://text/html,hi",
+    "file:///etc/passwd",
+    "ftp://example.com",
+    "vbscript://x",
+  ]) {
+    const r = resolveSearch(input);
+    expect(r.kind).toBe("query");
+    expect(r.url).toStartWith("https://www.google.com/search?q=");
+  }
+  expect(resolveSearch("HTTPS://Example.com").kind).toBe("url");
+});

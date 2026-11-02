@@ -1,5 +1,7 @@
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join, resolve } from "node:path";
 import { fileURLToPath, URL } from "node:url";
+import { brotliCompressSync, constants, gzipSync } from "node:zlib";
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import { defineConfig, type Plugin } from "vite";
@@ -31,8 +33,47 @@ function userThemeLink(): Plugin {
   };
 }
 
+/** File types worth precompressing. Images and fonts are already compressed. */
+const COMPRESSIBLE = /\.(html|js|css|svg|json|map|txt|webmanifest)$/;
+
+/**
+ * After a build, write a `.br` and a `.gz` next to every text file in `dist`. The daemon
+ * serves them by `Accept-Encoding` (disk and embedded SPA), so nothing compresses per request.
+ */
+function precompress(): Plugin {
+  let outDir = "";
+  return {
+    name: "portyx-precompress",
+    apply: "build",
+    configResolved: (config) => {
+      outDir = resolve(config.root, config.build.outDir);
+    },
+    closeBundle: {
+      order: "post",
+      handler() {
+        const entries = readdirSync(outDir, { recursive: true, withFileTypes: true });
+        for (const entry of entries) {
+          if (!entry.isFile() || !COMPRESSIBLE.test(entry.name)) continue;
+          const file = join(entry.parentPath, entry.name);
+          const data = readFileSync(file);
+          writeFileSync(
+            `${file}.br`,
+            brotliCompressSync(data, {
+              params: {
+                [constants.BROTLI_PARAM_QUALITY]: 11,
+                [constants.BROTLI_PARAM_SIZE_HINT]: data.length,
+              },
+            }),
+          );
+          writeFileSync(`${file}.gz`, gzipSync(data, { level: 9 }));
+        }
+      },
+    },
+  };
+}
+
 export default defineConfig({
-  plugins: [react(), tailwindcss(), userThemeLink()],
+  plugins: [react(), tailwindcss(), userThemeLink(), precompress()],
   define: { __APP_VERSION__: JSON.stringify(version) },
   // The single `.env.local` lives at the monorepo root (see DEVOPS.md), not in
   // apps/web — point Vite there so `VITE_*` vars (e.g. the dev daemon URL) inline
