@@ -19,7 +19,17 @@ export interface BackgroundSettings {
   gradient: GradientPreset;
   /** Used when mode is "color": a "#rrggbb" hex colour. */
   color: string;
+  /**
+   * The gradient to use in the LIGHT theme instead of `gradient` (owner, 2026-11-03:
+   * "midnight in dark, mist in light"). A fresh install sets "mist"; picking a gradient
+   * in Settings sets it to null (one gradient in both themes). Absent or null: the
+   * light theme uses `gradient`, so a gradient the user picked is never changed.
+   */
+  lightGradient?: GradientPreset | null;
 }
+
+/** A fresh install's light-theme pairing for the default `midnight` gradient. */
+export const DEFAULT_LIGHT_GRADIENT: GradientPreset = "mist";
 
 export const DEFAULT_BACKGROUND: BackgroundSettings = {
   mode: "gradient",
@@ -67,6 +77,19 @@ export function checkBackgroundPatch(value: unknown): BackgroundCheck {
         return { ok: false, message: "background.color must be a #rrggbb hex colour" };
       }
       out.color = input.color;
+    } else if (key === "lightGradient") {
+      if (input.lightGradient === null) {
+        out.lightGradient = null;
+      } else {
+        const light = GRADIENT_PRESETS.find((g) => g === input.lightGradient);
+        if (!light) {
+          return {
+            ok: false,
+            message: `background.lightGradient must be null or one of: ${GRADIENT_PRESETS.join(", ")}`,
+          };
+        }
+        out.lightGradient = light;
+      }
     } else {
       return { ok: false, message: `unknown background field: ${key}` };
     }

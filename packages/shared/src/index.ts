@@ -75,6 +75,7 @@ export {
   type ChooseFolderResponse,
   checkBackgroundPatch,
   DEFAULT_BACKGROUND,
+  DEFAULT_LIGHT_GRADIENT,
   GRADIENT_PRESETS,
   type GradientPreset,
   type WallpaperDirError,
