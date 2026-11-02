@@ -154,3 +154,39 @@ test("fetchServiceMeta reads only 64 KB of the page", async () => {
     server.stop(true);
   }
 });
+
+test("extractTitle keeps the part before the first separator", () => {
+  const t = (s: string) => extractTitle(`<title>${s}</title>`);
+  expect(t("GitHub · Change is constant. GitHub keeps you ahead. · GitHub")).toBe("GitHub");
+  expect(t("Inbox | Mail")).toBe("Inbox");
+  expect(t("Docs - Guide")).toBe("Docs");
+  expect(t("Docs – Guide")).toBe("Docs");
+  expect(t("Docs — Guide")).toBe("Docs");
+  expect(t("Dashboard: Overview")).toBe("Dashboard");
+  expect(t("Vite + React")).toBe("Vite + React");
+  expect(t("A | Long tagline")).toBe("A | Long tagline"); // first part under 2 chars: keep all
+});
+
+test("fetchServiceMeta sets http for any HTTP answer, even without HTML", async () => {
+  const server = Bun.serve({
+    port: 0,
+    hostname: "127.0.0.1",
+    fetch: () => new Response("{}", { headers: { "content-type": "application/json" } }),
+  });
+  try {
+    expect((await fetchServiceMeta(server.port ?? 0)).http).toBe(true);
+  } finally {
+    server.stop(true);
+  }
+  const web = Bun.serve({
+    port: 0,
+    hostname: "127.0.0.1",
+    fetch: () => new Response("<title>Web</title>", { headers: { "content-type": "text/html" } }),
+  });
+  try {
+    expect(await fetchServiceMeta(web.port ?? 0)).toMatchObject({ http: true, title: "Web" });
+  } finally {
+    web.stop(true);
+  }
+  expect((await fetchServiceMeta(1)).http).toBeUndefined(); // nothing listens: no HTTP answer
+});

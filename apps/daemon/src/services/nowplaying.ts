@@ -2,6 +2,7 @@ import { dlopen, FFIType, ptr } from "bun:ffi";
 import { spawn } from "node:child_process";
 import { closeSync, createReadStream } from "node:fs";
 import { NOW_PLAYING_COMMANDS, type NowPlayingCommand } from "@shared";
+import { readBodyCapped } from "./bounded-fetch";
 
 /**
  * The daemon's native Now Playing primitives: stream live media state from
@@ -217,6 +218,8 @@ const STREAM_HEALTHY_MS = 30_000;
 export const MAX_LINE_BUFFER = 1_048_576;
 /** Timeout for `media-control get` (with artwork it prints a large base64 blob). */
 export const GET_TIMEOUT_MS = 5_000;
+/** Most stdout bytes read from `media-control get`; a larger answer counts as a failure. */
+export const GET_MAX_BYTES = 1_048_576;
 /** Timeout for a transport command. */
 export const CONTROL_TIMEOUT_MS = 5_000;
 
@@ -284,12 +287,14 @@ function openPty(): { masterFd: number; slaveFd: number } {
 
 /**
  * Run a command, returning stdout, or `null` if it can't be spawned or does not
- * finish within `timeoutMs` (the process is killed). Never throws.
+ * finish within `timeoutMs` (the process is killed). With `maxBytes`, stdout longer than
+ * that kills the process and returns `null`. Never throws.
  */
 export async function runCommand(
   cmd: readonly string[],
   timeoutMs: number,
   capture = true,
+  maxBytes?: number,
 ): Promise<string | null> {
   let proc: ReturnType<typeof Bun.spawn> | null = null;
   let timer: ReturnType<typeof setTimeout> | null = null;
@@ -297,9 +302,27 @@ export async function runCommand(
     proc = Bun.spawn([...cmd], { stdout: capture ? "pipe" : "ignore", stderr: "ignore" });
     const child = proc;
     const work = (async () => {
-      const stdout = capture ? await new Response(child.stdout as ReadableStream).text() : "";
+      if (!capture) {
+        await child.exited;
+        return "";
+      }
+      const body = new Response(child.stdout as ReadableStream);
+      if (maxBytes === undefined) {
+        const stdout = await body.text();
+        await child.exited;
+        return stdout;
+      }
+      const { bytes, truncated } = await readBodyCapped(body, maxBytes);
+      if (truncated) {
+        try {
+          child.kill();
+        } catch {
+          // Already gone.
+        }
+        return null;
+      }
       await child.exited;
-      return stdout;
+      return new TextDecoder().decode(bytes);
     })();
     const timeout = new Promise<null>((resolve) => {
       timer = setTimeout(() => {
@@ -322,7 +345,7 @@ export async function runCommand(
 
 /** Run `media-control get …`, returning stdout, or `null` if it fails or times out. */
 function runGet(extraArgs: readonly string[] = []): Promise<string | null> {
-  return runCommand(["media-control", "get", ...extraArgs], GET_TIMEOUT_MS);
+  return runCommand(["media-control", "get", ...extraArgs], GET_TIMEOUT_MS, true, GET_MAX_BYTES);
 }
 
 /** The real `media-control`-backed surface used by the running daemon. */

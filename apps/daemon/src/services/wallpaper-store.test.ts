@@ -194,3 +194,27 @@ test("an existing cache folder with looser permissions is tightened to 0700", as
   await new WallpaperStore(srcDir, cacheDir, { sipsBin: bin }).optimised("a.png");
   expect((await stat(cacheDir)).mode & 0o777).toBe(0o700);
 });
+
+test("listing and serving agree on symlinks: only an in-folder target is listed and served", async () => {
+  const outside = await mkdtemp(join(tmpdir(), "portyx-wp-outside-"));
+  try {
+    await mkdir(join(srcDir, "sub"));
+    await writeFile(join(srcDir, "real.png"), TINY_PNG);
+    await writeFile(join(srcDir, "sub", "deep.png"), TINY_PNG);
+    await writeFile(join(outside, "secret.png"), TINY_PNG);
+    await symlink(join(srcDir, "real.png"), join(srcDir, "alias.png")); // in folder: allowed
+    await symlink(join(outside, "secret.png"), join(srcDir, "out.png")); // outside: refused
+    await symlink(join(srcDir, "sub", "deep.png"), join(srcDir, "deep.png")); // subfolder: refused
+    await symlink(join(srcDir, "gone.png"), join(srcDir, "dangling.png")); // dangling: refused
+    const store = new WallpaperStore(srcDir, cacheDir);
+    const listed = await store.list();
+    expect(listed).toEqual(["alias.png", "real.png"]);
+    for (const name of ["alias.png", "real.png"])
+      expect(await store.optimised(name)).not.toBeNull();
+    for (const name of ["out.png", "deep.png", "dangling.png"]) {
+      expect(await store.optimised(name)).toBeNull();
+    }
+  } finally {
+    await rm(outside, { recursive: true, force: true });
+  }
+});

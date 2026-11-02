@@ -17,24 +17,19 @@ test("import ignores the file's gateway so a shared rice cannot repoint the AI p
   if (result.ok) expect(result.config.settings.gateway).toEqual(own);
 });
 
-test("import rejects a shortcut with a non-http iconUrl or a malformed icon", () => {
+test("import drops a bad iconUrl but keeps the shortcut, and rejects a malformed icon", () => {
   const cfg = defaultConfig();
-  for (const extra of [{ iconUrl: "javascript:alert(1)" }, { icon: "javascript:alert(1)" }]) {
-    const result = validateConfigExport(
-      doc({
-        ...cfg,
-        shortcuts: [
-          {
-            id: "a",
-            kind: "url",
-            target: "https://x.test",
-            category: "G",
-            pinned: false,
-            ...extra,
-          },
-        ],
-      }),
-    );
-    expect(result.ok).toBe(false);
+  const entry = { id: "a", kind: "url", target: "https://x.test", category: "G", pinned: false };
+  const dropped = validateConfigExport(
+    doc({ ...cfg, shortcuts: [{ ...entry, iconUrl: "javascript:alert(1)" }] }),
+  );
+  expect(dropped.ok).toBe(true);
+  if (dropped.ok) {
+    expect(dropped.config.shortcuts).toHaveLength(1);
+    expect(dropped.config.shortcuts[0]?.iconUrl).toBeUndefined();
   }
+  const bad = validateConfigExport(
+    doc({ ...cfg, shortcuts: [{ ...entry, icon: "javascript:alert(1)" }] }),
+  );
+  expect(bad.ok).toBe(false);
 });

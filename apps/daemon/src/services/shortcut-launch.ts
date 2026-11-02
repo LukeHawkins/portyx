@@ -11,7 +11,8 @@ import { readCapped } from "./process-output";
  */
 
 /** Absolute path: never resolve `open` through a PATH an attacker could shape. */
-export const OPEN_BIN = "/usr/bin/open";
+export { OPEN_BIN } from "./macos-tools";
+import { OPEN_BIN } from "./macos-tools";
 /** `open` hands off at once; a hang means something is wrong. */
 export const OPEN_TIMEOUT_MS = 10_000;
 /** Longest `open` stderr kept. */

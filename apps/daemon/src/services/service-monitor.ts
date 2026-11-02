@@ -12,11 +12,19 @@ import {
 /** Fallback scan interval when the config doesn't specify one. */
 const DEFAULT_INTERVAL_MS = 5_000;
 
+/**
+ * How often `lsof` runs to find new listening ports. `lsof` is the costly part of a
+ * scan, so the 5 s tick only probes pinned and already-known ports in between.
+ */
+const DEFAULT_DISCOVER_MS = 15_000;
+
 export interface ServiceMonitorOptions {
   /** Probing surface — defaulted to the real macOS one; tests inject fakes. */
   probes?: ServiceProbes;
   /** Fixed scan interval (ms). When unset, each cycle reads it from the config. */
   intervalMs?: number;
+  /** Minimum time between `discover()` (`lsof`) runs. Default 15 s; `0` discovers on every scan. */
+  discoverIntervalMs?: number;
 }
 
 /**
@@ -32,6 +40,10 @@ export class ServiceMonitor {
   private readonly bus: EventBus;
   private readonly probes: ServiceProbes;
   private readonly fixedInterval?: number;
+  private readonly discoverMs: number;
+  /** Listening ports from the last `discover()`, reused between `lsof` runs. */
+  private known: ListeningPort[] = [];
+  private lastDiscoverAt = Number.NEGATIVE_INFINITY;
 
   private snapshot: ServiceStatus[] = [];
   private intervalMs = DEFAULT_INTERVAL_MS;
@@ -44,6 +56,7 @@ export class ServiceMonitor {
     this.bus = bus;
     this.probes = options.probes ?? defaultProbes;
     this.fixedInterval = options.intervalMs;
+    this.discoverMs = options.discoverIntervalMs ?? DEFAULT_DISCOVER_MS;
     this.loop = new PollLoop({ tick: () => this.refresh(), intervalMs: () => this.intervalMs });
   }
 
@@ -71,13 +84,21 @@ export class ServiceMonitor {
     const config = await this.store.read();
     this.intervalMs = this.fixedInterval ?? config.settings.intervals.services;
 
-    const discovered = await this.probes.discover();
+    // `lsof` runs on its own slower cadence; a scan tick can land a little early, so allow
+    // half a tick of slack. Between runs, reuse the known ports (probed below every tick).
+    const now = Date.now();
+    const freshScan = now - this.lastDiscoverAt >= this.discoverMs - this.intervalMs / 2;
+    if (freshScan) {
+      this.known = await this.probes.discover();
+      this.lastDiscoverAt = now;
+    }
+    const discovered = this.known;
     const byPort = new Map<number, ListeningPort>(discovered.map((d) => [d.port, d]));
     const pinByPort = new Map(config.services.map((p) => [p.port, p]));
 
     // Probe everything we'd display: every listening port plus every pin (a pin
     // on a port that isn't listening is shown offline rather than vanishing).
-    const ports = [...new Set([...byPort.keys(), ...pinByPort.keys()])];
+    let ports = [...new Set([...byPort.keys(), ...pinByPort.keys()])];
     const online = new Set<number>();
     await Promise.all(
       ports.map(async (port) => {
@@ -85,6 +106,11 @@ export class ServiceMonitor {
       }),
     );
 
+    if (!freshScan) {
+      // A known port that stopped answering leaves the list now, not at the next `lsof`.
+      this.known = this.known.filter((d) => online.has(d.port));
+      ports = ports.filter((port) => online.has(port) || pinByPort.has(port));
+    }
     await this.refreshMeta(online);
 
     const next = ports
@@ -94,6 +120,7 @@ export class ServiceMonitor {
         const command = byPort.get(port)?.command;
         const status: ServiceStatus = {
           port,
+          http: meta?.http === true,
           // Precedence: explicit user override → fetched title → process command → fallback.
           name: pin?.name ?? meta?.title ?? command ?? `Port ${port}`,
           online: online.has(port),

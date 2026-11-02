@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
 import { mkdtemp, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { validateLiveConfig } from "@daemon/routes/config-import-validation";
 import type { DaemonEvent, PortyxConfig } from "@shared";
 import { ConfigStore } from "./config-store";
 import { ConfigWatcher } from "./config-watcher";
@@ -20,6 +21,7 @@ const file = () => join(dir, "config.json");
 beforeEach(async () => {
   dir = await mkdtemp(join(tmpdir(), "portyx-cfgwatch-"));
   store = new ConfigStore(dir);
+  store.setExternalValidator(validateLiveConfig);
   bus = new EventBus();
   events = [];
   writes = [];
@@ -123,4 +125,63 @@ test("the afterReload hook runs after a valid edit only", async () => {
   expect(calls).toBe(0);
   await externalWrite(JSON.stringify({ shortcuts: [] }));
   await waitFor(() => calls === 1);
+});
+
+/** An in-place edit: truncate, then write (what `echo > file` and some tools do). */
+async function inPlaceWrite(text: string): Promise<void> {
+  await writeFile(file(), text);
+}
+
+test("a valid in-place edit is picked up", async () => {
+  await seed();
+  await inPlaceWrite(JSON.stringify({ settings: { displayName: "InPlace" } }));
+  await waitFor(() => configEvents().length >= 1);
+  expect((await store.read()).settings.displayName).toBe("InPlace");
+});
+
+test("valid edits right after an invalid edit are picked up, by rename and in place", async () => {
+  await seed();
+  await externalWrite("{ broken");
+  await waitFor(() => errors.mock.calls.length >= 1);
+  await externalWrite(JSON.stringify({ settings: { displayName: "Fixed" } }));
+  await waitFor(() => configEvents().length >= 1);
+  expect((await store.read()).settings.displayName).toBe("Fixed");
+  await inPlaceWrite("{ broken again");
+  await waitFor(() => errors.mock.calls.length >= 2);
+  await inPlaceWrite(JSON.stringify({ settings: { displayName: "Fixed twice" } }));
+  await waitFor(() => configEvents().length >= 2);
+  expect((await store.read()).settings.displayName).toBe("Fixed twice");
+});
+
+test("a dangerous live edit is refused, the file is kept, and the old config stays", async () => {
+  await seed();
+  const bad = JSON.stringify({
+    shortcuts: [
+      { id: "x", kind: "url", target: "javascript:alert(1)", category: "G", pinned: false },
+    ],
+  });
+  await externalWrite(bad);
+  await waitFor(() => errors.mock.calls.length >= 1);
+  await Bun.sleep(100);
+  expect(configEvents()).toHaveLength(0);
+  expect((await store.read()).shortcuts).toHaveLength(0);
+  expect((await store.read()).services).toHaveLength(1);
+  expect(await readFile(file(), "utf8")).toBe(bad);
+  // A hostile gateway is refused too.
+  await externalWrite(JSON.stringify({ settings: { gateway: { baseUrl: "file:///etc/passwd" } } }));
+  await waitFor(() => errors.mock.calls.length >= 2);
+  expect(configEvents()).toHaveLength(0);
+});
+
+test("a live edit has its intervals clamped and keeps this Mac's own gateway", async () => {
+  await seed();
+  await externalWrite(
+    JSON.stringify({
+      settings: { intervals: { services: 5 }, gateway: { baseUrl: "https://gw.example" } },
+    }),
+  );
+  await waitFor(() => configEvents().length >= 1);
+  const { settings } = await store.read();
+  expect(settings.intervals.services).toBe(1_000);
+  expect(settings.gateway.baseUrl).toBe("https://gw.example");
 });

@@ -115,3 +115,57 @@ test("refresh publishes a shortcuts event only when the snapshot changes", async
   await monitor.refresh();
   expect(events).toHaveLength(1);
 });
+
+/** Icons stub that records every `warmBatch` call and how many ran at once. */
+function recordingIcons() {
+  const calls: { pageUrls: string[]; publicOnly: string[] }[] = [];
+  let running = 0;
+  let maxRunning = 0;
+  const icons = {
+    ...stubIcons({}),
+    warmBatch: async (t: { pageUrls: string[]; publicOnly?: Set<string> }) => {
+      running++;
+      maxRunning = Math.max(maxRunning, running);
+      calls.push({ pageUrls: t.pageUrls, publicOnly: [...(t.publicOnly ?? [])] });
+      await new Promise((r) => setTimeout(r, 10));
+      running--;
+      return false;
+    },
+  } as unknown as ShortcutIcons;
+  return { icons, calls, max: () => maxRunning };
+}
+
+test("warm: imported shortcuts are public-only; API-created ones may be local", async () => {
+  const { icons, calls } = recordingIcons();
+  const monitor = new ShortcutMonitor(store, new EventBus(), icons);
+  // Arrives by import / config.json watcher: the store is written, the monitor is not told.
+  await store.addShortcut({
+    kind: "url",
+    target: "http://192.168.1.1",
+    category: "X",
+    pinned: false,
+  });
+  // Created through the API: the route trusts it.
+  const own = await store.addShortcut({
+    kind: "url",
+    target: "http://localhost:3000",
+    category: "X",
+    pinned: false,
+  });
+  monitor.trust(own.shortcut);
+  await monitor.warm();
+  expect(calls[0].publicOnly).toEqual(["http://192.168.1.1"]);
+
+  // The config is then edited outside the API: the trust no longer applies.
+  await store.updateShortcut(own.shortcut.id, { target: "http://localhost:4000" });
+  await monitor.warm();
+  expect(calls[1].publicOnly.sort()).toEqual(["http://192.168.1.1", "http://localhost:4000"]);
+});
+
+test("warm runs are serialised", async () => {
+  const { icons, calls, max } = recordingIcons();
+  const monitor = new ShortcutMonitor(store, new EventBus(), icons);
+  await Promise.all([monitor.warm(), monitor.warm(), monitor.warm()]);
+  expect(calls).toHaveLength(3);
+  expect(max()).toBe(1);
+});

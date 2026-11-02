@@ -6,9 +6,11 @@ import type { DaemonEvent, WeatherState } from "@shared";
 import { ConfigStore } from "./config-store";
 import { EventBus } from "./event-bus";
 import {
+  clearGeocodeCache,
   defaultFetchWeather,
   FETCH_TIMEOUT_MS,
   mapOpenMeteoResponse,
+  searchLocations,
   type WeatherFetchFn,
   WeatherService,
   wmoCondition,
@@ -251,4 +253,135 @@ test("the weather request rounds coordinates to 2 decimals and has a 10 s timeou
   expect(seen[0]?.signal).toBeInstanceOf(AbortSignal);
   expect(timeouts).toEqual([10_000]);
   expect(FETCH_TIMEOUT_MS).toBe(10_000);
+});
+
+// ─── location changes refetch immediately ─────────────────────────────────────
+
+function coordFetch(seen: number[]): WeatherFetchFn {
+  const data = mapOpenMeteoResponse(sampleRaw);
+  return async (lat) => {
+    seen.push(lat);
+    return data;
+  };
+}
+
+async function until(cond: () => boolean): Promise<void> {
+  for (let i = 0; i < 100 && !cond(); i++) await Bun.sleep(10);
+}
+
+test("a location PATCH refetches the weather at once", async () => {
+  const seen: number[] = [];
+  const service = new WeatherService(store, bus, {
+    fetchFn: coordFetch(seen),
+    intervalMs: 3_600_000,
+  });
+  service.start();
+  await until(() => seen.length === 1);
+  await store.patchSettings({ location: { lat: 38.72, lon: -9.14, label: "Lisbon" } });
+  await until(() => seen.length === 2);
+  service.stop();
+  expect(seen[1]).toBe(38.72);
+  expect(service.state.weather?.location).toBe("Lisbon");
+});
+
+test("a live config.json edit of the location refetches the weather", async () => {
+  const seen: number[] = [];
+  await store.patchSettings({ showClockSweep: false }); // writes config.json
+  const service = new WeatherService(store, bus, {
+    fetchFn: coordFetch(seen),
+    intervalMs: 3_600_000,
+  });
+  service.start();
+  await until(() => seen.length === 1);
+  const file = join(dir, "config.json");
+  const cfg = JSON.parse(await Bun.file(file).text());
+  cfg.settings.location = { lat: 40.42, lon: -3.7, label: "Madrid", auto: false };
+  await Bun.write(file, JSON.stringify(cfg));
+  await store.reloadFromDisk();
+  await until(() => seen.length === 2);
+  service.stop();
+  expect(seen[1]).toBe(40.42);
+});
+
+test("an unchanged location does not refetch", async () => {
+  const seen: number[] = [];
+  const service = new WeatherService(store, bus, {
+    fetchFn: coordFetch(seen),
+    intervalMs: 3_600_000,
+  });
+  service.start();
+  await until(() => seen.length === 1);
+  await store.patchSettings({ showClockSweep: false });
+  await Bun.sleep(50);
+  service.stop();
+  expect(seen).toHaveLength(1);
+});
+
+test("a slow fetch for the old location never overwrites the new one", async () => {
+  const data = mapOpenMeteoResponse(sampleRaw);
+  let release: () => void = () => {};
+  const gate = new Promise<void>((r) => {
+    release = r;
+  });
+  let calls = 0;
+  const fetchFn: WeatherFetchFn = async (lat) => {
+    if (++calls === 1) await gate; // the London fetch hangs
+    return { ...data, current: { ...data.current, temperatureC: lat } };
+  };
+  const service = new WeatherService(store, bus, { fetchFn, intervalMs: 3_600_000 });
+  service.start();
+  await until(() => calls === 1);
+  await store.patchSettings({ location: { lat: 38.72, lon: -9.14, label: "Lisbon" } });
+  await until(() => service.state.weather?.location === "Lisbon");
+  release();
+  await Bun.sleep(50);
+  service.stop();
+  expect(service.state.weather?.location).toBe("Lisbon");
+  expect(service.state.weather?.current.temperatureC).toBe(38.72);
+});
+
+// ─── place search ─────────────────────────────────────────────────────────────
+
+test("searchLocations maps, labels, rounds and caches results", async () => {
+  clearGeocodeCache();
+  const real = globalThis.fetch;
+  let calls = 0;
+  let seenUrl = "";
+  globalThis.fetch = (async (url: string | URL | Request) => {
+    calls++;
+    seenUrl = String(url);
+    return new Response(
+      JSON.stringify({
+        results: [
+          {
+            name: "Lisbon",
+            latitude: 38.72509,
+            longitude: -9.1498,
+            admin1: "Lisbon District",
+            country: "Portugal",
+          },
+          { name: "Singapore", latitude: 1.28967, longitude: 103.85007, country: "Singapore" },
+        ],
+      }),
+      { status: 200 },
+    );
+  }) as typeof fetch;
+  try {
+    const a = await searchLocations("Lisbon");
+    const b = await searchLocations("lisbon");
+    expect(calls).toBe(1);
+    expect(b).toEqual(a);
+    expect(seenUrl.startsWith("https://geocoding-api.open-meteo.com/")).toBe(true);
+    expect(seenUrl).toContain("count=8");
+    expect(a[0]).toEqual({
+      label: "Lisbon, Lisbon District, Portugal",
+      lat: 38.73,
+      lon: -9.15,
+      country: "Portugal",
+    });
+    expect(a[1]?.label).toBe("Singapore");
+  } finally {
+    globalThis.fetch = real;
+    clearGeocodeCache();
+  }
 });

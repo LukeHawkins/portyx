@@ -5,6 +5,9 @@ import { defaultConfigDir, writeFileAtomic } from "./config-store";
 /** Longest token the daemon accepts (matches the `PUT /api/ai/token` rule). */
 export const AI_TOKEN_MAX = 4096;
 
+/** A token is printable ASCII with no space. Anything else could break the header or smuggle one. */
+export const AI_TOKEN_PATTERN = /^[\x21-\x7e]+$/;
+
 /**
  * The AI gateway bearer token. It lives in `<config dir>/ai-token` (mode 0600), kept
  * out of `config.json`, exports and backups. The env `PORTYX_AI_TOKEN` is the
@@ -24,12 +27,12 @@ export class AiTokenStore {
   async get(): Promise<string | null> {
     try {
       const fromFile = (await readFile(this.file, "utf8")).trim();
-      if (fromFile) return fromFile;
+      if (AI_TOKEN_PATTERN.test(fromFile)) return fromFile;
     } catch {
       // No file (or unreadable): fall back to the env.
     }
     const fromEnv = process.env.PORTYX_AI_TOKEN?.trim();
-    return fromEnv ? fromEnv : null;
+    return fromEnv && AI_TOKEN_PATTERN.test(fromEnv) ? fromEnv : null;
   }
 
   /** Write the token atomically, 0600 from creation (temp file, rename). */

@@ -1,8 +1,8 @@
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { OSASCRIPT_BIN } from "./macos-tools";
 import { readCapped } from "./process-output";
-import { OSASCRIPT_BIN } from "./reminders";
 import { OPEN_BIN, OPEN_TIMEOUT_MS } from "./shortcut-launch";
 
 const src = (rel: string) => readFileSync(join(import.meta.dir, rel), "utf8");

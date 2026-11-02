@@ -1,6 +1,8 @@
+import { OSASCRIPT_BIN } from "@daemon/services";
 import type { ChooseFolderResponse } from "@shared";
 import { Hono } from "hono";
 import { readCapped } from "../services/process-output";
+import { disableIdleTimeout } from "./idle-timeout";
 
 /** Result of running a command. Injected so tests never open a real dialog. */
 export interface SpawnResult {
@@ -14,8 +16,6 @@ export type SpawnFn = (cmd: string[], signal?: AbortSignal) => Promise<SpawnResu
 /** The user may take a while to pick a folder, but not forever. */
 export const DIALOG_TIMEOUT_MS = 120_000;
 
-/** Absolute path: never resolve `osascript` through PATH. */
-export const OSASCRIPT_BIN = "/usr/bin/osascript";
 /** Longest stdout or stderr kept from the dialog (a path or one error line). */
 const OUTPUT_CAP = 64 * 1024;
 
@@ -30,13 +30,6 @@ export const realSpawn: SpawnFn = async (cmd, signal) => {
   ]);
   return { code, stdout, stderr };
 };
-
-/** Bun passes its server as `c.env.server`; `timeout(req, 0)` lifts the idle timeout. */
-function disableIdleTimeout(env: unknown, req: Request): void {
-  const server = (env as { server?: { timeout?: (r: Request, s: number) => void } } | undefined)
-    ?.server;
-  server?.timeout?.(req, 0);
-}
 
 /** `/api/system`: native OS helpers the browser cannot do itself. */
 export function systemRoutes(spawn: SpawnFn = realSpawn, timeoutMs = DIALOG_TIMEOUT_MS): Hono {

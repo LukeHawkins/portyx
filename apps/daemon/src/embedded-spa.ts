@@ -1,5 +1,5 @@
 import { stat } from "node:fs/promises";
-import { isAbsolute, join, normalize, sep } from "node:path";
+import { isAbsolute, join, resolve, sep } from "node:path";
 import type { EmbeddedSpa } from "@daemon/build-info";
 import type { Context } from "hono";
 
@@ -107,7 +107,8 @@ export function embeddedSpaHandler(spa: EmbeddedSpa) {
  * is immutable, precompressed siblings are negotiated, unknown paths get `index.html`.
  */
 export function diskSpaHandler(root: string) {
-  const base = normalize(root);
+  // `resolve` drops a trailing slash: `normalize` kept it, so every file failed the prefix check.
+  const base = resolve(root);
   const lookupFor =
     (rel: string): FileLookup =>
     async (suffix) => {

@@ -11,8 +11,7 @@ import {
   todos,
   weather,
 } from "@daemon/app";
-import { autoDetectLocationAtStartup } from "@daemon/services/geo-detect";
-import { gateOnActivity } from "@daemon/services/idle-gate";
+import { autoDetectLocationAtStartup, gateOnActivity } from "@daemon/services";
 
 // Bind loopback only: the daemon is the machine's native trust boundary and must
 // never be reachable from the LAN (see ARCHITECTURE.md invariants).

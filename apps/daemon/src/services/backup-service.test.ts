@@ -279,3 +279,33 @@ test("a corrupt newest backup is not offered for restore", async () => {
     await rm(fresh, { recursive: true, force: true });
   }
 });
+
+test("a future-dated backup name cannot pin a slot: it ranks by its modification time", async () => {
+  await mkdir(bk, { recursive: true });
+  const future = "config-2099-01-01T00-00-00-000Z.json";
+  await writeFile(join(bk, future), JSON.stringify({ format: "portyx-config", config: {} }));
+  const s = service(3);
+  for (let n = 1; n <= 5; n++) {
+    await addShortcut(n);
+    await s.run();
+  }
+  const files = await names();
+  expect(files).toHaveLength(3);
+  expect(files).not.toContain(future);
+});
+
+test("a pattern-matching file that does not parse is not counted, rotated or replaced", async () => {
+  await mkdir(bk, { recursive: true });
+  const junk = "config-2020-01-01T00-00-00-000Z.json";
+  await writeFile(join(bk, junk), "not json at all");
+  const s = service(2);
+  for (let n = 1; n <= 4; n++) {
+    await addShortcut(n);
+    await s.run();
+  }
+  const status = await s.status();
+  expect(status.count).toBe(2);
+  // Two real backups kept, and the unparseable file is left as it was.
+  expect(await names()).toHaveLength(3);
+  expect(await readFile(join(bk, junk), "utf8")).toBe("not json at all");
+});

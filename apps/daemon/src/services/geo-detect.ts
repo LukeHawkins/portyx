@@ -7,6 +7,16 @@ interface IpLookupResponse {
   longitude: number;
 }
 
+/**
+ * Whether a fresh config turns on IP auto-detect (`location.auto`). The one place to
+ * flip the default; `defaultConfig()` reads it. Off (owner, 2026-11-03): a fresh
+ * install makes no IP lookup until the user clicks "Detect my location".
+ */
+export const LOCATION_AUTO_DEFAULT = false;
+
+/** Round a coordinate to 2 decimals (about 1 km) before it is stored or exported. */
+const round2 = (n: number): number => Math.round(n * 100) / 100;
+
 /** HTTPS, free, no key. The fields used are `success`, `city`, `latitude`, `longitude`. */
 export const IP_LOOKUP_URL = "https://ipwho.is/?fields=success,city,latitude,longitude";
 
@@ -39,7 +49,7 @@ export async function detectLocationByIp(
     ) {
       return null;
     }
-    return { lat: data.latitude, lon: data.longitude, label: data.city };
+    return { lat: round2(data.latitude), lon: round2(data.longitude), label: data.city };
   } catch {
     return null;
   }

@@ -60,7 +60,8 @@ export interface OptimisedWallpaper {
 }
 
 /** Absolute path of macOS `sips`: a bare name would resolve through the daemon's PATH. */
-export const SIPS_BIN = "/usr/bin/sips";
+export { SIPS_BIN } from "./macos-tools";
+import { SIPS_BIN } from "./macos-tools";
 /** Kill a conversion that runs longer than this. */
 const SIPS_TIMEOUT_MS = 30_000;
 
@@ -144,13 +145,32 @@ export class WallpaperStore {
     if (!dir) return { dir: null, wallpapers: [], error: null };
     try {
       const entries = await readdir(dir, { withFileTypes: true });
-      const wallpapers = entries
-        .filter((e) => e.isFile() && SUPPORTED.has(extname(e.name).toLowerCase()))
-        .map((e) => e.name)
-        .sort((a, b) => a.localeCompare(b));
+      // Listing and serving agree on symlinks: a link is listed (and served) only when its
+      // real target is a supported image file directly inside the folder's real path.
+      const realDir = entries.some((e) => e.isSymbolicLink()) ? await realpath(dir) : dir;
+      const names: string[] = [];
+      for (const e of entries) {
+        if (!SUPPORTED.has(extname(e.name).toLowerCase())) continue;
+        if (e.isFile()) names.push(e.name);
+        else if (e.isSymbolicLink() && (await this.linksInside(realDir, join(dir, e.name)))) {
+          names.push(e.name);
+        }
+      }
+      const wallpapers = names.sort((a, b) => a.localeCompare(b));
       return { dir, wallpapers, error: null };
     } catch (err) {
       return { dir, wallpapers: [], error: classifyDirError(err) };
+    }
+  }
+
+  /** True when the symlink `path` resolves to a supported file directly inside `realDir`. */
+  private async linksInside(realDir: string, path: string): Promise<boolean> {
+    try {
+      const real = await realpath(path);
+      if (dirname(real) !== realDir || !SUPPORTED.has(extname(real).toLowerCase())) return false;
+      return (await stat(real)).isFile();
+    } catch {
+      return false; // Dangling or unreadable link.
     }
   }
 

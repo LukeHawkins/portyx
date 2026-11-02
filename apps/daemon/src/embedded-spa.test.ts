@@ -96,3 +96,12 @@ test("a missing hashed asset is a 404, not index.html under the immutable header
   expect(res.status).toBe(404);
   expect(res.headers.get("cache-control")).toBeNull();
 });
+
+test("a PORTYX_WEB_DIST path with a trailing slash still serves files", async () => {
+  const app = createApp(new ConfigStore(join(dir, "cfg")), new EventBus(), {
+    webDist: `${dir}/`,
+  });
+  const res = await app.request("/assets/index-abc.js");
+  expect(res.status).toBe(200);
+  expect(await res.text()).toContain("console.log");
+});

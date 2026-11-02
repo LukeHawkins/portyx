@@ -46,3 +46,10 @@ test("validateServicePatch accepts name, group, or both; rejects unknown fields 
   expect(() => validateServicePatch({})).toThrow(/at least one of/);
   expect(() => validateServicePatch({ name: "x", extra: 1 })).toThrow(/unknown service field/);
 });
+
+test("service name and group are capped at 200 characters", () => {
+  const long = "x".repeat(201);
+  expect(() => validateServiceCreate({ port: 3000, name: long })).toThrow(/at most 200/);
+  expect(() => validateServiceCreate({ port: 3000, group: long })).toThrow(/at most 200/);
+  expect(validateServiceCreate({ port: 3000, name: "x".repeat(200) }).name).toHaveLength(200);
+});

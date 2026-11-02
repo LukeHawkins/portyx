@@ -1,4 +1,4 @@
-import type { GeoLocation, WeatherResponse, WeatherState } from "@shared";
+import type { GeoLocation, LocationSearchResult, WeatherResponse, WeatherState } from "@shared";
 import type { ConfigStore } from "./config-store";
 import type { EventBus } from "./event-bus";
 import { PollLoop } from "./poll-loop";
@@ -146,6 +146,7 @@ export class WeatherService {
   private lastLocationKey = "";
   private intervalMs = DEFAULT_INTERVAL_MS;
   private readonly loop: PollLoop;
+  private started = false;
 
   constructor(store: ConfigStore, bus: EventBus, options: WeatherServiceOptions = {}) {
     this.store = store;
@@ -153,6 +154,14 @@ export class WeatherService {
     this.fetchFn = options.fetchFn ?? defaultFetchWeather;
     this.fixedInterval = options.intervalMs;
     this.loop = new PollLoop({ tick: () => this.refresh(), intervalMs: () => this.intervalMs });
+    // Any location change (startup auto-detect, PATCH, import, restore, live config.json
+    // edit) goes through the settings-change path: refetch now, not at the next interval.
+    store.onSettingsChange((prev, next) => {
+      const a = prev.location;
+      const b = next.location;
+      if (!this.started || (a.lat === b.lat && a.lon === b.lon)) return;
+      void this.refresh().catch(() => {});
+    });
   }
 
   /** The latest snapshot — what a freshly-connected SSE client / GET is given. */
@@ -162,11 +171,13 @@ export class WeatherService {
 
   /** Begin the refresh loop (immediate first fetch). Idempotent; cycles never overlap. */
   start(): void {
+    this.started = true;
     this.loop.start();
   }
 
   /** Stop the refresh loop and release the pending timer. */
   stop(): void {
+    this.started = false;
     this.loop.stop();
   }
 
@@ -185,6 +196,10 @@ export class WeatherService {
 
     try {
       const data = await this.fetchFn(lat, lon);
+      // The location moved while this fetch ran: the result is for the old place.
+      // The change already queued its own refresh, so drop this one.
+      const now = (await this.store.read()).settings.location;
+      if (`${now.lat},${now.lon}` !== locationKey) return { weather: this.snapshot };
       const next: WeatherResponse = { ...data, location: label, updatedAt: Date.now() };
       this.snapshot = next;
       this.lastLocationKey = locationKey;
@@ -205,33 +220,83 @@ export class WeatherService {
 
 const GEOCODING_BASE = "https://geocoding-api.open-meteo.com/v1/search";
 
+/** Abort a place search that takes longer than this. */
+export const GEOCODE_TIMEOUT_MS = 5_000;
+
+/** Most candidates one place search returns. */
+export const GEOCODE_MAX_RESULTS = 8;
+
+const GEOCODE_CACHE_MAX = 100;
+const GEOCODE_CACHE_TTL_MS = 600_000;
+
 interface GeocodingResult {
   results?: Array<{
     latitude: number;
     longitude: number;
     name: string;
-    country: string;
+    admin1?: string;
+    country?: string;
   }>;
 }
 
+const geocodeCache = new Map<string, { at: number; results: LocationSearchResult[] }>();
+
+/** Test hook: forget every cached search. */
+export function clearGeocodeCache(): void {
+  geocodeCache.clear();
+}
+
+const round2 = (n: number): number => Math.round(n * 100) / 100;
+
 /**
- * Resolve a place name to coordinates using the Open-Meteo Geocoding API
- * (same provider as weather, no API key required). Returns the best match as a
- * `GeoLocation`, or `null` if nothing was found or the request failed.
+ * Search places by name with the Open-Meteo Geocoding API (HTTPS, no key). Returns up
+ * to 8 candidates labelled "City, Region, Country", coordinates rounded to 2 decimals.
+ * Throws on a network error, timeout or bad response; the caller decides how to report it.
+ * Results are cached in memory for a short time. The query is never logged.
+ */
+export async function searchLocations(query: string): Promise<LocationSearchResult[]> {
+  const key = query.toLowerCase();
+  const hit = geocodeCache.get(key);
+  if (hit && Date.now() - hit.at < GEOCODE_CACHE_TTL_MS) return hit.results;
+  const url = new URL(GEOCODING_BASE);
+  url.searchParams.set("name", query);
+  url.searchParams.set("count", String(GEOCODE_MAX_RESULTS));
+  url.searchParams.set("language", "en");
+  url.searchParams.set("format", "json");
+  const res = await fetch(url.toString(), { signal: AbortSignal.timeout(GEOCODE_TIMEOUT_MS) });
+  if (!res.ok) throw new Error(`Geocoding responded ${res.status}`);
+  const data = (await res.json()) as GeocodingResult;
+  const results: LocationSearchResult[] = [];
+  for (const r of data.results ?? []) {
+    if (typeof r.latitude !== "number" || typeof r.longitude !== "number" || !r.name) continue;
+    const parts: string[] = [r.name];
+    for (const part of [r.admin1, r.country]) {
+      if (part && !parts.includes(part)) parts.push(part);
+    }
+    results.push({
+      label: parts.join(", "),
+      lat: round2(r.latitude),
+      lon: round2(r.longitude),
+      ...(r.country ? { country: r.country } : {}),
+    });
+    if (results.length >= GEOCODE_MAX_RESULTS) break;
+  }
+  if (geocodeCache.size >= GEOCODE_CACHE_MAX) {
+    const oldest = geocodeCache.keys().next().value;
+    if (oldest !== undefined) geocodeCache.delete(oldest);
+  }
+  geocodeCache.set(key, { at: Date.now(), results });
+  return results;
+}
+
+/**
+ * Resolve a place name to its best match as a `GeoLocation`, or `null` if nothing was
+ * found or the request failed.
  */
 export async function geocodeLocation(query: string): Promise<GeoLocation | null> {
   try {
-    const url = new URL(GEOCODING_BASE);
-    url.searchParams.set("name", query);
-    url.searchParams.set("count", "1");
-    url.searchParams.set("language", "en");
-    url.searchParams.set("format", "json");
-    const res = await fetch(url.toString());
-    if (!res.ok) return null;
-    const data = (await res.json()) as GeocodingResult;
-    const r = data.results?.[0];
-    if (!r) return null;
-    return { lat: r.latitude, lon: r.longitude, label: `${r.name}, ${r.country}` };
+    const [r] = await searchLocations(query);
+    return r ? { lat: r.lat, lon: r.lon, label: r.label } : null;
   } catch {
     return null;
   }

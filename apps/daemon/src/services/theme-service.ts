@@ -1,9 +1,11 @@
 import { createHash } from "node:crypto";
-import { open, stat } from "node:fs/promises";
+import { constants } from "node:fs";
+import { open, realpath } from "node:fs/promises";
 import { homedir } from "node:os";
-import { join, resolve } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import { THEME_FILE, THEME_MAX_BYTES, type ThemeState } from "@shared";
 import { DirWatch } from "./dir-watch";
+import { createMutex, type Mutex } from "./mutex";
 
 /** Default rice folder: `~/.config/portyx/`. Overridable with `PORTYX_RICE_DIR`. */
 export function defaultRiceDir(): string {
@@ -39,6 +41,14 @@ export class ThemeService {
   private stateNow: ThemeState;
   private cssNow = "";
   private readonly listeners = new Set<(state: ThemeState) => void>();
+  // Reloads run one at a time, in call order: a slow older read can never overwrite the
+  // state of a newer one.
+  private readonly reloadLock: Mutex = createMutex();
+  // When `theme.css` is a symlink (dotfile managers such as stow), its target may live in
+  // another folder. A second watcher follows the resolved target.
+  private targetWatch: DirWatch | null = null;
+  private targetPath: string | null = null;
+  private running = false;
 
   constructor(options: ThemeServiceOptions = {}) {
     this.dir = resolve(options.dir ?? defaultRiceDir());
@@ -55,13 +65,18 @@ export class ThemeService {
 
   /** Load once, then watch. Idempotent. */
   start(): void {
+    this.running = true;
     this.watch.start();
     void this.reload().catch(() => {});
   }
 
   /** Release the watcher and cancel a pending reload. */
   stop(): void {
+    this.running = false;
     this.watch.stop();
+    this.targetWatch?.stop();
+    this.targetWatch = null;
+    this.targetPath = null;
     if (this.timer) clearTimeout(this.timer);
     this.timer = null;
   }
@@ -88,7 +103,12 @@ export class ThemeService {
   }
 
   /** Read the file now; notify listeners when the served state changed. Never rejects on I/O. */
-  async reload(): Promise<void> {
+  reload(): Promise<void> {
+    return this.reloadLock(() => this.runReload());
+  }
+
+  private async runReload(): Promise<void> {
+    await this.followTarget();
     const { state, css } = await this.readFile();
     const first = !this.loaded;
     const changed = JSON.stringify(state) !== JSON.stringify(this.stateNow);
@@ -96,6 +116,26 @@ export class ThemeService {
     this.stateNow = state;
     this.cssNow = css;
     if (changed && !first) for (const listener of this.listeners) listener(state);
+  }
+
+  /** Watch the folder of a symlinked `theme.css` target (and stop when it is not a link). */
+  private async followTarget(): Promise<void> {
+    if (!this.running) return;
+    let target: string | null = null;
+    try {
+      const real = await realpath(this.path);
+      if (real !== this.path && dirname(real) !== this.dir) target = real;
+    } catch {
+      // Missing or dangling: nothing to follow.
+    }
+    if (target === this.targetPath) return;
+    this.targetWatch?.stop();
+    this.targetWatch = null;
+    this.targetPath = target;
+    if (target) {
+      this.targetWatch = new DirWatch(dirname(target), [basename(target)], () => this.schedule());
+      this.targetWatch.start();
+    }
   }
 
   private async readFile(): Promise<{ state: ThemeState; css: string }> {
@@ -106,14 +146,15 @@ export class ThemeService {
       css: "",
     });
     try {
-      const info = await stat(this.path);
-      // A directory or a FIFO must never be opened: a FIFO would block the read.
-      if (!info.isFile()) return refuse("theme.css is not a regular file");
-      if (info.size > THEME_MAX_BYTES) {
-        return refuse(`theme.css is larger than ${THEME_MAX_BYTES} bytes`);
-      }
-      const handle = await open(this.path, "r");
+      // O_NONBLOCK: opening a FIFO must not wait for a writer. Check the kind and size on the
+      // open handle (fstat), so the file cannot be swapped between the check and the read.
+      const handle = await open(this.path, constants.O_RDONLY | constants.O_NONBLOCK);
       try {
+        const info = await handle.stat();
+        if (!info.isFile()) return refuse("theme.css is not a regular file");
+        if (info.size > THEME_MAX_BYTES) {
+          return refuse(`theme.css is larger than ${THEME_MAX_BYTES} bytes`);
+        }
         // Read one byte past the limit: the file may have grown since the stat.
         const buffer = Buffer.alloc(THEME_MAX_BYTES + 1);
         const { bytesRead } = await handle.read(buffer, 0, buffer.length, 0);

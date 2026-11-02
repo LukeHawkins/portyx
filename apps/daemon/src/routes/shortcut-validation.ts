@@ -1,7 +1,7 @@
 import type { ShortcutInput, ShortcutPatch } from "@daemon/services";
 import { LaunchError, launchArgs } from "@daemon/services";
 import type { ShortcutKind } from "@shared";
-import { ValidationError } from "./config-validation";
+import { assertTextLength, ValidationError } from "./config-validation";
 
 function isObject(v: unknown): v is Record<string, unknown> {
   return typeof v === "object" && v !== null && !Array.isArray(v);
@@ -25,6 +25,11 @@ function validateNonEmpty(field: string, value: unknown): string {
   return value.trim();
 }
 
+/** A non-empty, trimmed label of at most `TEXT_MAX` characters (name, category). */
+function validateLabel(field: string, value: unknown): string {
+  return assertTextLength(validateNonEmpty(field, value), field);
+}
+
 /** `icon` names a bundled glyph: `si:<slug>` (Simple Icons) or `lucide:<name>`. */
 const ICON_NAME = /^(si|lucide):[A-Za-z0-9-]+$/;
 
@@ -37,7 +42,7 @@ function validateIconName(value: unknown): string {
 }
 
 /** `iconUrl` must be an http(s) URL (the daemon fetches it, so no other scheme). */
-function validateIconUrl(value: unknown): string {
+export function validateIconUrl(value: unknown): string {
   const raw = validateNonEmpty("iconUrl", value);
   let url: URL;
   try {
@@ -90,7 +95,7 @@ export function validateShortcutCreate(body: unknown): ShortcutInput {
         target = validateNonEmpty("target", body.target);
         break;
       case "name":
-        name = validateNonEmpty("name", body.name);
+        name = validateLabel("name", body.name);
         break;
       case "iconUrl":
         iconUrl = validateIconUrl(body.iconUrl);
@@ -99,7 +104,7 @@ export function validateShortcutCreate(body: unknown): ShortcutInput {
         icon = validateIconName(body.icon);
         break;
       case "category":
-        category = validateNonEmpty("category", body.category);
+        category = validateLabel("category", body.category);
         break;
       case "pinned":
         if (typeof body.pinned !== "boolean") throw new ValidationError("pinned must be a boolean");
@@ -141,14 +146,14 @@ export function validateShortcutPatch(body: unknown): ShortcutPatch {
         patch.target = validateNonEmpty("target", body.target);
         break;
       case "category":
-        patch.category = validateNonEmpty("category", body.category);
+        patch.category = validateLabel("category", body.category);
         break;
       case "pinned":
         if (typeof body.pinned !== "boolean") throw new ValidationError("pinned must be a boolean");
         patch.pinned = body.pinned;
         break;
       case "name":
-        patch.name = body.name === null ? null : validateNonEmpty("name", body.name);
+        patch.name = body.name === null ? null : validateLabel("name", body.name);
         break;
       case "iconUrl":
         patch.iconUrl = body.iconUrl === null ? null : validateIconUrl(body.iconUrl);

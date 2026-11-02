@@ -1,5 +1,5 @@
 import type { ServicePatchInput, ServicePinInput } from "@daemon/services";
-import { ValidationError } from "./config-validation";
+import { assertTextLength, ValidationError } from "./config-validation";
 
 function isObject(v: unknown): v is Record<string, unknown> {
   return typeof v === "object" && v !== null && !Array.isArray(v);
@@ -19,7 +19,7 @@ function validateName(value: unknown): string {
   if (typeof value !== "string" || value.trim() === "") {
     throw new ValidationError("name must be a non-empty string");
   }
-  return value.trim();
+  return assertTextLength(value.trim(), "name");
 }
 
 /** Validate an optional group name: a non-empty string, trimmed, when present. */
@@ -27,7 +27,7 @@ function validateGroup(value: unknown): string {
   if (typeof value !== "string" || value.trim() === "") {
     throw new ValidationError("group must be a non-empty string");
   }
-  return value.trim();
+  return assertTextLength(value.trim(), "group");
 }
 
 /**

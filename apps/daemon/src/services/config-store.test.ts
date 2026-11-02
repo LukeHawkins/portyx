@@ -335,7 +335,12 @@ test("patchSettings merges background field-by-field and sets wallpapersDir", as
   const store = new ConfigStore(dir);
   await store.patchSettings({ background: { mode: "color" }, wallpapersDir: "/tmp/x" });
   const { settings } = await store.patchSettings({ background: { color: "#ffffff" } });
-  expect(settings.background).toEqual({ ...DEFAULT_BACKGROUND, mode: "color", color: "#ffffff" });
+  expect(settings.background).toEqual({
+    ...DEFAULT_BACKGROUND,
+    lightGradient: "mist",
+    mode: "color",
+    color: "#ffffff",
+  });
   expect(settings.wallpapersDir).toBe("/tmp/x");
 });
 
@@ -357,9 +362,9 @@ test("read() replaces an invalid persisted background field with its default", a
   expect((await new ConfigStore(dir).read()).settings.background).toEqual(DEFAULT_BACKGROUND);
 });
 
-test("an existing location without auto stays manual; a fresh config auto-detects", async () => {
-  // Fresh: no file on disk → defaults → auto-detect on.
-  expect((await new ConfigStore(dir).read()).settings.location.auto).toBe(true);
+test("an existing location without auto stays manual; a fresh config does not auto-detect", async () => {
+  // Fresh: no file on disk → defaults → auto-detect is opt-in (off).
+  expect((await new ConfigStore(dir).read()).settings.location.auto).toBe(false);
   // Existing config written before the auto flag existed: must not gain auto-detect.
   const legacy = defaultConfig();
   const { auto: _omit, ...manual } = legacy.settings.location;

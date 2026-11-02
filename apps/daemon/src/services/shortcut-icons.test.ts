@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
+import { createHash } from "node:crypto";
 import { mkdtemp, readdir, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -284,4 +285,118 @@ test("the cache folder is 0700 and cached files are 0600", async () => {
   await icons.ensure("https://site.com");
   expect((await stat(sub)).mode & 0o777).toBe(0o700);
   for (const f of await readdir(sub)) expect((await stat(join(sub, f))).mode & 0o777).toBe(0o600);
+});
+
+test("publicOnly targets on loopback or private hosts are never fetched or indexed", async () => {
+  const fetched: string[] = [];
+  const fetcher = (async (input: string | URL | Request) => {
+    fetched.push(String(input));
+    return pageWithIcon("/i.png")();
+  }) as typeof fetch;
+  const dns = async (h: string) =>
+    h === "evil.test" ? ["10.0.0.5"] : h === "localhost" ? ["127.0.0.1"] : ["93.184.216.34"];
+  const icons = new ShortcutIcons(dir, fetcher, dns);
+  const targets = [
+    "http://127.0.0.1:8080",
+    "http://localhost:3000",
+    "http://192.168.1.1",
+    "http://100.100.1.1",
+    "https://evil.test",
+  ];
+  await icons.warmBatch({
+    pageUrls: targets,
+    overrides: [{ iconUrl: "http://169.254.169.254/i.png" }],
+    publicOnly: new Set([...targets, "http://169.254.169.254/i.png"]),
+  });
+  expect(fetched).toEqual([]);
+  for (const t of targets) expect(await icons.has(t)).toBe(false);
+});
+
+test("a publicOnly page that redirects to a public name resolving private is not fetched", async () => {
+  const fetched: string[] = [];
+  const dns = async () => ["127.0.0.1"];
+  const icons = new ShortcutIcons(
+    dir,
+    (async (input: string | URL | Request) => {
+      fetched.push(String(input));
+      return html("<title>x</title>");
+    }) as typeof fetch,
+    dns,
+  );
+  await icons.warmBatch({
+    pageUrls: ["https://rebind.test"],
+    overrides: [],
+    publicOnly: new Set(["https://rebind.test"]),
+  });
+  expect(fetched).toEqual([]);
+});
+
+test("without publicOnly the owner's own localhost shortcut is still warmed", async () => {
+  const icons = new ShortcutIcons(
+    dir,
+    fetchFrom({
+      "http://localhost:3000": pageWithIcon("/i.png"),
+      "http://localhost:3000/i.png": png,
+    }),
+  );
+  await icons.warmBatch({ pageUrls: ["http://localhost:3000"], overrides: [] });
+  expect((await icons.resolve("http://localhost:3000")).iconHash).toBeDefined();
+});
+
+test("a publicOnly public page is fetched normally", async () => {
+  const icons = new ShortcutIcons(
+    dir,
+    fetchFrom({ "https://site.com": pageWithIcon("/i.png"), "https://site.com/i.png": png }),
+    publicDns,
+  );
+  await icons.warmBatch({
+    pageUrls: ["https://site.com"],
+    overrides: [],
+    publicOnly: new Set(["https://site.com"]),
+  });
+  expect((await icons.resolve("https://site.com")).iconHash).toBeDefined();
+});
+
+test("an older warmBatch never prunes an entry a newer one fetched", async () => {
+  let releaseA: () => void = () => {};
+  const gate = new Promise<void>((r) => {
+    releaseA = r;
+  });
+  let first = true;
+  const fetcher = (async (input: string | URL | Request) => {
+    const url = String(input);
+    if (first) {
+      first = false;
+      await gate; // only the older batch's first fetch is slow
+    }
+    return html(`<title>${url}</title>`);
+  }) as typeof fetch;
+  const icons = new ShortcutIcons(dir, fetcher, publicDns);
+  const older = icons.warmBatch({ pageUrls: ["https://a.test"], overrides: [] });
+  const newer = icons.warmBatch({ pageUrls: ["https://a.test", "https://b.test"], overrides: [] });
+  await Bun.sleep(50); // an unserialised newer batch fetches and commits `b` meanwhile
+  releaseA();
+  await Promise.all([older, newer]);
+  expect(await icons.has("https://b.test")).toBe(true);
+  expect(await icons.has("https://a.test")).toBe(true);
+});
+
+test("index entries cached before SVG was refused are dropped on load", async () => {
+  const url = "https://old.test";
+  const hash = createHash("sha1").update(url).digest("hex");
+  await writeFile(join(dir, `${hash}.svg`), "<svg/>");
+  await writeFile(
+    join(dir, "index.json"),
+    JSON.stringify({
+      [hash]: { title: "Old", icon: { ext: "svg", contentType: "image/svg+xml" } },
+    }),
+  );
+  const icons = new ShortcutIcons(
+    dir,
+    fetchFrom({ [url]: () => html("<title>New</title>") }),
+    publicDns,
+  );
+  expect(await icons.has(url)).toBe(false);
+  await icons.warmBatch({ pageUrls: [url], overrides: [] });
+  expect((await icons.resolve(url)).title).toBe("New");
 });

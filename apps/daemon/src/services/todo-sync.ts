@@ -10,6 +10,15 @@ import {
 } from "./reminders";
 import type { TodoPatch, TodoStore } from "./todo-store";
 
+/** Consecutive Reminders failures before the sync mode turns to "unavailable". */
+const FAILURES_BEFORE_UNAVAILABLE = 3;
+
+/** An error that proves macOS refused Reminders access (no need to wait for repeats). */
+function isAccessDenied(err: unknown): boolean {
+  const text = err instanceof Error ? err.message : "";
+  return /-1743|not authori[sz]ed|not allowed/i.test(text);
+}
+
 /** Reminders changes rarely and is slow to query, so poll it gently (vs the 2–5s hot loops). */
 const DEFAULT_POLL_MS = 60_000;
 
@@ -46,6 +55,9 @@ export class TodoSync {
   private readonly loop: PollLoop;
   // Serializes every osascript-touching op (write-throughs + the poll/reconcile).
   private readonly remote: Mutex = createMutex();
+  // Reminders health, from the last calls. Starts optimistic; the first pull settles it.
+  private failures = 0;
+  private denied = false;
 
   constructor(store: TodoStore, bus: EventBus, options: TodoSyncOptions = {}) {
     this.store = store;
@@ -61,7 +73,27 @@ export class TodoSync {
 
   /** The current snapshot — what a fresh GET / SSE-connect is given (a cached store read). */
   async snapshot(): Promise<TodosResponse> {
-    return { todos: await this.store.read() };
+    return { todos: await this.store.read(), sync: this.syncMode() };
+  }
+
+  /** local: Reminders is turned off. unavailable: denied or failing. reminders: working. */
+  syncMode(): NonNullable<TodosResponse["sync"]> {
+    if (remindersDisabled()) return "local";
+    if (this.denied || this.failures >= FAILURES_BEFORE_UNAVAILABLE) return "unavailable";
+    return "reminders";
+  }
+
+  /** Record one Reminders call result. Publishes a fresh snapshot when the mode changes. */
+  private async noteRemote(err?: unknown): Promise<void> {
+    const before = this.syncMode();
+    if (err === undefined) {
+      this.failures = 0;
+      this.denied = false;
+    } else {
+      this.failures++;
+      if (isAccessDenied(err)) this.denied = true;
+    }
+    if (this.syncMode() !== before) this.publish(await this.store.read());
   }
 
   /** Begin the poll loop (immediate first pull). Idempotent; cycles never overlap. */
@@ -81,7 +113,7 @@ export class TodoSync {
     const { todos, item } = await this.store.add(title);
     this.publish(todos);
     this.queueSync(item.id);
-    return { todos };
+    return { todos, sync: this.syncMode() };
   }
 
   /** Toggle/edit a to-do: optimistic local update + SSE, then queue the write-through. */
@@ -90,7 +122,7 @@ export class TodoSync {
     if (!todos) return null;
     this.publish(todos);
     this.queueSync(id);
-    return { todos };
+    return { todos, sync: this.syncMode() };
   }
 
   /** Remove a to-do: optimistic local delete + SSE, then queue the delete to Reminders. */
@@ -101,7 +133,7 @@ export class TodoSync {
     if (!todos) return null;
     this.publish(todos);
     if (existing.reminderId) this.queueDelete(existing.reminderId);
-    return { todos };
+    return { todos, sync: this.syncMode() };
   }
 
   /** Force an immediate pull from Reminders (the `POST /refresh` route), then snapshot. */
@@ -112,7 +144,7 @@ export class TodoSync {
   }
 
   private publish(todos: TodoItem[]): void {
-    this.bus.publish({ type: "todos", data: { todos } });
+    this.bus.publish({ type: "todos", data: { todos, sync: this.syncMode() } });
   }
 
   /** Enqueue a single item's current state to be written through to Reminders. */
@@ -171,11 +203,13 @@ export class TodoSync {
         await this.probes.setTitle(item.reminderId, title);
       }
       const synced = await this.store.markSynced(id, { title, completed });
+      await this.noteRemote();
       this.publish(synced);
       // If a concurrent edit landed mid-sync, markSynced conservatively leaves
       // pending set. Re-queue immediately so the edit syncs without waiting 60 s.
       if (synced.some((t) => t.id === id && t.pending)) this.queueSync(id);
-    } catch {
+    } catch (err) {
+      await this.noteRemote(err);
       this.publish(await this.store.markError(id));
     }
   }
@@ -185,9 +219,12 @@ export class TodoSync {
     let records: ReminderRecord[];
     try {
       records = await this.probes.list(this.listName);
-    } catch {
-      return; // bridge unavailable / TCC-denied — keep the local cache as-is
+    } catch (err) {
+      // Bridge unavailable / TCC-denied: keep the local cache as-is, and tell the tile.
+      await this.noteRemote(err);
+      return;
     }
+    await this.noteRemote();
     const { todos, changed } = await this.store.reconcile(records);
     if (changed) this.publish(todos);
     // Self-healing retry: anything still awaiting a write-through gets re-queued.

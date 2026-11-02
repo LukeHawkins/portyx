@@ -131,6 +131,32 @@ test("isPrivateAddress covers loopback, link-local, private and mapped forms", (
   ]) {
     expect(isPrivateAddress(a)).toBe(true);
   }
+  for (const a of [
+    "100.64.0.1", // Tailscale CGNAT
+    "100.127.255.255",
+    "198.18.0.1",
+    "198.19.255.255",
+    "192.0.0.8",
+    "224.0.0.1",
+    "239.255.255.250",
+    "240.0.0.1",
+    "255.255.255.255",
+    "2002:c0a8:101::1", // 6to4
+    "64:ff9b:1::1", // local-use NAT64
+    "ff02::1",
+  ]) {
+    expect(isPrivateAddress(a)).toBe(true);
+  }
+  for (const a of [
+    "100.63.255.255",
+    "100.128.0.1",
+    "198.17.0.1",
+    "198.20.0.1",
+    "192.0.1.1",
+    "223.255.255.255",
+  ]) {
+    expect(isPrivateAddress(a)).toBe(false);
+  }
   for (const a of ["8.8.8.8", "172.32.0.1", "172.15.0.1", "93.184.216.34", "2606:4700::1111"]) {
     expect(isPrivateAddress(a)).toBe(false);
   }

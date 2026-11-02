@@ -1,6 +1,7 @@
 import { ValidationError, validateSettingsPatch } from "@daemon/routes/config-validation";
 import type { BackupService, ConfigStore, EventBus } from "@daemon/services";
 import { detectLocationByIp } from "@daemon/services";
+import { probeWritableDir } from "@daemon/services/config-store";
 import {
   CONFIG_EXPORT_FORMAT,
   CONFIG_EXPORT_VERSION,
@@ -11,7 +12,8 @@ import {
 } from "@shared";
 import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
-import { validateConfigExport } from "./config-import-validation";
+import { validateConfigExport, validateLiveConfig } from "./config-import-validation";
+import { registerHealthWarnings } from "./health";
 
 /** Import bodies above this are refused (a real config is a few KB). */
 const IMPORT_MAX_BYTES = 1024 * 1024;
@@ -32,10 +34,17 @@ export function configRoutes(
   afterReplace: () => Promise<void>,
   wallpaperNames: () => Promise<string[]>,
 ): Hono {
+  // Outside edits of config.json follow the import rules, and health reports the store's warnings.
+  store.setExternalValidator(validateLiveConfig);
+  registerHealthWarnings(async () => {
+    await store.read();
+    return store.warnings;
+  });
+
   /**
    * Replace the whole document through the store mutex and tell every tab. The backup
-   * and wallpapers folders stay this Mac's own (`backupDir` and `wallpapersDir` are never
-   * taken from a file; `wallpaper` survives only if it exists in this Mac's folder). `onlyIfFresh`
+   * and wallpapers folders and the AI gateway stay this Mac's own (`backupDir`, `wallpapersDir`
+   * and `gateway` are never taken from a file, so a file cannot repoint the AI token; `wallpaper` survives only if it exists in this Mac's folder). `onlyIfFresh`
    * makes the freshness check and the write one atomic step. Resolves to `null` when
    * refused.
    */
@@ -60,6 +69,7 @@ export function configRoutes(
           ...incoming.settings,
           backupDir: current.settings.backupDir,
           wallpapersDir: current.settings.wallpapersDir,
+          gateway: current.settings.gateway,
           wallpaper,
         },
       };
@@ -160,6 +170,21 @@ export function configRoutes(
           return c.json({ error: err.message, code: "validation_failed" }, 400);
         }
         throw err;
+      }
+
+      if (typeof patch.backupDir === "string") {
+        try {
+          await probeWritableDir(patch.backupDir);
+        } catch {
+          return c.json(
+            {
+              error:
+                "The backup folder does not exist and cannot be created, or cannot be written.",
+              code: "validation_failed",
+            },
+            400,
+          );
+        }
       }
 
       const config = await store.patchSettings(patch);

@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, test } from "bun:test";
+import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -120,7 +120,7 @@ test("a service flipping offline pushes exactly one update", async () => {
     probe: async (port) => online.has(port),
     meta: async () => ({}),
   };
-  const monitor = new ServiceMonitor(store, bus, { probes });
+  const monitor = new ServiceMonitor(store, bus, { probes, discoverIntervalMs: 0 });
 
   await monitor.refresh();
   expect(events).toHaveLength(1);
@@ -142,7 +142,7 @@ test("HTTP meta is fetched once per online port and re-fetched after it drops", 
       return { title: "App" };
     },
   };
-  const monitor = new ServiceMonitor(store, bus, { probes });
+  const monitor = new ServiceMonitor(store, bus, { probes, discoverIntervalMs: 0 });
 
   await monitor.refresh();
   await monitor.refresh();
@@ -153,4 +153,56 @@ test("HTTP meta is fetched once per online port and re-fetched after it drops", 
   online.add(3000); // back → re-fetched
   await monitor.refresh();
   expect(fetched).toEqual([3000, 3000]);
+});
+
+test("http is true only for a port that answered the HTTP request", async () => {
+  const monitor = new ServiceMonitor(store, bus, {
+    probes: fakeProbes({
+      discovered: [
+        { port: 3000, command: "node" },
+        { port: 5432, command: "postgres" },
+      ],
+      online: [3000, 5432],
+      meta: { 3000: { http: true, title: "App" } },
+    }),
+  });
+  const services = await monitor.refresh();
+  expect(services.find((s) => s.port === 3000)?.http).toBe(true);
+  expect(services.find((s) => s.port === 5432)?.http).toBe(false);
+});
+
+test("lsof runs every 15 s while known and pinned ports are probed every scan", async () => {
+  let clock = 1_000_000;
+  const nowSpy = spyOn(Date, "now").mockImplementation(() => clock);
+  try {
+    let discovers = 0;
+    let probes = 0;
+    let listening: ListeningPort[] = [{ port: 3000, command: "node" }];
+    const probeSurface: ServiceProbes = {
+      discover: async () => {
+        discovers++;
+        return listening;
+      },
+      probe: async () => {
+        probes++;
+        return true;
+      },
+      meta: async () => ({}),
+    };
+    const monitor = new ServiceMonitor(store, bus, { probes: probeSurface, intervalMs: 5000 });
+    await monitor.refresh(); // t=0
+    listening = [...listening, { port: 4000, command: "vite" }];
+    for (const t of [5000, 10000]) {
+      clock = 1_000_000 + t;
+      const services = await monitor.refresh();
+      expect(services.map((s) => s.port)).toEqual([3000]); // 4000 not seen yet
+    }
+    expect(discovers).toBe(1);
+    expect(probes).toBe(3); // the known port is still probed every scan
+    clock = 1_000_000 + 15000;
+    expect((await monitor.refresh()).map((s) => s.port)).toEqual([3000, 4000]);
+    expect(discovers).toBe(2);
+  } finally {
+    nowSpy.mockRestore();
+  }
 });

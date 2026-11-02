@@ -1,5 +1,6 @@
 import { connect } from "node:net";
 import { boundedFetch, readBodyCapped, readHtmlCapped } from "./bounded-fetch";
+import { LSOF_BIN } from "./macos-tools";
 
 /**
  * The daemon's native localhost-probing primitives: what's listening (`lsof`),
@@ -22,6 +23,8 @@ export interface ServiceMeta {
   title?: string;
   /** Absolute favicon URL on the service's own origin, when one is found. */
   icon?: string;
+  /** True when the port answered the HTTP request (any status), so it is a web server. */
+  http?: boolean;
 }
 
 /**
@@ -83,7 +86,7 @@ export async function discoverListeningPorts(): Promise<ListeningPort[]> {
   try {
     // Absolute path: a PATH lookup would run whatever `lsof` an attacker-writable
     // PATH entry provides. The timeout kills a hung lsof; the cap bounds its output.
-    const proc = Bun.spawn(["/usr/sbin/lsof", "-iTCP", "-sTCP:LISTEN", "-P", "-n", "+c", "0"], {
+    const proc = Bun.spawn([LSOF_BIN, "-iTCP", "-sTCP:LISTEN", "-P", "-n", "+c", "0"], {
       stdout: "pipe",
       stderr: "ignore",
       timeout: LSOF_TIMEOUT_MS,
@@ -221,6 +224,25 @@ function* scanTags(html: string): Generator<Tag> {
   }
 }
 
+/** Separators that split a site name from a page tagline in a `<title>`. */
+const TITLE_SEPARATORS = [" · ", " | ", " - ", " – ", " — ", ": "];
+
+/**
+ * Cut a page title at its first separator and keep the first part (a tile name must be
+ * short): "GitHub · Change is constant. · GitHub" becomes "GitHub". A first part under
+ * 2 characters keeps the whole title.
+ */
+export function shortenTitle(title: string): string {
+  let cut = -1;
+  for (const sep of TITLE_SEPARATORS) {
+    const at = title.indexOf(sep);
+    if (at !== -1 && (cut === -1 || at < cut)) cut = at;
+  }
+  if (cut === -1) return title;
+  const first = title.slice(0, cut).trim();
+  return first.length >= 2 ? first : title;
+}
+
 /** Extract and trim the `<title>` text from an HTML document, if present. */
 export function extractTitle(html: string): string | undefined {
   for (const tag of scanTags(html)) {
@@ -228,7 +250,7 @@ export function extractTitle(html: string): string | undefined {
     const close = html.indexOf("<", tag.end);
     if (close === -1) return undefined;
     const title = html.slice(tag.end, close).trim();
-    return title ? title : undefined;
+    return title ? shortenTitle(title) : undefined;
   }
   return undefined;
 }
@@ -276,10 +298,10 @@ export async function fetchServiceMeta(port: number, timeoutMs = 1200): Promise<
     if (!(res.headers.get("content-type") ?? "").includes("text/html")) {
       // Drain the body so the socket is released, then bail — no HTML, no meta.
       await res.body?.cancel();
-      return {};
+      return { http: true };
     }
     const html = await readHtmlCapped(res);
-    return { title: extractTitle(html), icon: extractIcon(html, base) };
+    return { http: true, title: extractTitle(html), icon: extractIcon(html, base) };
   } catch {
     return {};
   } finally {

@@ -29,20 +29,35 @@ beforeEach(async () => {
     hostname: "127.0.0.1",
     async fetch(req) {
       const url = new URL(req.url);
-      seen.push({
-        path: url.pathname,
-        method: req.method,
-        headers: req.headers,
-        body: await req.text(),
-      });
+      const text = await req.text();
+      seen.push({ path: url.pathname, method: req.method, headers: req.headers, body: text });
+      const mode = text.includes('"mode":"fail"')
+        ? "fail"
+        : text.includes('"mode":"hang"')
+          ? "hang"
+          : text.includes('"mode":"text"')
+            ? "text"
+            : text.includes('"mode":"redirect"')
+              ? "redirect"
+              : "";
       if (url.pathname === "/v1/chat/completions") {
-        if (req.headers.get("x-mode") === "fail") return new Response("nope", { status: 429 });
+        if (mode === "fail") {
+          return Response.json({ error: "nope" }, { status: 429 });
+        }
+        if (mode === "text")
+          return new Response("<script>1</script>", { headers: { "content-type": "text/html" } });
+        if (mode === "redirect") {
+          return new Response(null, {
+            status: 307,
+            headers: { location: "http://example.invalid/x", "content-type": "application/json" },
+          });
+        }
         const enc = new TextEncoder();
         let timer: ReturnType<typeof setInterval> | undefined;
         const stream = new ReadableStream({
           start(controller) {
             controller.enqueue(enc.encode("data: one\n\n"));
-            if (req.headers.get("x-mode") === "hang") {
+            if (mode === "hang") {
               timer = setInterval(() => controller.enqueue(enc.encode(": ping\n\n")), 20);
             } else {
               setTimeout(() => {
@@ -174,6 +189,7 @@ test("the proxy adds the bearer token and strips incoming auth, cookie and hop h
     cookie: "sid=1",
     connection: "keep-alive",
     "x-keep": "yes",
+    accept: "text/event-stream",
   });
   expect(res.status).toBe(200);
   await res.text();
@@ -181,7 +197,8 @@ test("the proxy adds the bearer token and strips incoming auth, cookie and hop h
   const got = seen[0];
   expect(got?.headers.get("authorization")).toBe(`Bearer ${TOKEN}`);
   expect(got?.headers.get("cookie")).toBeNull();
-  expect(got?.headers.get("x-keep")).toBe("yes");
+  expect(got?.headers.get("x-keep")).toBeNull();
+  expect(got?.headers.get("accept")).toBe("text/event-stream");
   expect(got?.body).toBe('{"model":"sonnet"}');
   expect(got?.path).toBe("/v1/chat/completions");
 });
@@ -209,9 +226,9 @@ test("the proxy streams: the first frame arrives before upstream finishes", asyn
 
 test("the proxy passes the upstream status", async () => {
   await putToken({ token: TOKEN });
-  const res = await chat({ "x-mode": "fail" });
+  const res = await chat({}, '{"mode":"fail"}');
   expect(res.status).toBe(429);
-  expect(await res.text()).toBe("nope");
+  expect(await res.json()).toEqual({ error: "nope" });
 });
 
 test("the proxy returns 502 ai_upstream when the upstream is down", async () => {
@@ -278,8 +295,8 @@ test("a client disconnect aborts the upstream request", async () => {
     const controller = new AbortController();
     const res = await fetch(`http://127.0.0.1:${server.port}/api/ai/v1/chat/completions`, {
       method: "POST",
-      headers: { "content-type": "application/json", "x-mode": "hang" },
-      body: "{}",
+      headers: { "content-type": "application/json" },
+      body: '{"mode":"hang"}',
       signal: controller.signal,
     });
     const reader = (res.body as ReadableStream<Uint8Array>).getReader();
@@ -299,7 +316,7 @@ test("the token appears in no response body and no log line", async () => {
     const bodies: string[] = [];
     bodies.push(await (await putToken({ token: TOKEN })).text());
     bodies.push(await (await app.request("/api/ai/status")).text());
-    bodies.push(await (await chat({ "x-mode": "fail" })).text());
+    bodies.push(await (await chat({}, '{"mode":"fail"}')).text());
     bodies.push(await (await putToken({ token: 5 })).text());
     upstream.stop(true);
     bodies.push(await (await chat()).text());
@@ -308,4 +325,176 @@ test("the token appears in no response body and no log line", async () => {
   } finally {
     for (const spy of spies) spy.mockRestore();
   }
+});
+
+const BAD_TOKENS = ["abc\ndef", "abc\u00a0def", "abc\u200bdef", "abc def", "tok\u00e9n"];
+
+test("PUT refuses a token with a newline, NBSP, zero-width or non-ASCII character", async () => {
+  for (const token of BAD_TOKENS) {
+    const res = await putToken({ token });
+    expect(res.status).toBe(400);
+  }
+  expect(await tokens.get()).toBeNull();
+});
+
+test("a bad token in the file or the env is not used and never reaches a header or a log", async () => {
+  const spies = [spyOn(console, "log"), spyOn(console, "warn"), spyOn(console, "error")];
+  try {
+    await Bun.write(join(dir, "ai-token"), "bad\u200btoken\n");
+    process.env.PORTYX_AI_TOKEN = "env\u00a0token";
+    const res = await chat();
+    expect(res.status).toBe(503);
+    expect(seen).toHaveLength(0);
+    for (const spy of spies) expect(JSON.stringify(spy.mock.calls)).not.toContain("token");
+  } finally {
+    for (const spy of spies) spy.mockRestore();
+  }
+});
+
+test("an unhandled error logs the name and route only, and returns the repo error shape", async () => {
+  await putToken({ token: TOKEN });
+  const spies = [spyOn(console, "log"), spyOn(console, "warn"), spyOn(console, "error")];
+  try {
+    const throwing = createApp(config, new EventBus(), {
+      history: new HistoryStore(dir),
+      aiTokens: tokens,
+      aiFetch: (async () => {
+        throw new Error(`secret Bearer ${TOKEN}`);
+      }) as unknown as typeof fetch,
+    });
+    // The proxy catches fetch errors itself, so force one from the store instead.
+    spyOn(config, "read").mockRejectedValueOnce(new Error(`Bearer ${TOKEN}`));
+    const res = await throwing.request("/api/ai/status");
+    expect(res.status).toBe(500);
+    expect(await res.json()).toEqual({ error: "internal error", code: "internal_error" });
+    const logged = JSON.stringify(spies.map((spy) => spy.mock.calls));
+    expect(logged).not.toContain(TOKEN);
+    expect(logged).toContain("/api/ai/status");
+  } finally {
+    for (const spy of spies) spy.mockRestore();
+  }
+});
+
+test("PUT /api/ai/token has a small body limit, the proxy keeps 1 MB", async () => {
+  await putToken({ token: TOKEN });
+  const big = await putToken({ token: "a".repeat(9 * 1024) });
+  expect(big.status).toBe(413);
+  const ok = await chat({}, JSON.stringify({ pad: "a".repeat(512 * 1024) }));
+  expect(ok.status).toBe(200);
+  await ok.text();
+});
+
+test("a chunked body with no content-length is refused while streaming", async () => {
+  await putToken({ token: TOKEN });
+  const server = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: app.fetch });
+  try {
+    // 2 MB, then the stream stalls and never ends: only a limit enforced while streaming can answer.
+    const chunk = new Uint8Array(256 * 1024).fill(97);
+    let sent = 0;
+    const body = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        if (sent++ < 8) controller.enqueue(chunk);
+        else return new Promise<void>(() => {});
+      },
+    });
+    const res = await fetch(`http://127.0.0.1:${server.port}/api/ai/v1/chat/completions`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body,
+      duplex: "half",
+      signal: AbortSignal.timeout(3000),
+    } as RequestInit);
+    expect(res.status).toBe(413);
+    expect(seen).toHaveLength(0);
+  } finally {
+    server.stop(true);
+  }
+});
+
+test("a proxied reply carries nosniff and a locked-down CSP", async () => {
+  await putToken({ token: TOKEN });
+  const res = await chat();
+  await res.text();
+  expect(res.headers.get("x-content-type-options")).toBe("nosniff");
+  expect(res.headers.get("content-security-policy")).toBe("default-src 'none'; sandbox");
+});
+
+test("an upstream reply that is not JSON or an event stream is a 502", async () => {
+  await putToken({ token: TOKEN });
+  const res = await chat({}, '{"mode":"text"}');
+  expect(res.status).toBe(502);
+  expect(((await res.json()) as { code: string }).code).toBe("ai_upstream");
+});
+
+test("an upstream redirect is a 502 and the prompt is sent once", async () => {
+  await putToken({ token: TOKEN });
+  const res = await chat({}, '{"mode":"redirect"}');
+  expect(res.status).toBe(502);
+  expect(((await res.json()) as { code: string }).code).toBe("ai_upstream");
+  expect(seen).toHaveLength(1);
+});
+
+test("a plain http upstream to a non-loopback host is refused before any fetch", async () => {
+  await putToken({ token: TOKEN });
+  const current = await config.read();
+  await config.write({
+    ...current,
+    settings: { ...current.settings, gateway: { baseUrl: "http://gateway.example.com" } },
+  });
+  const calls: string[] = [];
+  const guarded = createApp(config, new EventBus(), {
+    history: new HistoryStore(dir),
+    aiTokens: tokens,
+    aiFetch: (async (url: string | URL | Request) => {
+      calls.push(String(url));
+      return Response.json({});
+    }) as typeof fetch,
+  });
+  const res = await guarded.request("/api/ai/v1/chat/completions", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: "{}",
+  });
+  expect(res.status).toBe(502);
+  expect(calls).toHaveLength(0);
+});
+
+test("the abort listener is removed on success and the request uses a fresh connection", async () => {
+  await putToken({ token: TOKEN });
+  let init: RequestInit | undefined;
+  const spyApp = createApp(config, new EventBus(), {
+    history: new HistoryStore(dir),
+    aiTokens: tokens,
+    aiFetch: (async (_url: string | URL | Request, i?: RequestInit) => {
+      init = i;
+      return Response.json({ ok: true });
+    }) as typeof fetch,
+  });
+  const client = new AbortController();
+  const res = await spyApp.request(
+    new Request("http://127.0.0.1:37291/api/ai/v1/chat/completions", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: "{}",
+      signal: client.signal,
+    }),
+  );
+  await res.text();
+  client.abort();
+  await Bun.sleep(10);
+  expect(init?.signal?.aborted).toBe(false);
+  expect(init?.keepalive).toBe(false);
+});
+
+test("the proxy lifts Bun's idle timeout for the request", async () => {
+  await putToken({ token: TOKEN });
+  const calls: number[] = [];
+  const server = { timeout: (_r: Request, s: number) => calls.push(s) };
+  const res = await app.request(
+    "/api/ai/v1/chat/completions",
+    { method: "POST", headers: { "content-type": "application/json" }, body: "{}" },
+    { server },
+  );
+  await res.text();
+  expect(calls).toEqual([0]);
 });

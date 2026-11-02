@@ -71,7 +71,11 @@ function isPrivateV4(o: number[]): boolean {
     a === 127 ||
     (a === 169 && b === 254) ||
     (a === 172 && b >= 16 && b <= 31) ||
-    (a === 192 && b === 168)
+    (a === 192 && b === 168) ||
+    (a === 100 && b >= 64 && b <= 127) || // 100.64/10 CGNAT (Tailscale)
+    (a === 198 && (b === 18 || b === 19)) || // 198.18/15 benchmarking
+    (a === 192 && b === 0 && o[2] === 0) || // 192.0.0/24 IETF protocol
+    a >= 224 // 224/4 multicast + 240/4 reserved
   );
 }
 
@@ -95,6 +99,9 @@ export function isPrivateAddress(address: string): boolean {
   if (g.slice(0, 7).every((x) => x === 0) && g[7] === 1) return true; // ::1
   if ((g[0] & 0xfe00) === 0xfc00) return true; // fc00::/7
   if ((g[0] & 0xffc0) === 0xfe80) return true; // fe80::/10
+  if (g[0] === 0x2002) return true; // 2002::/16 6to4
+  if (g[0] === 0x64 && g[1] === 0xff9b && g[2] === 1) return true; // 64:ff9b:1::/48 local NAT64
+  if ((g[0] & 0xff00) === 0xff00) return true; // ff00::/8 multicast
   const v4 = [g[6] >> 8, g[6] & 255, g[7] >> 8, g[7] & 255];
   const zeros5 = g.slice(0, 5).every((x) => x === 0);
   if (zeros5 && (g[5] === 0xffff || g[5] === 0)) return isPrivateV4(v4); // mapped / compatible
@@ -105,7 +112,10 @@ export function isPrivateAddress(address: string): boolean {
 }
 
 /** Whether every address `url`'s host resolves to is public. Lookup failure = not safe. */
-async function resolvesPublic(url: URL, resolveHost: HostResolver): Promise<boolean> {
+export async function resolvesPublic(
+  url: URL,
+  resolveHost: HostResolver = defaultResolver,
+): Promise<boolean> {
   let host = url.hostname.replace(/^\[|\]$/g, "").replace(/\.$/, "");
   if (host === "") return false;
   if (isIP(host)) return !isPrivateAddress(host);

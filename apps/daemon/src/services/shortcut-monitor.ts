@@ -2,6 +2,7 @@ import { basename } from "node:path";
 import type { Shortcut, ShortcutKind, ShortcutView } from "@shared";
 import type { ConfigStore } from "./config-store";
 import type { EventBus } from "./event-bus";
+import { createMutex, type Mutex } from "./mutex";
 import type { ShortcutIcons } from "./shortcut-icons";
 
 /**
@@ -19,6 +20,19 @@ export class ShortcutMonitor {
   private readonly bus: EventBus;
   private readonly icons: ShortcutIcons;
   private snapshot: ShortcutView[] = [];
+  // One warm at a time: each run reads the config inside the lock, so an older run can
+  // never prune an entry a newer run (with newer shortcuts) just fetched.
+  private readonly warmLock: Mutex = createMutex();
+  /**
+   * Owner-created shortcuts, by id, with the target + icon they were approved for.
+   * Trust rule (blind SSRF): a shortcut the owner creates or edits through the API
+   * (same-origin UI) may point at loopback/private hosts, so local dev shortcuts get
+   * titles and favicons. A shortcut that arrived any other way (import, restore, the
+   * `config.json` watcher, or a restart) is fetched only when its host is public. An
+   * already cached local entry survives a restart; only a cache miss needs the owner
+   * to re-save the shortcut.
+   */
+  private readonly trusted = new Map<string, string>();
 
   constructor(store: ConfigStore, bus: EventBus, icons: ShortcutIcons) {
     this.store = store;
@@ -42,15 +56,30 @@ export class ShortcutMonitor {
     return this.snapshot;
   }
 
+  /** Mark a shortcut the owner just created or edited through the API as allowed to be local. */
+  trust(shortcut: Shortcut): void {
+    this.trusted.set(shortcut.id, trustKey(shortcut));
+  }
+
   /**
    * Fetch + cache metadata for any URL shortcut not yet fetched, then re-publish
    * if anything was warmed. Background work — never on a request's critical path.
    */
-  async warm(): Promise<void> {
+  warm(): Promise<void> {
+    return this.warmLock(() => this.runWarm());
+  }
+
+  private async runWarm(): Promise<void> {
     const config = await this.store.read();
     const pageUrls: string[] = [];
     const overrides: { iconUrl: string; trustedOrigin?: string }[] = [];
+    const trustedUrls = new Set<string>();
+    const untrustedUrls = new Set<string>();
     for (const s of config.shortcuts) {
+      const owned = this.trusted.get(s.id) === trustKey(s);
+      const bucket = owned ? trustedUrls : untrustedUrls;
+      if (s.kind === "url") bucket.add(s.target);
+      if (s.iconUrl) bucket.add(s.iconUrl);
       if (s.kind === "url") pageUrls.push(s.target);
       if (s.iconUrl) {
         const trustedOrigin = s.kind === "url" ? originOf(s.target) : undefined;
@@ -60,7 +89,8 @@ export class ShortcutMonitor {
       }
     }
     // One batch: fetch what is missing, prune what no shortcut uses, write the index once.
-    if (await this.icons.warmBatch({ pageUrls, overrides })) await this.refresh();
+    const publicOnly = new Set([...untrustedUrls].filter((u) => !trustedUrls.has(u)));
+    if (await this.icons.warmBatch({ pageUrls, overrides, publicOnly })) await this.refresh();
   }
 
   /** Resolve one shortcut: override → fetched meta → derived fallback (name + icon). */
@@ -89,6 +119,10 @@ export class ShortcutMonitor {
       this.bus.publish({ type: "shortcuts", data: { shortcuts: views } });
     }
   }
+}
+
+function trustKey(s: Shortcut): string {
+  return `${s.kind}\n${s.target}\n${s.iconUrl ?? ""}`;
 }
 
 function originOf(url: string): string | undefined {

@@ -2,6 +2,7 @@ import type { IconSearchResult, IconSet } from "@shared";
 import lucidePkg from "lucide-static/package.json";
 // @ts-expect-error: the package `exports` map hides package.json from TypeScript; Bun resolves and bundles it.
 import siPkg from "simple-icons/package.json";
+import { SI_SVG_LOADERS } from "./si-icon-loaders.gen";
 
 /** A resolved icon: SVG markup ready to serve as `image/svg+xml`. */
 export interface ResolvedIcon {
@@ -14,8 +15,15 @@ export interface ResolvedIcon {
 export interface IconCatalogOptions {
   /** PascalCase export name to raw SVG string (the `lucide-static` ESM barrel). */
   loadLucide?: () => Promise<Record<string, string>>;
-  /** Simple Icons entries (the `simple-icons` barrel). */
+  /**
+   * Simple Icons entries with inline `svg` (the whole `simple-icons` barrel). Test hook:
+   * when set, it replaces `loadSiMeta` and `loadSiSvg`. The default never loads the barrel.
+   */
   loadSi?: () => Promise<Record<string, unknown>>;
+  /** Simple Icons slug, title and colour list (the small `icons.json`). */
+  loadSiMeta?: () => Promise<{ slug: string; title: string; hex: string }[]>;
+  /** One Simple Icons SVG by slug, or null. Default: a per-slug embedded text module. */
+  loadSiSvg?: (slug: string) => Promise<string | null>;
 }
 
 interface LucideEntry {
@@ -28,7 +36,6 @@ interface SiEntry {
   slug: string;
   title: string;
   hex: string;
-  svg: string;
 }
 
 /** Match key: case and hyphens ignored, so `SkipForward`, `skip-forward` and `Table2` all hit. */
@@ -53,12 +60,15 @@ export const INSTALLED_ICON_VERSION = `l${lucidePkg.version}-s${siPkg.version}`;
  * Icon authority for the dashboard: resolves `si:`/`lucide:` names to SVG and searches
  * the catalogs. Data comes from `lucide-static` and `simple-icons` through static-specifier
  * imports, so a compiled binary carries it (no `node_modules` at run time). The imports
- * are dynamic and lazy: the ~5 MB of icon data loads on the first icon request, not at boot.
+ * are dynamic and lazy: Lucide loads on the first Lucide request. Simple Icons loads a small
+ * metadata list plus one SVG per slug, never the 5 MB barrel (+34 MB RSS).
  * Catalog lookups use `Map`s, so `constructor` or `__proto__` are plain misses.
  */
 export class IconCatalog {
   private readonly loadLucideSource: () => Promise<Record<string, string>>;
-  private readonly loadSiSource: () => Promise<Record<string, unknown>>;
+  private readonly loadSiSource: (() => Promise<Record<string, unknown>>) | undefined;
+  private readonly loadSiMetaSource: () => Promise<{ slug: string; title: string; hex: string }[]>;
+  private readonly loadSiSvgSource: (slug: string) => Promise<string | null>;
   private lucide: Promise<Map<string, LucideEntry>> | null = null;
   private si: Promise<Map<string, SiEntry>> | null = null;
   private readonly svgMemo = new Map<string, ResolvedIcon>();
@@ -67,9 +77,17 @@ export class IconCatalog {
     this.loadLucideSource =
       options.loadLucide ??
       (async () => (await import("lucide-static")) as unknown as Record<string, string>);
-    this.loadSiSource =
-      options.loadSi ??
-      (async () => (await import("simple-icons")) as unknown as Record<string, unknown>);
+    this.loadSiSource = options.loadSi;
+    this.loadSiMetaSource =
+      options.loadSiMeta ??
+      (async () => (await import("simple-icons/icons.json")).default as never);
+    this.loadSiSvgSource =
+      options.loadSiSvg ??
+      (async (slug) => {
+        // Own-property check: `constructor` and `__proto__` are plain misses.
+        if (!Object.hasOwn(SI_SVG_LOADERS, slug)) return null;
+        return (await SI_SVG_LOADERS[slug]()).default.trim();
+      });
   }
 
   /** Catalog version, for ETags and the versioned URL. */
@@ -95,13 +113,26 @@ export class IconCatalog {
   private loadSi(): Promise<Map<string, SiEntry>> {
     this.si ??= (async () => {
       const map = new Map<string, SiEntry>();
-      const mod = await this.loadSiSource();
-      for (const v of Object.values(mod)) {
-        const e = v as Partial<SiEntry> | null;
-        if (e && typeof e === "object" && typeof e.slug === "string" && typeof e.hex === "string") {
-          map.set(e.slug, { slug: e.slug, title: String(e.title), hex: e.hex, svg: "" });
-          // `svg` is a lazy getter on the entry: keep the source and read it on demand.
-          this.siSource.set(e.slug, e as { svg: string });
+      if (this.loadSiSource) {
+        // Legacy barrel source (tests): `svg` is a lazy getter, so keep the entry and read on demand.
+        const mod = await this.loadSiSource();
+        for (const v of Object.values(mod)) {
+          const e = v as Partial<SiEntry> | null;
+          if (
+            e &&
+            typeof e === "object" &&
+            typeof e.slug === "string" &&
+            typeof e.hex === "string"
+          ) {
+            map.set(e.slug, { slug: e.slug, title: String(e.title), hex: e.hex });
+            this.siSource.set(e.slug, e as { svg: string });
+          }
+        }
+        return map;
+      }
+      for (const e of await this.loadSiMetaSource()) {
+        if (typeof e.slug === "string" && typeof e.hex === "string") {
+          map.set(e.slug, { slug: e.slug, title: String(e.title), hex: e.hex });
         }
       }
       return map;
@@ -121,12 +152,18 @@ export class IconCatalog {
     }
     if (!/^[a-z0-9-]+$/.test(name)) return null;
     const entry = (await this.loadSi()).get(name);
-    const src = this.siSource.get(name);
-    if (!entry || !src) return null;
-    return this.memo(`si:${entry.slug}`, () => ({
-      svg: colourSi(src.svg, entry.hex),
-      hex: entry.hex,
-    }));
+    if (!entry) return null;
+    const hit = this.svgMemo.get(`si:${entry.slug}`);
+    if (hit) return hit;
+    let raw: string | null;
+    try {
+      raw = this.siSource.get(name)?.svg ?? (await this.loadSiSvgSource(entry.slug));
+    } catch {
+      return null;
+    }
+    if (raw === null) return null;
+    const svg = raw;
+    return this.memo(`si:${entry.slug}`, () => ({ svg: colourSi(svg, entry.hex), hex: entry.hex }));
   }
 
   private memo(key: string, build: () => ResolvedIcon): ResolvedIcon | null {

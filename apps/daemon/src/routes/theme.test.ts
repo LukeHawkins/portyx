@@ -1,5 +1,7 @@
-import { afterEach, beforeEach, expect, test } from "bun:test";
-import { mkdir, mkdtemp, rename, rm, writeFile } from "node:fs/promises";
+import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
+import { constants } from "node:fs";
+import * as fsPromises from "node:fs/promises";
+import { mkdir, mkdtemp, rename, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createApp } from "@daemon/app";
@@ -92,6 +94,13 @@ test("a folder named theme.css is refused, not read", async () => {
   expect(s.error).toContain("regular file");
 });
 
+/** Write a file the way an editor does: a temp file, then a rename, so no half-written read. */
+async function writeAtomic(path: string, text: string): Promise<void> {
+  const tmp = `${path}.${Math.random().toString(36).slice(2)}.tmp`;
+  await writeFile(tmp, text);
+  await rename(tmp, path);
+}
+
 test("a change publishes a theme event (rename replace, delete, folder created later)", async () => {
   const events: ThemeState[] = [];
   bus.subscribe((e) => {
@@ -100,24 +109,95 @@ test("a change publishes a theme event (rename replace, delete, folder created l
   theme.start();
   await theme.state();
 
-  // The folder does not exist yet: it appears later with the file inside.
+  // The folder does not exist yet: it appears later with the file inside. Wait for a
+  // state, not an event count: load can add or merge events.
   await mkdir(rice, { recursive: true });
-  await writeFile(join(rice, "theme.css"), "a{}");
-  await waitFor(() => events.length >= 1);
-  expect(events.at(-1)?.exists).toBe(true);
+  await writeAtomic(join(rice, "theme.css"), "a{}");
+  await waitFor(() => events.at(-1)?.exists === true);
   const first = events.at(-1)?.version;
 
   // An editor replaces the file by rename.
-  await writeFile(join(rice, "tmp.swp"), "b{}");
-  await rename(join(rice, "tmp.swp"), join(rice, "theme.css"));
-  await waitFor(() => events.length >= 2);
-  expect(events.at(-1)?.version).not.toBe(first);
+  await writeAtomic(join(rice, "theme.css"), "b{}");
+  await waitFor(() => events.at(-1)?.exists === true && events.at(-1)?.version !== first);
 
   // Deleted.
   await rm(join(rice, "theme.css"));
-  await waitFor(() => events.length >= 3);
+  await waitFor(() => events.at(-1)?.exists === false);
   expect(events.at(-1)).toMatchObject({ exists: false, version: null, error: null });
   expect((await state()).exists).toBe(false);
+});
+
+test("a symlinked theme.css updates live when its target changes", async () => {
+  const dotfiles = join(root, "dotfiles");
+  await mkdir(rice, { recursive: true });
+  await mkdir(dotfiles, { recursive: true });
+  await writeFile(join(dotfiles, "theme.css"), "a{}");
+  await symlink(join(dotfiles, "theme.css"), join(rice, "theme.css"));
+  const events: ThemeState[] = [];
+  bus.subscribe((e) => {
+    if (e.type === "theme") events.push(e.data);
+  });
+  theme.start();
+  const before = await theme.state();
+  expect(before.exists).toBe(true);
+
+  // Change the TARGET (not the link): the rice folder sees nothing.
+  await writeAtomic(join(dotfiles, "theme.css"), "b{}");
+  await waitFor(
+    () => events.at(-1)?.version !== undefined && events.at(-1)?.version !== before.version,
+  );
+  expect(await (await app.request("/api/theme.css")).text()).toBe("b{}");
+});
+
+test("a FIFO named theme.css is refused without blocking", async () => {
+  await mkdir(rice, { recursive: true });
+  const proc = Bun.spawnSync(["mkfifo", join(rice, "theme.css")]);
+  expect(proc.exitCode).toBe(0);
+  const s = await Promise.race([state(), Bun.sleep(2000).then(() => "blocked" as const)]);
+  expect(s).not.toBe("blocked");
+  expect((s as ThemeState).error).toContain("regular file");
+});
+
+test("the file is opened non-blocking and checked on the open handle", async () => {
+  await mkdir(rice, { recursive: true });
+  await writeFile(join(rice, "theme.css"), "a{}");
+  const open = spyOn(fsPromises, "open");
+  try {
+    await state();
+    const flags = open.mock.calls.find((c) => String(c[0]).endsWith("theme.css"))?.[1];
+    expect(typeof flags).toBe("number");
+    expect((flags as number) & constants.O_NONBLOCK).toBe(constants.O_NONBLOCK);
+  } finally {
+    open.mockRestore();
+  }
+});
+
+test("a slow older reload cannot overwrite the state of a newer one", async () => {
+  await mkdir(rice, { recursive: true });
+  await writeAtomic(join(rice, "theme.css"), "old{}");
+  await theme.state();
+  const realOpen = fsPromises.open;
+  let slow = true;
+  const open = spyOn(fsPromises, "open").mockImplementation((async (
+    ...args: Parameters<typeof realOpen>
+  ) => {
+    const handle = await realOpen(...args);
+    if (slow) {
+      slow = false;
+      await Bun.sleep(100); // holds the descriptor of the old inode
+    }
+    return handle;
+  }) as typeof realOpen);
+  try {
+    const older = theme.reload();
+    await Bun.sleep(20);
+    await writeAtomic(join(rice, "theme.css"), "new{}");
+    const newer = theme.reload();
+    await Promise.all([older, newer]);
+  } finally {
+    open.mockRestore();
+  }
+  expect((await theme.css()).css).toBe("new{}");
 });
 
 test("an unrelated file in the folder publishes nothing", async () => {

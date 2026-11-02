@@ -2,7 +2,13 @@ import { createHash } from "node:crypto";
 import { chmod, mkdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { boundedFetch, type HostResolver, readBodyCapped, readHtmlCapped } from "./bounded-fetch";
+import {
+  boundedFetch,
+  type HostResolver,
+  readBodyCapped,
+  readHtmlCapped,
+  resolvesPublic,
+} from "./bounded-fetch";
 import { createMutex, type Mutex } from "./mutex";
 import { extractIcon, extractTitle } from "./port-probe";
 
@@ -46,6 +52,14 @@ export interface IconTargets {
   pageUrls: string[];
   /** User `iconUrl` overrides; `trustedOrigin` is the shortcut's own origin, if a URL shortcut. */
   overrides: { iconUrl: string; trustedOrigin?: string }[];
+  /**
+   * Page URLs and `iconUrl`s (members of the lists above) that were NOT created by the
+   * owner through the API: they came from an import, a restore or a `config.json` edit.
+   * They are fetched only when every hop resolves to a public address. A loopback or
+   * private one is skipped (kept as live, never fetched, no index entry), so a hostile
+   * config cannot make the daemon probe the LAN (blind SSRF).
+   */
+  publicOnly?: Set<string>;
 }
 
 /** A cached favicon's on-disk descriptor. The file itself is `<hash>.<ext>`. */
@@ -98,6 +112,9 @@ export class ShortcutIcons {
   // Serializes index commits so two concurrent `ensure()` calls can't lost-update
   // each other's entry (mirrors ConfigStore's write serialization).
   private readonly mutate: Mutex = createMutex();
+  // Serializes whole `warmBatch` runs: an older batch (stale `live` set) must never prune
+  // the entries a newer batch just fetched.
+  private readonly warmLock: Mutex = createMutex();
 
   private readonly resolveHost: HostResolver | undefined;
 
@@ -135,11 +152,22 @@ export class ShortcutIcons {
   private loadIndex(): Promise<Record<string, IndexEntry>> {
     if (!this.indexLoad) {
       this.indexLoad = (async () => {
+        let index: Record<string, IndexEntry>;
         try {
-          return JSON.parse(await readFile(this.indexFile, "utf8")) as Record<string, IndexEntry>;
+          index = JSON.parse(await readFile(this.indexFile, "utf8")) as Record<string, IndexEntry>;
         } catch {
           return {};
         }
+        // Entries cached before SVG was refused point at a type `iconFile` never serves
+        // (always 404). Drop them so the next warm refetches and takes a safe icon.
+        for (const [hash, entry] of Object.entries(index)) {
+          const icon = entry?.icon;
+          if (icon && EXT_BY_TYPE[icon.contentType] !== icon.ext) {
+            delete index[hash];
+            void rm(join(this.cacheDir, `${hash}.${icon.ext}`), { force: true }).catch(() => {});
+          }
+        }
+        return index;
       })();
     }
     return this.indexLoad;
@@ -204,7 +232,11 @@ export class ShortcutIcons {
    * no live shortcut references, and write the index once for the whole batch.
    * Resolves true when the index changed.
    */
-  async warmBatch(targets: IconTargets): Promise<boolean> {
+  warmBatch(targets: IconTargets): Promise<boolean> {
+    return this.warmLock(() => this.runWarmBatch(targets));
+  }
+
+  private async runWarmBatch(targets: IconTargets): Promise<boolean> {
     const index = await this.loadIndex();
     const live = new Set<string>();
     const fetched: Record<string, IndexEntry> = {};
@@ -212,17 +244,21 @@ export class ShortcutIcons {
       const hash = this.hashOf(url);
       live.add(hash);
       if (hash in index || hash in fetched) continue;
-      fetched[hash] = await this.fetchAndCache(url, hash);
+      const publicOnly = targets.publicOnly?.has(url) === true;
+      if (publicOnly && !(await this.isPublic(url))) continue;
+      fetched[hash] = await this.fetchAndCache(url, hash, publicOnly);
     }
     for (const o of targets.overrides) {
       const hash = this.overrideHash(o.iconUrl);
       live.add(hash);
       if (hash in index || hash in fetched) continue;
+      const publicOnly = targets.publicOnly?.has(o.iconUrl) === true;
+      if (publicOnly && !(await this.isPublic(o.iconUrl))) continue;
       const icon = await this.cacheIcon(
         o.iconUrl,
         hash,
         AbortSignal.timeout(FETCH_TIMEOUT_MS),
-        o.trustedOrigin,
+        publicOnly ? undefined : o.trustedOrigin,
       );
       fetched[hash] = icon ? { icon } : {};
     }
@@ -264,8 +300,23 @@ export class ShortcutIcons {
     return null;
   }
 
-  /** Fetch a URL's page (title + favicon link), download the favicon, cache both. */
-  private async fetchAndCache(url: string, hash: string): Promise<IndexEntry> {
+  /** Whether `url` is http(s) and resolves only to public addresses. */
+  private async isPublic(url: string): Promise<boolean> {
+    try {
+      const parsed = new URL(url);
+      if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return false;
+      return await resolvesPublic(parsed, this.resolveHost);
+    } catch {
+      return false;
+    }
+  }
+
+  /**
+   * Fetch a URL's page (title + favicon link), download the favicon, cache both.
+   * `publicOnly` removes the trust in the page's own origin: every hop, the first
+   * included, must resolve to a public address.
+   */
+  private async fetchAndCache(url: string, hash: string, publicOnly = false): Promise<IndexEntry> {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
     try {
@@ -275,7 +326,7 @@ export class ShortcutIcons {
         this.fetchImpl,
         url,
         { signal: controller.signal },
-        { resolveHost: this.resolveHost },
+        { resolveHost: this.resolveHost, ...(publicOnly ? { trustedOrigin: "" } : {}) },
       );
       if (!res.ok || !(res.headers.get("content-type") ?? "").includes("text/html")) {
         await res.body?.cancel();
@@ -289,7 +340,7 @@ export class ShortcutIcons {
         extractIcon(html, res.url || url),
         hash,
         controller.signal,
-        new URL(url).origin,
+        publicOnly ? undefined : new URL(url).origin,
       );
       if (icon) entry.icon = icon;
       return entry;

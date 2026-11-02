@@ -63,3 +63,10 @@ test("startup auto-detect skips the London default when auto is off or unset", a
     expect(calls).toEqual({ detect: 0, patch: 0, publish: 0 });
   }
 });
+
+test("the IP lookup rounds coordinates to 2 decimals", async () => {
+  const found = await detectLocationByIp(
+    fakeFetch({ success: true, city: "Lisbon", latitude: 38.725091, longitude: -9.149803 }),
+  );
+  expect(found).toEqual({ lat: 38.73, lon: -9.15, label: "Lisbon" });
+});

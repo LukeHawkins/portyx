@@ -1,11 +1,14 @@
 import { createHash, randomUUID } from "node:crypto";
-import { mkdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
+import { constants } from "node:fs";
+import { lstat, mkdir, open, rename, rm, writeFile } from "node:fs/promises";
 import { homedir, userInfo } from "node:os";
 import { join } from "node:path";
 import {
   checkBackgroundPatch,
   DEFAULT_BACKGROUND,
+  DEFAULT_LIGHT_GRADIENT,
   DEFAULT_TAB_PRIORITY,
+  type HealthWarning,
   normalizeTabPriority,
   type PortyxConfig,
   type ServicePin,
@@ -14,6 +17,8 @@ import {
   type Shortcut,
   type ShortcutKind,
 } from "@shared";
+import { HTTPException } from "hono/http-exception";
+import { LOCATION_AUTO_DEFAULT } from "./geo-detect";
 import { createMutex, type Mutex } from "./mutex";
 
 /** Called after a settings change is persisted, with the settings before and after. */
@@ -80,16 +85,18 @@ export function defaultConfig(): PortyxConfig {
       accentColor: null,
       backupDir: null,
       displayName: defaultDisplayName(),
-      background: { ...DEFAULT_BACKGROUND },
+      // A fresh install pairs the default dark gradient with a light one. `withDefaults`
+      // never adds this to a stored background: an old config keeps one gradient in both themes.
+      background: { ...DEFAULT_BACKGROUND, lightGradient: DEFAULT_LIGHT_GRADIENT },
       wallpapersDir: null,
       wallpaper: null,
       location: {
         lat: Number(process.env.DEFAULT_LAT) || 51.5074,
         lon: Number(process.env.DEFAULT_LON) || -0.1278,
         label: process.env.DEFAULT_LOCATION_LABEL || "London",
-        // A fresh config detects the real location once at startup (HTTPS IP lookup).
-        // Auto-detect runs only when this flag is true, never by matching coordinates.
-        auto: true,
+        // Opt-in: a fresh install makes no IP lookup until the user clicks "Detect my
+        // location". Auto-detect runs only when this flag is true, never by coordinates.
+        auto: LOCATION_AUTO_DEFAULT,
       },
       intervals: {
         services: 5_000,
@@ -104,6 +111,9 @@ export function defaultConfig(): PortyxConfig {
       overlayOpacity: 1,
       searchHistory: true,
       tabPriority: [...DEFAULT_TAB_PRIORITY],
+      // A fresh install shows the welcome card once; a stored config without the field
+      // belongs to an existing user (see `withDefaults`).
+      onboarded: false,
     },
   };
 }
@@ -130,6 +140,84 @@ function hashText(text: string): string {
 
 /** An external `config.json` larger than this is refused (a real config is a few KB). */
 const EXTERNAL_MAX_BYTES = 1024 * 1024;
+
+/** Error codes that mean the folder cannot be written. */
+const READ_ONLY_CODES = new Set(["EACCES", "EPERM", "EROFS"]);
+
+/** The plain sentence for a data folder that cannot be written. */
+export const READ_ONLY_MESSAGE = "The data folder cannot be written, so changes are not saved.";
+
+/** True when `err` says the folder is read-only or not permitted. */
+export function isReadOnlyError(err: unknown): boolean {
+  const code = (err as { code?: unknown } | null)?.code;
+  return typeof code === "string" && READ_ONLY_CODES.has(code);
+}
+
+/**
+ * Thrown by a write when the data folder cannot be written. It is an `HTTPException`, so
+ * every route answers 503 `{ error, code: "read_only" }` with no per-route code.
+ */
+export class DataFolderReadOnlyError extends HTTPException {
+  constructor() {
+    super(503, {
+      message: READ_ONLY_MESSAGE,
+      res: new Response(JSON.stringify({ error: READ_ONLY_MESSAGE, code: "read_only" }), {
+        status: 503,
+        headers: { "Content-Type": "application/json" },
+      }),
+    });
+  }
+}
+
+/**
+ * Prove that `dir` exists (creating it if needed) and accepts a new file, by writing and
+ * removing a temp file. Throws the fs error on failure.
+ */
+export async function probeWritableDir(dir: string): Promise<void> {
+  await mkdir(dir, { recursive: true, mode: DATA_DIR_MODE });
+  const probe = join(dir, `.portyx-write-test.${process.pid}.${randomUUID()}.tmp`);
+  try {
+    await writeFile(probe, "", { mode: DATA_FILE_MODE });
+  } finally {
+    await rm(probe, { force: true }).catch(() => {});
+  }
+}
+
+/** What reading `config.json` gave: nothing there, text, or a file that cannot be used. */
+type FileRead =
+  | { kind: "missing" }
+  | { kind: "text"; text: string }
+  | { kind: "unusable"; why: "not a regular file" | "file too large" | "cannot be read" };
+
+/**
+ * Read `config.json` through ONE open handle: `O_NONBLOCK` so a FIFO cannot block the
+ * daemon, then `fstat` on the handle (never a `stat` then `open`, which a swap can beat).
+ */
+async function readConfigFile(file: string): Promise<FileRead> {
+  let handle: Awaited<ReturnType<typeof open>>;
+  try {
+    handle = await open(file, constants.O_RDONLY | constants.O_NONBLOCK);
+  } catch (err) {
+    const code = (err as { code?: unknown } | null)?.code;
+    if (code === "ENOENT" || code === "ENOTDIR") return { kind: "missing" };
+    return { kind: "unusable", why: "cannot be read" };
+  }
+  try {
+    const info = await handle.stat();
+    if (!info.isFile()) return { kind: "unusable", why: "not a regular file" };
+    if (info.size > EXTERNAL_MAX_BYTES) return { kind: "unusable", why: "file too large" };
+    return { kind: "text", text: await handle.readFile("utf8") };
+  } catch {
+    return { kind: "unusable", why: "cannot be read" };
+  } finally {
+    await handle.close().catch(() => {});
+  }
+}
+
+/** Result of the outside-edit validator (the same rules as an import). */
+export type ExternalValidator = (
+  doc: unknown,
+) => { ok: true; config: PortyxConfig } | { ok: false; issues: string[] };
 
 /** Outcome of re-reading `config.json` after an outside change. */
 export type ReloadResult =
@@ -260,7 +348,7 @@ function withDefaults(parsed: PersistedConfig): PortyxConfig {
       // Old configs have no `background`: keep the user's look (their wallpaper)
       // when one was set, otherwise start on the default gradient.
       background: {
-        ...d.settings.background,
+        ...DEFAULT_BACKGROUND,
         ...(s.background === undefined && s.wallpaper != null ? { mode: "image" as const } : {}),
         ...validBackgroundFields(s.background),
       },
@@ -278,6 +366,8 @@ function withDefaults(parsed: PersistedConfig): PortyxConfig {
       searchHistory:
         typeof s.searchHistory === "boolean" ? s.searchHistory : d.settings.searchHistory,
       tabPriority: normalizeTabPriority(s.tabPriority) ?? d.settings.tabPriority,
+      // A stored config without the field belongs to an existing user: no welcome card.
+      onboarded: typeof s.onboarded === "boolean" ? s.onboarded : true,
     },
   };
 }
@@ -300,6 +390,7 @@ export function mergeSettings(current: Settings, patch: SettingsPatch): Settings
     overlayOpacity: patch.overlayOpacity ?? current.overlayOpacity,
     searchHistory: patch.searchHistory ?? current.searchHistory,
     tabPriority: patch.tabPriority ? [...patch.tabPriority] : current.tabPriority,
+    onboarded: patch.onboarded ?? current.onboarded,
   };
 }
 
@@ -322,6 +413,13 @@ export class ConfigStore {
   private lastHash: string | null = null;
   // Hash of the last outside edit that was refused, so one bad save logs once.
   private lastInvalidHash: string | null = null;
+  private loading: Promise<PortyxConfig> | null = null;
+  private externalValidator: ExternalValidator | null = null;
+  // Health warnings: cleared by the next successful write.
+  private recovered: HealthWarning | null = null;
+  private readOnly = false;
+  // A bad config.json could not be moved aside: no write may replace it until it is.
+  private corruptPending = false;
 
   constructor(dir: string = defaultConfigDir()) {
     this.dir = dir;
@@ -333,26 +431,135 @@ export class ConfigStore {
     return this.dir;
   }
 
-  /** Read the config, falling back to defaults if missing or unparseable. */
+  /** Problems the user must know about (empty when none). */
+  get warnings(): HealthWarning[] {
+    const out: HealthWarning[] = [];
+    if (this.recovered) out.push(this.recovered);
+    if (this.readOnly) out.push({ code: "config_read_only", message: READ_ONLY_MESSAGE });
+    return out;
+  }
+
+  /**
+   * Set the validator for outside edits of `config.json`. The route layer owns the rules
+   * (the import rules), so it registers them here; services never import routes.
+   */
+  setExternalValidator(validator: ExternalValidator): void {
+    this.externalValidator = validator;
+  }
+
+  /**
+   * Read the config. A missing file gives defaults. A file that is corrupt, truncated, the
+   * wrong shape or not a regular file is moved aside (never deleted), defaults load, and a
+   * `config_recovered` warning is recorded. The folder is checked for write access once.
+   */
   async read(): Promise<PortyxConfig> {
     if (this.cache) return this.cache;
-    try {
-      const raw = await readFile(this.file, "utf8");
-      this.lastHash = hashText(raw);
-      this.cache = withDefaults(JSON.parse(raw) as PersistedConfig);
-    } catch {
-      // Missing file or invalid JSON → start from defaults (don't crash the daemon).
-      this.cache = defaultConfig();
+    this.loading ??= this.loadInitial().finally(() => {
+      this.loading = null;
+    });
+    return this.loading;
+  }
+
+  private async loadInitial(): Promise<PortyxConfig> {
+    const result = await readConfigFile(this.file);
+    let config: PortyxConfig | null = null;
+    let problem: string | null = null;
+    if (result.kind === "text") {
+      try {
+        const parsed: unknown = JSON.parse(result.text);
+        if (isPlausibleConfig(parsed)) {
+          this.lastHash = hashText(result.text);
+          config = withDefaults(parsed);
+        } else {
+          problem = "unexpected shape";
+        }
+      } catch {
+        problem = "invalid JSON";
+      }
+    } else if (result.kind === "unusable") {
+      problem = result.why;
     }
+    if (problem !== null) await this.recover(problem);
+    try {
+      await probeWritableDir(this.dir);
+    } catch (err) {
+      if (isReadOnlyError(err)) this.setReadOnly(true);
+    }
+    this.cache ??= config ?? defaultConfig();
     return this.cache;
+  }
+
+  /** Move a bad `config.json` aside and record the warning. Never deletes it. */
+  private async recover(why: string): Promise<void> {
+    const name = await this.moveAside();
+    if (name === "") return;
+    if (name === null) {
+      this.corruptPending = true;
+      console.error(
+        `config.json is unusable (${why}) and could not be moved aside, so changes are not saved`,
+      );
+      return;
+    }
+    this.recovered = {
+      code: "config_recovered",
+      message: `config.json could not be read (${why}). It was kept as ${name} and Portyx started with defaults.`,
+      file: name,
+    };
+    console.error(`config.json is unusable (${why}): kept as ${name}, started with defaults`);
+  }
+
+  /** Rename `config.json` to `config.json.corrupt-<UTC timestamp>`. Null when that fails. */
+  private async moveAside(): Promise<string | null> {
+    const stamp = new Date().toISOString().replace(/[:.]/g, "-");
+    try {
+      for (let n = 0; n < 1000; n++) {
+        const name = `config.json.corrupt-${stamp}${n === 0 ? "" : `-${n}`}`;
+        const target = join(this.dir, name);
+        // Never take a name that exists: a rename would silently replace that file.
+        const exists = await lstat(target).then(
+          () => true,
+          () => false,
+        );
+        if (exists) continue;
+        await rename(this.file, target);
+        return name;
+      }
+    } catch (err) {
+      // The file vanished meanwhile: nothing is left to protect.
+      if ((err as { code?: unknown } | null)?.code === "ENOENT") return "";
+    }
+    return null;
+  }
+
+  private setReadOnly(on: boolean): void {
+    if (on && !this.readOnly) console.error("data folder cannot be written: changes are not saved");
+    this.readOnly = on;
   }
 
   /** Persist a full config document atomically and refresh the cache. */
   async write(config: PortyxConfig): Promise<void> {
-    // Remember what this write puts on disk, so the file watcher can ignore it.
-    this.lastHash = hashText(serializeJson(config));
-    await writeJsonAtomic(this.dir, this.file, config);
+    if (this.corruptPending) {
+      if ((await this.moveAside()) === null) {
+        this.setReadOnly(true);
+        throw new DataFolderReadOnlyError();
+      }
+      this.corruptPending = false;
+    }
+    const text = serializeJson(config);
+    try {
+      await writeFileAtomic(this.dir, this.file, text);
+    } catch (err) {
+      if (isReadOnlyError(err)) {
+        this.setReadOnly(true);
+        throw new DataFolderReadOnlyError();
+      }
+      throw err;
+    }
+    // Remember what this write put on disk (only now that it did), so the watcher ignores it.
+    this.lastHash = hashText(text);
     this.cache = config;
+    this.recovered = null;
+    this.setReadOnly(false);
     this.notifyWrite(config);
   }
 
@@ -375,15 +582,13 @@ export class ConfigStore {
    */
   reloadFromDisk(): Promise<ReloadResult> {
     return this.mutate(async (): Promise<ReloadResult> => {
-      let raw: string;
-      try {
-        const info = await stat(this.file);
-        if (!info.isFile()) return { status: "missing" };
-        if (info.size > EXTERNAL_MAX_BYTES) return this.refuseExternal(null, "file too large");
-        raw = await readFile(this.file, "utf8");
-      } catch {
-        return { status: "missing" };
+      const result = await readConfigFile(this.file);
+      if (result.kind === "missing") return { status: "missing" };
+      if (result.kind === "unusable") {
+        if (result.why === "not a regular file") return { status: "missing" };
+        return this.refuseExternal(null, result.why);
       }
+      const raw = result.text;
       const hash = hashText(raw);
       if (hash === this.lastHash) return { status: "unchanged" };
       if (hash === this.lastInvalidHash) return { status: "invalid" };
@@ -394,8 +599,17 @@ export class ConfigStore {
         return this.refuseExternal(hash, "invalid JSON");
       }
       if (!isPlausibleConfig(parsed)) return this.refuseExternal(hash, "invalid shape");
+      let next: PortyxConfig;
+      if (this.externalValidator) {
+        const checked = this.externalValidator(parsed);
+        if (!checked.ok) {
+          return this.refuseExternal(hash, checked.issues[0] ?? "invalid values");
+        }
+        next = checked.config;
+      } else {
+        next = withDefaults(parsed);
+      }
       const prev = this.cache ?? defaultConfig();
-      const next = withDefaults(parsed);
       this.lastHash = hash;
       this.lastInvalidHash = null;
       this.cache = next;

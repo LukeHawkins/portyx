@@ -9,6 +9,8 @@ import {
   eventRoutes,
   healthRoutes,
   historyRoutes,
+  iconRoutes,
+  locationRoutes,
   nowPlayingRoutes,
   requestGuard,
   type SpawnFn,
@@ -29,6 +31,7 @@ import {
   EventBus,
   effectiveWallpapersDir,
   HistoryStore,
+  IconCatalog,
   NowPlayingMonitor,
   ServiceMonitor,
   ShortcutIcons,
@@ -39,12 +42,11 @@ import {
   WallpaperStore,
   WeatherService,
 } from "@daemon/services";
-import { iconRoutes } from "@daemon/routes/icons";
-import { IconCatalog } from "@daemon/services/icon-catalog";
 import { Hono, type MiddlewareHandler } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { compress } from "hono/compress";
 import { cors } from "hono/cors";
+import { HTTPException } from "hono/http-exception";
 
 export interface AppOptions {
   /**
@@ -114,15 +116,18 @@ export interface AppOptions {
 
 /** Default cap for an `/api` write body. Routes that need more are listed in `BODY_LIMIT_OVERRIDES`. */
 export const API_BODY_LIMIT = 256 * 1024;
-/** `/api` paths with their own, larger limit (set in the route itself): config import and the AI proxy. */
-const BODY_LIMIT_OVERRIDES = [/^\/api\/config\/import$/, /^\/api\/ai\//];
+/** `/api` paths with their own, larger limit (set in the route itself): config import and the AI proxy (its route sets 1 MB). */
+const BODY_LIMIT_OVERRIDES = [/^\/api\/config\/import$/, /^\/api\/ai\/v1\//];
+
+/** Cap for `PUT /api/ai/token`. */
+const AI_TOKEN_BODY_LIMIT = 8 * 1024;
 
 const SPA_CSP =
   "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'self'; object-src 'none'; frame-ancestors 'none'";
 
 /**
- * Security headers on every response. SPA documents get the full set. `/api` responses get
- * `nosniff`, `Referrer-Policy` and CORP. A header a route already set (the icon, artwork and
+ * Security headers on every response, API and SSE included: `nosniff`, `Referrer-Policy`, CORP,
+ * `X-Frame-Options` and COOP. SPA documents also get the CSP. A header a route already set (the icon, artwork and
  * wallpaper routes carry their own CSP and CORP) is kept.
  */
 function securityHeaders(): MiddlewareHandler {
@@ -135,11 +140,9 @@ function securityHeaders(): MiddlewareHandler {
     set("X-Content-Type-Options", "nosniff");
     set("Referrer-Policy", "no-referrer");
     set("Cross-Origin-Resource-Policy", "same-origin");
-    if (!api) {
-      set("Content-Security-Policy", SPA_CSP);
-      set("X-Frame-Options", "DENY");
-      set("Cross-Origin-Opener-Policy", "same-origin");
-    }
+    set("X-Frame-Options", "DENY");
+    set("Cross-Origin-Opener-Policy", "same-origin");
+    if (!api) set("Content-Security-Policy", SPA_CSP);
   };
 }
 
@@ -184,8 +187,16 @@ export function createApp(store: ConfigStore, bus: EventBus, options: AppOptions
   app.use("/api/*", (c, next) =>
     process.env.NODE_ENV === "production" ? next() : devCors(c, next),
   );
-  // The one security guard: Host, Origin and content type checks for every /api route.
-  app.use("/api/*", requestGuard());
+  // The one security guard: the Host check runs on every request (the SPA too, so a
+  // DNS-rebinding page cannot read it). Origin and content type checks guard the writes.
+  app.use("*", requestGuard());
+  app.onError((err, c) => {
+    // A thrown HTTPException carries its own response (e.g. 503 read_only).
+    if (err instanceof HTTPException) return err.getResponse();
+    // Log the error name and the route only: a message can hold a token or a request value.
+    console.error(`unhandled ${err instanceof Error ? err.name : "error"} on ${c.req.path}`);
+    return c.json({ error: "internal error", code: "internal_error" }, 500);
+  });
 
   // One body limit for /api writes. The import and AI routes set a larger limit themselves.
   const defaultBodyLimit = bodyLimit({
@@ -193,6 +204,15 @@ export function createApp(store: ConfigStore, bus: EventBus, options: AppOptions
     onError: (c) =>
       c.json({ error: "request body is larger than 256 KB", code: "payload_too_large" }, 413),
   });
+  // A token is at most 4 KB: the token route gets 8 KB, not the 256 KB default.
+  app.use(
+    "/api/ai/token",
+    bodyLimit({
+      maxSize: AI_TOKEN_BODY_LIMIT,
+      onError: (c) =>
+        c.json({ error: "request body is larger than 8 KB", code: "payload_too_large" }, 413),
+    }),
+  );
   app.use("/api/*", (c, next) =>
     BODY_LIMIT_OVERRIDES.some((re) => re.test(c.req.path)) ? next() : defaultBodyLimit(c, next),
   );
@@ -202,6 +222,8 @@ export function createApp(store: ConfigStore, bus: EventBus, options: AppOptions
   app.route("/api/health", healthRoutes());
   // Icons resolved on the daemon (PLAN.md Phase 14 Part A): no catalog in the browser.
   app.route("/api/icons", iconRoutes(new IconCatalog()));
+  // Place search for the Settings location field and the first-run card (Open-Meteo, HTTPS).
+  app.route("/api/location", locationRoutes());
   app.route("/api/history", historyRoutes(store, history));
   app.route(
     "/api/config",

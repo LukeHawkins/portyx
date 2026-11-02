@@ -2,15 +2,22 @@ import { defaultConfig, mergeSettings } from "@daemon/services";
 import {
   CONFIG_EXPORT_FORMAT,
   CONFIG_EXPORT_VERSION,
+  DEFAULT_BACKGROUND,
   normalizeTabPriority,
   type PortyxConfig,
   type ServicePin,
   type Settings,
   type Shortcut,
 } from "@shared";
-import { ValidationError, validateSettingsPatch } from "./config-validation";
+import {
+  assertTextLength,
+  INTERVAL_BOUNDS,
+  ValidationError,
+  validateAccentColor,
+  validateSettingsPatch,
+} from "./config-validation";
 import { validateServiceCreate } from "./service-validation";
-import { validateShortcutCreate } from "./shortcut-validation";
+import { validateIconUrl, validateShortcutCreate } from "./shortcut-validation";
 
 function isObject(v: unknown): v is Record<string, unknown> {
   return typeof v === "object" && v !== null && !Array.isArray(v);
@@ -40,12 +47,17 @@ const SETTINGS_KEYS = [
   "overlayOpacity",
   "searchHistory",
   "tabPriority",
+  "onboarded",
 ] as const;
+// A live reload reads this Mac's own `config.json`, so those three keys ARE this Mac's values:
+// they are kept, and validated like a PATCH (a path trick or a non-http gateway is refused).
+const LOCAL_SETTINGS_KEYS = ["backupDir", "wallpapersDir", "gateway"] as const;
 const NESTED_KEYS: Record<string, readonly string[]> = {
   location: ["lat", "lon", "label", "auto"],
   intervals: ["services", "nowPlaying", "weather"],
   accentColor: ["accent", "fg"],
-  background: ["mode", "gradient", "color"],
+  background: ["mode", "gradient", "color", "lightGradient"],
+  gateway: ["baseUrl"],
 };
 const SHORTCUT_KEYS = ["kind", "target", "name", "iconUrl", "icon", "category", "pinned"] as const;
 const SERVICE_KEYS = ["port", "name", "group"] as const;
@@ -55,21 +67,56 @@ function message(err: unknown): string {
   throw err;
 }
 
-function validateSettings(value: unknown, issues: string[]): Settings {
-  const base = defaultConfig().settings;
+/**
+ * Make an older file's values fit this version's rules where that is safe: intervals move to
+ * the nearest allowed value, an invalid accent colour becomes null, unknown Tab targets drop.
+ * Dangerous values are NOT touched here: the strict check after this still refuses them.
+ */
+function applyCompatibility(known: Record<string, unknown>): void {
+  const intervals = known.intervals;
+  if (isObject(intervals)) {
+    for (const [key, { min, max }] of Object.entries(INTERVAL_BOUNDS)) {
+      const ms = intervals[key];
+      if (typeof ms === "number" && Number.isFinite(ms)) {
+        intervals[key] = Math.min(max, Math.max(min, ms));
+      }
+    }
+  }
+  if ("accentColor" in known) {
+    try {
+      validateAccentColor(known.accentColor);
+    } catch (err) {
+      message(err);
+      known.accentColor = null;
+    }
+  }
+  // A location written without `auto` is a manual one (only a brand-new config detects it).
+  const location = known.location;
+  if (isObject(location) && !("auto" in location)) location.auto = false;
+  const tabs = normalizeTabPriority(known.tabPriority);
+  if (tabs !== null) known.tabPriority = tabs;
+}
+
+function validateSettings(value: unknown, issues: string[], live: boolean): Settings {
+  // A file without these fields comes from an earlier version or an existing user: it keeps
+  // one gradient in both themes and never sees the welcome card.
+  const base: Settings = {
+    ...defaultConfig().settings,
+    background: { ...DEFAULT_BACKGROUND },
+    onboarded: true,
+  };
   if (value === undefined) return base;
   if (!isObject(value)) {
     issues.push("config.settings must be an object");
     return base;
   }
-  const known = pick(value, SETTINGS_KEYS);
+  const known = pick(value, live ? [...SETTINGS_KEYS, ...LOCAL_SETTINGS_KEYS] : SETTINGS_KEYS);
   for (const [key, keys] of Object.entries(NESTED_KEYS)) {
     const nested = known[key];
     if (isObject(nested)) known[key] = pick(nested, keys);
   }
-  // A backup from another version may hold a target this version lacks: keep the known ones.
-  const tabs = normalizeTabPriority(known.tabPriority);
-  if (tabs !== null) known.tabPriority = tabs;
+  // A backup from another version may break newer rules: fix what is safe to fix.
+  applyCompatibility(known);
   try {
     return mergeSettings(base, validateSettingsPatch(known));
   } catch (err) {
@@ -100,7 +147,17 @@ function validateShortcuts(value: unknown, issues: string[]): Shortcut[] {
       return;
     }
     try {
-      const input = validateShortcutCreate(pick(entry, SHORTCUT_KEYS));
+      const fields = pick(entry, SHORTCUT_KEYS);
+      // An older icon address that fails the current rule is dropped, the shortcut stays.
+      if ("iconUrl" in fields) {
+        try {
+          validateIconUrl(fields.iconUrl);
+        } catch (err) {
+          message(err);
+          delete fields.iconUrl;
+        }
+      }
+      const input = validateShortcutCreate(fields);
       ids.add(entry.id);
       out.push({ id: entry.id, ...input });
     } catch (err) {
@@ -137,7 +194,12 @@ function validateServices(value: unknown, issues: string[]): ServicePin[] {
       return;
     }
     try {
-      const input = validateServiceCreate(pick(entry, SERVICE_KEYS));
+      const fields = pick(entry, SERVICE_KEYS);
+      for (const key of ["name", "group"] as const) {
+        const text = fields[key];
+        if (typeof text === "string") assertTextLength(text.trim(), `service ${key}`);
+      }
+      const input = validateServiceCreate(fields);
       if (ids.has(entry.id) || ports.has(input.port)) {
         issues.push(`${at} duplicates an earlier id or port`);
         return;
@@ -187,7 +249,25 @@ export function validateConfigExport(doc: unknown): ImportResult {
   const config: PortyxConfig = {
     services: validateServices(doc.config.services, issues),
     shortcuts: validateShortcuts(doc.config.shortcuts, issues),
-    settings: validateSettings(doc.config.settings, issues),
+    settings: validateSettings(doc.config.settings, issues, false),
+  };
+  return issues.length > 0 ? { ok: false, issues } : { ok: true, config };
+}
+
+/**
+ * Validate the untrusted content of this Mac's own `config.json` after an outside edit (the
+ * live reload). The same rules as an import, so a dangerous value is refused and an old value
+ * is made to fit; the differences: there is no export wrapper, a missing `services` or
+ * `shortcuts` section means empty, and `backupDir`, `wallpapersDir` and `gateway` are kept
+ * (they are this Mac's own values) after the same checks as a PATCH.
+ */
+export function validateLiveConfig(doc: unknown): ImportResult {
+  if (!isObject(doc)) return { ok: false, issues: ["config.json must be a JSON object"] };
+  const issues: string[] = [];
+  const config: PortyxConfig = {
+    services: validateServices(doc.services ?? [], issues),
+    shortcuts: validateShortcuts(doc.shortcuts ?? [], issues),
+    settings: validateSettings(doc.settings, issues, true),
   };
   return issues.length > 0 ? { ok: false, issues } : { ok: true, config };
 }

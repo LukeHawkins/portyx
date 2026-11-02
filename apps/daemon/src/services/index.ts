@@ -1,4 +1,4 @@
-export { AI_TOKEN_MAX, AiTokenStore } from "./ai-token-store";
+export { AI_TOKEN_MAX, AI_TOKEN_PATTERN, AiTokenStore } from "./ai-token-store";
 export {
   BackupService,
   type BackupServiceOptions,
@@ -20,9 +20,12 @@ export {
 } from "./config-store";
 export { ConfigWatcher, type ConfigWatcherOptions } from "./config-watcher";
 export { DirWatch } from "./dir-watch";
-export { EventBus } from "./event-bus";
-export { detectLocationByIp } from "./geo-detect";
+export { EventBus, type SerializedEvent } from "./event-bus";
+export { autoDetectLocationAtStartup, detectLocationByIp } from "./geo-detect";
 export { HistoryStore } from "./history-store";
+export { IconCatalog } from "./icon-catalog";
+export { gateOnActivity } from "./idle-gate";
+export { LSOF_BIN, OPEN_BIN, OSASCRIPT_BIN, SIPS_BIN } from "./macos-tools";
 export { createMutex, type Mutex } from "./mutex";
 export {
   defaultProbes as defaultNowPlayingProbes,

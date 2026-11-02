@@ -71,6 +71,22 @@ export function backupErrorMessage(err: unknown): string {
   return `${code}: ${BACKUP_ERRORS[code]}`;
 }
 
+/** A backup file the scan accepted: it parses, and `at` is the time used to rank it. */
+interface BackupEntry {
+  name: string;
+  at: number;
+  doc: unknown;
+}
+
+/** The instant in a backup file name (`config-2026-10-31T12-00-00-123Z.json`), or NaN. */
+function nameTime(name: string): number {
+  const m = /^config-(\d{4}-\d{2}-\d{2})T(\d{2})-(\d{2})-(\d{2})-(\d{3})Z\.json$/.exec(name);
+  return m ? Date.parse(`${m[1]}T${m[2]}:${m[3]}:${m[4]}.${m[5]}Z`) : Number.NaN;
+}
+
+/** A backup larger than this is not one of ours (a real config is a few KB). */
+const BACKUP_MAX_BYTES = 1024 * 1024;
+
 /** A config with no shortcuts and no services: a fresh install, nothing worth restoring. */
 export function isFreshConfig(config: PortyxConfig): boolean {
   return config.shortcuts.length === 0 && config.services.length === 0;
@@ -167,10 +183,10 @@ export class BackupService {
     if (isFreshConfig(config)) return;
     await mkdir(dir, { recursive: true, mode: DATA_DIR_MODE });
 
-    const files = await this.listFiles(dir);
-    const newest = files.at(-1);
+    const { taken, entries } = await this.scan(dir);
+    const newest = entries.at(-1);
     if (newest) {
-      const doc = await this.readBackup(dir, newest);
+      const doc = newest.doc;
       const saved = isObject(doc) ? doc.config : undefined;
       if (isDeepStrictEqual(saved, JSON.parse(JSON.stringify(config)))) {
         this.lastError = null;
@@ -181,7 +197,8 @@ export class BackupService {
     // Pick a name that is not taken, so two writes in one millisecond never overwrite.
     let at = this.now();
     let name = backupFileName(at);
-    while (files.includes(name)) {
+    // Any pattern-matching name is taken, parseable or not: never replace a file we did not count.
+    while (taken.has(name)) {
       at = new Date(at.getTime() + 1);
       name = backupFileName(at);
     }
@@ -207,31 +224,55 @@ export class BackupService {
     this.lastError = null;
 
     // Rotate: keep the newest N; never the file just written; only our own names.
-    const all = [...files, name].sort();
+    const all = [...entries, { name, at: at.getTime(), doc: null }];
     for (const old of all.slice(0, Math.max(0, all.length - this.keep))) {
-      if (old === name || !isBackupFile(old)) continue;
-      await unlink(join(dir, old)).catch(() => {});
+      if (old.name === name || !isBackupFile(old.name)) continue;
+      await unlink(join(dir, old.name)).catch(() => {});
     }
   }
 
-  /** Backup file names in `dir`, oldest first. A missing folder is an empty list. */
-  private async listFiles(dir: string): Promise<string[]> {
+  /**
+   * Scan `dir`. `entries` are the real backups, oldest first: a pattern-matching file counts
+   * only when it is a regular file, small, and parses as a JSON object. Each is ranked by the
+   * time in its name, unless that time is in the future (a name like `config-2099-...` must
+   * not pin a slot): then its modification time is used instead, and a file future-dated in both ranks oldest. `taken` is
+   * every pattern-matching name, so a new backup never replaces a file that was not counted.
+   */
+  private async scan(
+    dir: string,
+  ): Promise<{ files: string[]; taken: Set<string>; entries: BackupEntry[] }> {
     let names: string[];
     try {
       names = await readdir(dir);
     } catch {
-      return [];
+      return { files: [], taken: new Set(), entries: [] };
     }
-    const out: string[] = [];
+    const now = this.now().getTime();
+    const taken = new Set<string>();
+    const entries: BackupEntry[] = [];
     for (const name of names) {
       if (!isBackupFile(name)) continue;
+      taken.add(name);
       try {
-        if ((await stat(join(dir, name))).isFile()) out.push(name);
+        const info = await stat(join(dir, name));
+        if (!info.isFile() || info.size > BACKUP_MAX_BYTES) continue;
+        const doc: unknown = JSON.parse(await readFile(join(dir, name), "utf8"));
+        if (!isObject(doc)) continue;
+        const named = nameTime(name);
+        let at = named;
+        if (!Number.isFinite(at) || at > now) at = info.mtimeMs <= now ? info.mtimeMs : 0;
+        entries.push({ name, at, doc });
       } catch {
-        // vanished meanwhile
+        // vanished meanwhile, or does not parse: not a backup
       }
     }
-    return out.sort();
+    entries.sort((x, y) => x.at - y.at || (x.name < y.name ? -1 : 1));
+    return { files: entries.map((e) => e.name), taken, entries };
+  }
+
+  /** Backup file names in `dir`, oldest first (see `scan`). A missing folder is empty. */
+  private async listFiles(dir: string): Promise<string[]> {
+    return (await this.scan(dir)).files;
   }
 
   private async readBackup(dir: string, name: string): Promise<unknown> {
@@ -291,10 +332,10 @@ export class BackupService {
     if (!dir)
       return { dir: null, lastBackupAt: null, count: 0, error: this.lastError, restore: null };
     const files = await this.listFiles(dir);
-    const newest = files.at(-1);
+    const newest = (await this.scan(dir)).entries.at(-1);
     let lastBackupAt: string | null = null;
     if (newest) {
-      const doc = await this.readBackup(dir, newest);
+      const doc = newest.doc;
       if (isObject(doc) && typeof doc.exportedAt === "string") lastBackupAt = doc.exportedAt;
     }
     let restore: BackupStatus["restore"] = null;

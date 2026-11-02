@@ -18,6 +18,17 @@ export class ValidationError extends Error {
   }
 }
 
+/** Longest accepted text for a name, category, label or display name (characters). */
+export const TEXT_MAX = 200;
+
+/** Refuse text above `TEXT_MAX`. Returns the value so a call can wrap a check. */
+export function assertTextLength(value: string, field: string): string {
+  if (value.length > TEXT_MAX) {
+    throw new ValidationError(`${field} must be at most ${TEXT_MAX} characters`);
+  }
+  return value;
+}
+
 function isObject(v: unknown): v is Record<string, unknown> {
   return typeof v === "object" && v !== null && !Array.isArray(v);
 }
@@ -45,7 +56,7 @@ function validateLocation(value: unknown): SettingsPatch["location"] {
       if (typeof value.label !== "string" || value.label.trim() === "") {
         throw new ValidationError("location.label must be a non-empty string");
       }
-      out.label = value.label;
+      out.label = assertTextLength(value.label, "location.label");
     } else if (key === "auto") {
       if (typeof value.auto !== "boolean") {
         throw new ValidationError("location.auto must be a boolean");
@@ -55,6 +66,9 @@ function validateLocation(value: unknown): SettingsPatch["location"] {
       throw new ValidationError(`unknown location field: ${key}`);
     }
   }
+  // Coordinates set by hand are a manual location: only an explicit `auto: true` keeps the
+  // IP lookup in charge, so a PATCH of lat/lon alone never gets overwritten by detection.
+  if ((out.lat !== undefined || out.lon !== undefined) && out.auto === undefined) out.auto = false;
   return out;
 }
 
@@ -83,12 +97,14 @@ function validateFolderDir(value: unknown, field: string): string | null {
  * (and bounds the gap a fresh GET can be stale by). Weather is allowed to run
  * much slower than the hot loops.
  */
-const INTERVAL_BOUNDS: Record<"services" | "nowPlaying" | "weather", { min: number; max: number }> =
-  {
-    services: { min: 1_000, max: 300_000 }, // 1s … 5min
-    nowPlaying: { min: 1_000, max: 300_000 }, // 1s … 5min
-    weather: { min: 60_000, max: 21_600_000 }, // 1min … 6h
-  };
+export const INTERVAL_BOUNDS: Record<
+  "services" | "nowPlaying" | "weather",
+  { min: number; max: number }
+> = {
+  services: { min: 1_000, max: 300_000 }, // 1s … 5min
+  nowPlaying: { min: 1_000, max: 300_000 }, // 1s … 5min
+  weather: { min: 60_000, max: 21_600_000 }, // 1min … 6h
+};
 
 function validateIntervals(value: unknown): SettingsPatch["intervals"] {
   if (!isObject(value)) throw new ValidationError("intervals must be an object");
@@ -157,7 +173,7 @@ function validateColorString(value: unknown, field: string): string {
   return value;
 }
 
-function validateAccentColor(value: unknown): AccentColor | null {
+export function validateAccentColor(value: unknown): AccentColor | null {
   if (value === null) return null;
   if (!isObject(value)) throw new ValidationError("accentColor must be an object or null");
   for (const key of Object.keys(value)) {
@@ -209,7 +225,7 @@ export function validateSettingsPatch(body: unknown): SettingsPatch {
         if (typeof body.displayName !== "string") {
           throw new ValidationError("displayName must be a string");
         }
-        patch.displayName = body.displayName;
+        patch.displayName = assertTextLength(body.displayName, "displayName");
         break;
       case "wallpaper":
         if (body.wallpaper !== null && typeof body.wallpaper !== "string") {
@@ -240,6 +256,9 @@ export function validateSettingsPatch(body: unknown): SettingsPatch {
         patch.overlayOpacity = op;
         break;
       }
+      case "onboarded":
+        patch.onboarded = validateBoolean(body.onboarded, "onboarded");
+        break;
       case "searchHistory":
         if (typeof body.searchHistory !== "boolean") {
           throw new ValidationError("searchHistory must be a boolean");

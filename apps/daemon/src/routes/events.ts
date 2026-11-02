@@ -2,13 +2,13 @@ import type {
   ConfigStore,
   EventBus,
   NowPlayingMonitor,
+  SerializedEvent,
   ServiceMonitor,
   ShortcutMonitor,
   ThemeService,
   TodoSync,
   WeatherService,
 } from "@daemon/services";
-import type { SerializedEvent } from "@daemon/services/event-bus";
 import { Hono } from "hono";
 import { streamSSE } from "hono/streaming";
 import { disableIdleTimeout } from "./idle-timeout";

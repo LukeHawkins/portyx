@@ -59,7 +59,8 @@ export function shortcutRoutes(
     .post("/", async (c) => {
       try {
         const input = validateShortcutCreate(await jsonBody(c));
-        const { config } = await store.addShortcut(input);
+        const { config, shortcut } = await store.addShortcut(input);
+        monitor.trust(shortcut); // owner-created through the UI: local hosts allowed
         bus.publish({ type: "config", data: config });
         return await refreshAndRespond(c, 201);
       } catch (err) {
@@ -105,6 +106,8 @@ export function shortcutRoutes(
         if (!config) {
           return c.json({ error: "no shortcut with that id", code: "not_found" }, 404);
         }
+        const updated = config.shortcuts.find((s) => s.id === c.req.param("id"));
+        if (updated) monitor.trust(updated); // owner-edited through the UI
         bus.publish({ type: "config", data: config });
         return await refreshAndRespond(c, 200);
       } catch (err) {

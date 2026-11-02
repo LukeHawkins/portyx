@@ -213,3 +213,54 @@ test("with Reminders disabled, an already-linked to-do settles locally on edit",
     else process.env.PORTYX_DISABLE_REMINDERS = prev;
   }
 });
+
+// ─── sync mode ────────────────────────────────────────────────────────────────
+
+test("sync mode is reminders when sync works", async () => {
+  await sync.add("a");
+  const snap = await sync.refresh();
+  expect(snap.sync).toBe("reminders");
+});
+
+test("sync mode is local when Reminders is disabled", async () => {
+  const prev = process.env.PORTYX_DISABLE_REMINDERS;
+  process.env.PORTYX_DISABLE_REMINDERS = "1";
+  try {
+    expect((await sync.snapshot()).sync).toBe("local");
+    expect((await sync.add("x")).sync).toBe("local");
+  } finally {
+    if (prev === undefined) delete process.env.PORTYX_DISABLE_REMINDERS;
+    else process.env.PORTYX_DISABLE_REMINDERS = prev;
+  }
+});
+
+test("sync mode is unavailable at once on a not-authorised error", async () => {
+  fake.list = async () => {
+    throw new Error("Not authorised to send Apple events to Reminders. (-1743)");
+  };
+  const snap = await sync.refresh();
+  expect(snap.sync).toBe("unavailable");
+});
+
+test("sync mode turns unavailable after repeated failures, and recovers", async () => {
+  const realList = fake.list.bind(fake);
+  fake.list = async () => {
+    throw new Error("timeout");
+  };
+  expect((await sync.refresh()).sync).toBe("reminders");
+  expect((await sync.refresh()).sync).toBe("reminders");
+  expect((await sync.refresh()).sync).toBe("unavailable");
+  fake.list = realList;
+  expect((await sync.refresh()).sync).toBe("reminders");
+});
+
+test("an unsynced to-do still syncs once Reminders works again", async () => {
+  fake.failCreate = true;
+  await sync.add("later");
+  await sync.refresh();
+  expect((await store.read())[0]?.reminderId).toBeUndefined();
+  fake.failCreate = false;
+  await sync.refresh();
+  await sync.refresh();
+  expect((await store.read())[0]?.reminderId).toBeDefined();
+});

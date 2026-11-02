@@ -227,3 +227,9 @@ test("runCommand returns stdout for a command that finishes in time, null if mis
   expect((await runCommand(["echo", "hi"], 2_000))?.trim()).toBe("hi");
   expect(await runCommand(["/nonexistent/binary-xyz"], 2_000)).toBeNull();
 });
+
+test("runCommand with maxBytes returns null and stops a command that prints more", async () => {
+  const big = ["sh", "-c", "yes aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa | head -c 5000000"];
+  expect(await runCommand(big, 5_000, true, 1_048_576)).toBeNull();
+  expect(await runCommand(["echo", "hi"], 2_000, true, 1_048_576)).toBe("hi\n");
+});

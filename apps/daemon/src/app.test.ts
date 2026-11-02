@@ -336,3 +336,28 @@ test("the AI proxy keeps a 1 MB limit, above the 256 KB default", async () => {
   });
   expect(res.status).not.toBe(413);
 });
+
+test("API, SSE and theme responses carry X-Frame-Options and COOP", async () => {
+  for (const path of ["/api/health", "/api/nope", "/api/theme.css", "/api/events"]) {
+    const res = await testApp.request(path);
+    expect(res.headers.get("x-frame-options")).toBe("DENY");
+    expect(res.headers.get("cross-origin-opener-policy")).toBe("same-origin");
+    await res.body?.cancel();
+  }
+});
+
+test("the loopback Host check covers the SPA, not only /api", async () => {
+  const d = await spaDir();
+  try {
+    const spaApp = createApp(new ConfigStore(dir), new EventBus(), { webDist: d });
+    for (const path of ["/", "/settings", "/assets/app-1.js"]) {
+      const bad = await spaApp.request(path, { headers: { host: "evil.example.com:37292" } });
+      expect(bad.status).toBe(403);
+      expect(((await bad.json()) as { code: string }).code).toBe("bad_host");
+      const good = await spaApp.request(path, { headers: { host: "127.0.0.1:37292" } });
+      expect(good.status).toBe(200);
+    }
+  } finally {
+    await rm(d, { recursive: true, force: true });
+  }
+});

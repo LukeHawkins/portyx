@@ -18,6 +18,7 @@
  * testable without the binary, the app, or a real `osascript`.
  */
 
+import { OSASCRIPT_BIN } from "./macos-tools";
 import { readCapped } from "./process-output";
 
 /** One reminder as the bridge reports it (the fields the to-do list maps to). */
@@ -98,8 +99,6 @@ function run(argv) {
 const JXA_TIMEOUT_MS = 15_000;
 /** Longest stdout or stderr kept from one `osascript` run. */
 const OUTPUT_CAP = 1024 * 1024;
-/** Absolute path: never resolve `osascript` through PATH. */
-export const OSASCRIPT_BIN = "/usr/bin/osascript";
 
 function isObject(v: unknown): v is Record<string, unknown> {
   return typeof v === "object" && v !== null && !Array.isArray(v);
