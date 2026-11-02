@@ -8,4 +8,23 @@ export interface HealthResponse {
   service: string;
   /** ISO-8601 timestamp of when the response was produced. */
   timestamp: string;
+  /**
+   * Problems the user must know about, shown as a banner by the web app. The daemon
+   * always sets this (empty when all is well).
+   */
+  warnings?: HealthWarning[];
+}
+
+/** A problem with the data folder that the dashboard must surface, never hide. */
+export interface HealthWarning {
+  /**
+   * config_recovered: config.json was unreadable at start; it was moved aside (never
+   * deleted) and defaults were loaded. config_read_only: the data folder cannot be
+   * written, so changes are not saved.
+   */
+  code: "config_recovered" | "config_read_only";
+  /** One plain sentence for the user. */
+  message: string;
+  /** Base name of the moved-aside file (config_recovered only), never a full path. */
+  file?: string;
 }

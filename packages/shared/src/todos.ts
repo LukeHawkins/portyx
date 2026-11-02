@@ -27,4 +27,11 @@ export interface TodoItem {
 /** The to-dos snapshot — the `/api/todos` body and the SSE `todos` payload. */
 export interface TodosResponse {
   todos: TodoItem[];
+  /**
+   * Where to-dos sync. reminders: Apple Reminders sync is on. local: sync is turned off
+   * (PORTYX_DISABLE_REMINDERS), so the list is local only. unavailable: Reminders access
+   * was denied or failed, so the list is local only for now. The daemon always sets it;
+   * the tile shows no "syncing" state unless it is reminders.
+   */
+  sync?: "reminders" | "local" | "unavailable";
 }

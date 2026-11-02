@@ -22,7 +22,8 @@ export type {
   Theme,
 } from "./config";
 export type { DaemonEvent } from "./events";
-export type { HealthResponse } from "./health";
+export type { HealthResponse, HealthWarning } from "./health";
+export type { LocationSearchResponse, LocationSearchResult } from "./location";
 export {
   ICON_CATALOG_VERSION,
   ICON_SEARCH_DEFAULT_LIMIT,

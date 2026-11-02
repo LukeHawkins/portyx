@@ -21,6 +21,11 @@ export interface ServiceStatus {
   icon?: string;
   /** Display group inherited from the service's pin — used to collapse related services. */
   group?: string;
+  /**
+   * Whether the port answered an HTTP request (a web server such as a dev server),
+   * not only a TCP connect. The daemon always sets it; the tile can hide non-HTTP ports.
+   */
+  http?: boolean;
 }
 
 /** The live services snapshot — the `/api/services` body and the SSE `services` payload. */
