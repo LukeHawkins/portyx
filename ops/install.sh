@@ -35,6 +35,14 @@ render_plist() {
 
 main() {
 
+DRY=0
+for a in "$@"; do
+  case "$a" in
+    --dry-run) DRY=1 ;;
+    *) echo "usage: bash ops/install.sh [--dry-run]" >&2; exit 2 ;;
+  esac
+done
+
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 LAUNCH_AGENTS="$HOME/Library/LaunchAgents"
 LOG_DIR="$HOME/Library/Logs/portyx"
@@ -42,12 +50,16 @@ ENV_FILE="$REPO_ROOT/.env.local"
 
 BUN="$(command -v bun || true)"
 if [[ -z "$BUN" ]]; then
-  echo "error: bun not found on PATH — install it first (https://bun.sh)" >&2
+  echo "error: bun not found on PATH. Install it first (https://bun.sh)" >&2
   exit 1
 fi
 BUN_DIR="$(dirname "$BUN")"
 
-mkdir -p "$LOG_DIR" "$LAUNCH_AGENTS"
+if [[ $DRY -eq 1 ]]; then
+  echo "portyx install (dry run: nothing is built, written or loaded)"
+else
+  mkdir -p "$LOG_DIR" "$LAUNCH_AGENTS"
+fi
 
 # (re)load an installed plist so it runs now and at login.
 reload_agent() {
@@ -57,8 +69,12 @@ reload_agent() {
 }
 
 # --- daemon -----------------------------------------------------------------
-echo "› Building the SPA…"
-( cd "$REPO_ROOT" && "$BUN" run build )
+if [[ $DRY -eq 1 ]]; then
+  echo "› Would build the SPA: bun run build"
+else
+  echo "› Building the SPA..."
+  ( cd "$REPO_ROOT" && "$BUN" run build )
+fi
 
 # Read WALLPAPERS_DIR from env, else from .env.local.
 WALLPAPERS_DIR="${WALLPAPERS_DIR:-}"
@@ -67,7 +83,7 @@ if [[ -z "$WALLPAPERS_DIR" && -f "$ENV_FILE" ]]; then
     | sed -E 's/^[[:space:]]*WALLPAPERS_DIR=//; s/[[:space:]]+#.*$//; s/^"(.*)"$/\1/; s/^'\''(.*)'\''$/\1/' || true)"
 fi
 if [[ -z "$WALLPAPERS_DIR" ]]; then
-  echo "warning: WALLPAPERS_DIR not set — wallpapers will be unavailable in production." >&2
+  echo "Optional: pick an image folder in Settings > Background."
 fi
 
 # Read PORTYX_BACKUP_DIR (optional) the same way: env, else .env.local. Empty = backup off
@@ -78,17 +94,21 @@ if [[ -z "$PORTYX_BACKUP_DIR" && -f "$ENV_FILE" ]]; then
     | sed -E 's/^[[:space:]]*PORTYX_BACKUP_DIR=//; s/[[:space:]]+#.*$//; s/^"(.*)"$/\1/; s/^'\''(.*)'\''$/\1/' || true)"
 fi
 if [[ -z "$PORTYX_BACKUP_DIR" ]]; then
-  echo "note: PORTYX_BACKUP_DIR not set — config backup stays off until you choose a folder in Settings." >&2
+  echo "Optional: config backup stays off until you choose a folder in Settings."
 fi
 
 DAEMON_LABEL="eu.lukehawkins.portyx.daemon"
 DAEMON_DST="$LAUNCH_AGENTS/$DAEMON_LABEL.plist"
-echo "› Rendering daemon plist → $DAEMON_DST"
-PX_BUN="$BUN" PX_BUN_DIR="$BUN_DIR" PX_WORKDIR="$REPO_ROOT" PX_HOME="$HOME" \
-  PX_WALLPAPERS_DIR="$WALLPAPERS_DIR" PX_PORTYX_BACKUP_DIR="$PORTYX_BACKUP_DIR" \
-  render_plist "$REPO_ROOT/ops/launchd/$DAEMON_LABEL.plist" "$DAEMON_DST"
-reload_agent "$DAEMON_DST"
-echo "✓ $DAEMON_LABEL — serving http://localhost:5050"
+if [[ $DRY -eq 1 ]]; then
+  echo "› Would render daemon plist to $DAEMON_DST and load it"
+else
+  echo "› Rendering daemon plist to $DAEMON_DST"
+  PX_BUN="$BUN" PX_BUN_DIR="$BUN_DIR" PX_WORKDIR="$REPO_ROOT" PX_HOME="$HOME" \
+    PX_WALLPAPERS_DIR="$WALLPAPERS_DIR" PX_PORTYX_BACKUP_DIR="$PORTYX_BACKUP_DIR" \
+    render_plist "$REPO_ROOT/ops/launchd/$DAEMON_LABEL.plist" "$DAEMON_DST"
+  reload_agent "$DAEMON_DST"
+  echo "OK $DAEMON_LABEL: serving http://localhost:5050"
+fi
 
 # --- gateway (claude-code-proxy) --------------------------------------------
 # Needs the built binary (ops/build-gateway.sh) and a bearer token in .env.local.
@@ -120,32 +140,40 @@ if [[ -z "$AI_TOKEN" && -f "$ENV_FILE" ]]; then
 fi
 CONFIG_DIR="${PORTYX_CONFIG_DIR:-$HOME/Library/Application Support/portyx}"
 AI_TOKEN_FILE="$CONFIG_DIR/ai-token"
-if [[ -n "$AI_TOKEN" && ! -e "$AI_TOKEN_FILE" ]]; then
+if [[ $DRY -eq 1 ]]; then
+  if [[ -n "$AI_TOKEN" && ! -e "$AI_TOKEN_FILE" ]]; then
+    echo "› Would write the daemon AI token to $AI_TOKEN_FILE (mode 0600)"
+  fi
+elif [[ -n "$AI_TOKEN" && ! -e "$AI_TOKEN_FILE" ]]; then
   ( umask 077; mkdir -p "$CONFIG_DIR" )
   ( umask 077; printf '%s\n' "$AI_TOKEN" > "$AI_TOKEN_FILE.tmp.$$" )
   chmod 600 "$AI_TOKEN_FILE.tmp.$$"
   mv "$AI_TOKEN_FILE.tmp.$$" "$AI_TOKEN_FILE"
-  echo "✓ daemon AI token written to $AI_TOKEN_FILE (mode 0600)"
+  echo "OK daemon AI token written to $AI_TOKEN_FILE (mode 0600)"
 elif [[ -n "$AI_TOKEN" ]]; then
   echo "› daemon AI token: kept the existing $AI_TOKEN_FILE"
 fi
 unset AI_TOKEN
 
 if [[ ! -x "$GATEWAY_BIN" ]]; then
-  echo "› gateway: skipped — binary missing. Run: bash ops/build-gateway.sh"
+  echo "› gateway: skipped. Binary missing. Run: bash ops/build-gateway.sh"
 elif [[ -z "$CLAUDE_BIN" ]]; then
-  echo "› gateway: skipped — \`claude\` not on PATH (the proxy shells out to it)."
+  echo "› gateway: skipped. \`claude\` is not on PATH (the proxy shells out to it)."
 elif [[ -z "$TOKEN" ]]; then
-  echo "› gateway: skipped — set LLM_GATEWAY_TOKEN in .env.local (a strong random value)."
+  echo "› gateway: skipped. Set LLM_GATEWAY_TOKEN in .env.local (a strong random value)."
 else
   GATEWAY_DST="$LAUNCH_AGENTS/$GATEWAY_LABEL.plist"
   # The token goes through the environment (never argv) and is XML-escaped by render_plist.
-  echo "› Rendering gateway plist → $GATEWAY_DST"
-  PX_WORKDIR="$REPO_ROOT" PX_HOME="$HOME" PX_CLAUDE_DIR="$(dirname "$CLAUDE_BIN")" \
-    PX_CLAUDE_MODEL="$MODEL" PX_LLM_GATEWAY_TOKEN="$TOKEN" \
-    render_plist "$REPO_ROOT/ops/launchd/$GATEWAY_LABEL.plist" "$GATEWAY_DST"
-  reload_agent "$GATEWAY_DST"
-  echo "✓ $GATEWAY_LABEL — proxying http://localhost:8787 (model: $MODEL)"
+  if [[ $DRY -eq 1 ]]; then
+    echo "› Would render gateway plist to $GATEWAY_DST and load it"
+  else
+    echo "› Rendering gateway plist to $GATEWAY_DST"
+    PX_WORKDIR="$REPO_ROOT" PX_HOME="$HOME" PX_CLAUDE_DIR="$(dirname "$CLAUDE_BIN")" \
+      PX_CLAUDE_MODEL="$MODEL" PX_LLM_GATEWAY_TOKEN="$TOKEN" \
+      render_plist "$REPO_ROOT/ops/launchd/$GATEWAY_LABEL.plist" "$GATEWAY_DST"
+    reload_agent "$GATEWAY_DST"
+    echo "OK $GATEWAY_LABEL: proxying http://localhost:8787 (model: $MODEL)"
+  fi
 fi
 
 echo

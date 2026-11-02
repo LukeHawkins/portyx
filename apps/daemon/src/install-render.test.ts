@@ -108,3 +108,20 @@ test("install.sh passes the token by environment, never on a command line", asyn
   expect(text).not.toContain("TOKEN_ESC");
   expect(text).toMatch(/umask 077/);
 });
+
+test("install.sh --dry-run prints the plist path and changes nothing", async () => {
+  const home = join(tmp, "home");
+  await mkdir(home, { recursive: true });
+  const proc = Bun.spawn(["/bin/bash", INSTALL, "--dry-run"], {
+    env: { PATH: process.env.PATH ?? "/usr/bin:/bin", HOME: home },
+    stdout: "pipe",
+    stderr: "pipe",
+  });
+  const code = await proc.exited;
+  const out = await new Response(proc.stdout).text();
+  expect(code).toBe(0);
+  expect(out).toContain(join(home, "Library/LaunchAgents/eu.lukehawkins.portyx.daemon.plist"));
+  expect(out).not.toMatch(/[\u2013\u2014]/);
+  expect(out).not.toContain("warning:");
+  await expect(stat(join(home, "Library"))).rejects.toThrow();
+});

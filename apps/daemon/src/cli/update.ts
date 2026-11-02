@@ -1,4 +1,4 @@
-import { realpathSync } from "node:fs";
+import { existsSync, realpathSync } from "node:fs";
 
 /**
  * `portyx update`: upgrade a Homebrew install and restart its service. It prints
@@ -10,6 +10,19 @@ export const UPDATE_COMMANDS: readonly (readonly string[])[] = [
   ["brew", "upgrade", "portyx"],
   ["brew", "services", "restart", "portyx"],
 ];
+
+/** Absolute brew locations: Apple silicon first, then Intel. Never looked up on PATH. */
+export const BREW_PATHS: readonly string[] = ["/opt/homebrew/bin/brew", "/usr/local/bin/brew"];
+
+/** Replace a leading `brew` with its absolute path; the first path that exists wins. */
+export function resolveBrewCommand(
+  command: readonly string[],
+  exists: (path: string) => boolean = existsSync,
+): string[] {
+  if (command[0] !== "brew") return [...command];
+  const brew = BREW_PATHS.find((path) => exists(path)) ?? BREW_PATHS[0]!;
+  return [brew, ...command.slice(1)];
+}
 
 export interface UpdateDeps {
   /** Path of the running executable. */
@@ -74,7 +87,7 @@ export function realUpdateDeps(): UpdateDeps {
     interactive: Boolean(process.stdin.isTTY && process.stdout.isTTY),
     confirm: (question) => /^y(es)?$/i.test((prompt(`${question} [y/N]`) ?? "").trim()),
     run: async (command) => {
-      const child = Bun.spawn([...command], { stdio: ["inherit", "inherit", "inherit"] });
+      const child = Bun.spawn(resolveBrewCommand(command), { stdio: ["inherit", "inherit", "inherit"] });
       return await child.exited;
     },
     print: (line) => console.log(line),

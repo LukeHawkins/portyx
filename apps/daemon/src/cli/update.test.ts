@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { isHomebrewInstall, runUpdate, UPDATE_COMMANDS, type UpdateDeps } from "./update";
+import { isHomebrewInstall, resolveBrewCommand, runUpdate, UPDATE_COMMANDS, type UpdateDeps } from "./update";
 
 const BREW_PATH = "/opt/homebrew/Cellar/portyx/1.0.0/bin/portyx";
 
@@ -80,4 +80,18 @@ test("a non-Homebrew install runs nothing and says how to update", async () => {
   expect(await runUpdate(true, deps)).toBe(1);
   expect(ran).toEqual([]);
   expect(printed.join("\n")).toContain("not a Homebrew install");
+});
+
+test("brew is called by absolute path, Apple silicon first then Intel", () => {
+  const cmd = ["brew", "upgrade", "portyx"];
+  expect(resolveBrewCommand(cmd, () => true)).toEqual([
+    "/opt/homebrew/bin/brew",
+    "upgrade",
+    "portyx",
+  ]);
+  expect(resolveBrewCommand(cmd, (path) => path === "/usr/local/bin/brew")[0]).toBe(
+    "/usr/local/bin/brew",
+  );
+  expect(resolveBrewCommand(cmd, () => false)[0]).toBe("/opt/homebrew/bin/brew");
+  expect(resolveBrewCommand(["echo", "hi"], () => true)).toEqual(["echo", "hi"]);
 });

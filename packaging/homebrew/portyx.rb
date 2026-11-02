@@ -2,7 +2,7 @@ class Portyx < Formula
   desc "New-tab dashboard for Safari backed by an always-on local daemon"
   homepage "https://github.com/LukeHawkins/portyx"
   url "https://github.com/LukeHawkins/portyx/releases/download/v0.1.0/portyx-0.1.0-darwin-arm64.tar.gz"
-  # The release job prints the real sha256 in the run summary.
+  # set from the release job summary (placeholder until the first release is built)
   sha256 "0000000000000000000000000000000000000000000000000000000000000000"
   license "MIT"
 

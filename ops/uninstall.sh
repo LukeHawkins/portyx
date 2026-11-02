@@ -18,14 +18,19 @@ for a in "$@"; do
   esac
 done
 
+if [[ -z "${HOME:-}" ]]; then
+  echo "error: HOME is empty. Refusing to run." >&2
+  exit 1
+fi
+
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 AGENTS_DIR="$HOME/Library/LaunchAgents"
 UID_N="$(id -u)"
 
 PLISTS=()
-if [[ -d "$AGENTS_DIR" ]]; then
-  while IFS= read -r f; do PLISTS+=("$f"); done < <(find "$AGENTS_DIR" -maxdepth 1 -name '*.portyx.*.plist' | sort)
-fi
+for label in eu.lukehawkins.portyx.daemon eu.lukehawkins.portyx.gateway; do
+  [[ -e "$AGENTS_DIR/$label.plist" ]] && PLISTS+=("$AGENTS_DIR/$label.plist")
+done
 
 REMOVE=()
 for f in "${PLISTS[@]+"${PLISTS[@]}"}"; do REMOVE+=("$f"); done
@@ -34,9 +39,18 @@ for d in "$REPO_ROOT/ops/bin" "$REPO_ROOT/ops/.gateway-src" "$HOME/Library/Logs/
 done
 
 DATA=()
-for d in "$HOME/Library/Application Support/portyx" "$HOME/.config/portyx"; do
-  [[ -e "$d" ]] && DATA+=("$d")
-done
+add_data() {
+  local d="$1" x
+  [[ -n "$d" && -e "$d" ]] || return 0
+  [[ "$d" == "/" || "$d" == "$HOME" || "$d" == "$HOME/" ]] && return 0
+  for x in "${DATA[@]+"${DATA[@]}"}"; do [[ "$x" == "$d" ]] && return 0; done
+  DATA+=("$d")
+}
+add_data "${PORTYX_CONFIG_DIR:-}"
+add_data "${PORTYX_CACHE_DIR:-}"
+add_data "${PORTYX_RICE_DIR:-}"
+add_data "$HOME/Library/Application Support/portyx"
+add_data "$HOME/.config/portyx"
 
 echo "portyx uninstall"
 [[ $DRY -eq 1 ]] && echo "(dry run: nothing changes)"
@@ -75,4 +89,4 @@ if [[ $PURGE -eq 1 ]]; then
   for p in "${DATA[@]+"${DATA[@]}"}"; do rm -rf "$p"; done
 fi
 
-echo "✓ portyx removed"
+echo "portyx removed"
