@@ -27,9 +27,10 @@ bun run format           # Biome format --write
 bun run typecheck        # tsc --noEmit across every workspace (compilation gate)
 
 # Testing — ALWAYS use `bun run test`, not `bun test` directly.
-# Raw `bun test` globs the whole repo (including any temp/ fixtures) and skips
-# env-file loading, so env-dependent tests fail confusingly. The `test` script
-# is scoped to `apps packages` and loads .env.local — keep it the one entry point.
+# Raw `bun test` at the repo root globs the whole repo (including any temp/ fixtures) and cannot resolve
+# the `@web/` and `@daemon/` aliases, so tests fail confusingly. The `test` script
+# runs `bun test` inside each package, so the path aliases resolve. The package scripts do not load
+# .env.local, and tests inject fakes instead of calling the network. Keep `bun run test` the one entry point.
 bun run test             # All tests
 bun run test:web         # Web tests only
 bun run test:daemon      # Daemon tests only
@@ -48,8 +49,8 @@ bun run build:binary     # dist/portyx: one arm64 binary (daemon + CLI + embedde
 | Service | Dev | Prod |
 |---|---|---|
 | Web (Vite dev) | `37293` | — (served by daemon) |
-| Daemon (Hono API + SPA) | `37291` (API) | `37292` (API + SPA) |
-| LLM gateway (`claude-code-proxy`) | `8787` | `8787` (localhost; Caddy fronts `:443`) |
+| Daemon (Hono API + SPA) | `37291` (API) | `5050` (API + SPA): the launchd install and the compiled binary. `bun run start` uses `37292` |
+| LLM gateway (`claude-code-proxy`) | `8787` | `8787` (localhost only; optional Caddy can front `:443`) |
 
 ## macOS tools the daemon shells out to
 
@@ -59,15 +60,15 @@ bun run build:binary     # dist/portyx: one arm64 binary (daemon + CLI + embedde
 | `open` / `open -a` | launching URLs and native apps (shortcuts) | built-in |
 | `sips` | downscaling wallpapers to web-optimised JPEGs (cached) | built-in |
 | `media-control` | reading + controlling Now Playing | `brew install media-control` |
-| `caddy` | TLS + reverse proxy for the LLM gateway | `brew install caddy` |
+| `osascript` | the folder dialog (Settings) and the Apple Reminders bridge (to-dos) | built-in |
 
 ## Gotchas
 
-- **Daemon is localhost-only.** Don't bind it to `0.0.0.0`; native capabilities (app launch, port scan) must never be remotely reachable. Network exposure is the LLM gateway's job, via Caddy.
+- **Daemon is localhost-only.** Don't bind it to `0.0.0.0`; native capabilities (app launch, port scan) must never be remotely reachable. Reaching the LLM gateway from other devices is optional and is Caddy's job, never the daemon's.
 - **Daemon dev script must load root `.env.local` explicitly.** Bun auto-loads `.env.local` from the current working directory; when `bun run --filter '*' dev` runs the daemon it cds to `apps/daemon/`, which has no `.env.local`. Without `--env-file ../../.env.local` in the daemon's `dev` script, `WALLPAPERS_DIR` and other root vars are never set. Note: the flag must be placed AFTER `run` — `bun run --env-file ../../.env.local src/index.ts` works; `bun --env-file ../../.env.local run src/index.ts` does NOT (triggers the help text and exits 0 silently).
 - **`bun run --filter '*' dev` may only start one process.** In practice the combined `dev` command (which uses `--watch` in the daemon script) sometimes only surfaces daemon output. If Vite doesn't appear to start, run the two filters separately: `bun run --filter '@portyx/daemon' dev &` and `bun run --filter '@portyx/web' dev &`.
 - **LLM gateway dev startup.** The binary lives at `ops/bin/claude-code-proxy` (pre-built; gitignored). For dev, start it manually: `HOST=127.0.0.1 PORT=8787 PROXY_API_KEY=$LLM_GATEWAY_TOKEN CLAUDE_MODEL=sonnet ops/bin/claude-code-proxy &`. In production, `ops/install.sh` handles the launchd plist.
-- **`VITE_*` are build-time.** Changing one needs a rebuild, not a restart (Vite inlines them).
+- **The web build reads no `VITE_*` variable today.** If you add one, Vite inlines it at build time, so a change needs a rebuild, not a restart. Never put a secret in a `VITE_` variable.
 - **`media-control` is used, not `nowplaying-cli`.** `nowplaying-cli` broke on macOS 15.4+ (Apple added MediaRemote entitlement checks that lock unentitled CLIs out, so `get` returns nothing). `media-control` reaches MediaRemote via an entitled system binary and works on 15.4+. Its `get` output is a single JSON object — parse defensively; it can be empty (`{}`) or absent when nothing is playing.
 - **`media-control get` takes ~1–1.5 s per call.** MediaRemote IPC is slow. The effective Now Playing poll cycle is `nowPlaying interval (config) + ~1.5 s`, not just the config value — because `PollLoop` schedules the next tick *after* the previous one completes. Budget accordingly when reasoning about how quickly the tile reflects a track change.
 - **Dev `bun --watch` leaks orphaned `media-control` stream processes.** A hot-reload replaces the daemon module without running `NowPlayingMonitor.stop()`, so the long-lived `media-control stream` child (a `/usr/bin/perl …/mediaremote-adapter.pl … stream` process) is orphaned (reparented to the bun daemon, never killed) and a fresh one spawns. They accumulate across reloads. Spot them with `pgrep -fl mediaremote-adapter`; **restart the dev daemon to clear them.** This is dev-only — prod (launchd, no `--watch`) calls `stop()` cleanly (`child.kill()` reaches the adapter directly, since `media-control` is a perl script that execs it) and launchd kills the process group.
@@ -81,7 +82,7 @@ bun run build:binary     # dist/portyx: one arm64 binary (daemon + CLI + embedde
   bun run build
   NODE_ENV=production DAEMON_PORT=5055 PORTYX_WEB_DIST="$PWD/apps/web/dist" \
     PORTYX_CONFIG_DIR=/tmp/pcfg PORTYX_CACHE_DIR=/tmp/pcache \
-    WALLPAPERS_DIR="$HOME/Cloud/Wallpapers" bun run apps/daemon/src/index.ts &
+    WALLPAPERS_DIR="$HOME/Pictures/wallpapers" bun run apps/daemon/src/index.ts &
   curl -s -o /dev/null "http://127.0.0.1:5055/api/wallpapers/<first-file>.jpg"  # pre-warm sips cache
   "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --headless=new \
     --hide-scrollbars --window-size=1440,900 --virtual-time-budget=4000 \
@@ -94,6 +95,6 @@ bun run build:binary     # dist/portyx: one arm64 binary (daemon + CLI + embedde
 - **`Bun.serve(...).port` is typed `number | undefined`.** Narrow it (`if (port === undefined) throw …`) before passing to a `number` param in tests, or `tsc` fails.
 - **Fire-and-forget background work outlives the test that triggered it.** A route that does `void monitor.warm()` (e.g. the shortcuts route warming favicons) keeps running after the test returns; if its `afterEach` `rm`s the temp cache dir, the background disk write rejects with `ENOENT` mid-`rename` and surfaces as an "Unhandled error between tests". Guard such background work at the call site (`void monitor.warm().catch(() => {})`) — which is also correct in prod (a disk/network hiccup must never crash the daemon) — rather than awaiting it in the test.
 - **bun:test `expect(nullable).toBe(value)` fails TypeScript.** `bun:test` has special overloads for `null` / `undefined` in `expect()`. If the actual value is typed `T | null`, `toBe(someT)` produces "No overload matches this call" even though the test runs fine. Fix: initialize assertion variables as the non-nullable type (e.g. `let lat = 0` not `let lat: number | null = null`), or use a sentinel (`?? -999`) to force a non-nullable type before the assertion.
-- **`VITE_*` vars come from the repo-root `.env.local`, not `apps/web/`.** `bun run build` runs `vite build` with cwd `apps/web`, so neither Bun's auto-load nor Vite's default `envDir` sees the root `.env.local` where the project keeps its env (DEVOPS.md). `apps/web/vite.config.ts` therefore sets `envDir` to the monorepo root. Without it, `VITE_GATEWAY_URL`/`VITE_GATEWAY_TOKEN` silently inline as empty and the AI assistant 401s in prod. To verify env inlining: `printf 'VITE_X=marker\n' > .env.local && bun run build && grep -rl marker apps/web/dist` (Vite inlines a `VITE_*` from `process.env` too, so an inline `VITE_X=… bun run build` confirms the inlining path separately from the file-loading path).
-- **Agentation MCP setup (one-time).** To connect the Agentation dev-overlay (rendered in `App.tsx` under `import.meta.env.DEV`) to Claude Code so annotations land as context: `npx add-mcp "npx -y agentation-mcp server"`. Only needs running once per machine; after that `bun run dev` automatically exposes the overlay.
+- **`VITE_*` vars come from the repo-root `.env.local`, not `apps/web/`.** `apps/web/vite.config.ts` sets `envDir` to the monorepo root, because `vite build` runs with cwd `apps/web`. No `VITE_` variable is read today. The AI token is held by the daemon (`<config dir>/ai-token`), never inlined in the bundle. To check env inlining, run `printf 'VITE_X=marker\n' > .env.local && bun run build && grep -rl marker apps/web/dist`, then delete the line.
+- **Agentation MCP setup (one-time).** To connect the Agentation dev-overlay (rendered in `App.tsx` only when `import.meta.hot` is defined) to Claude Code so annotations land as context: `npx add-mcp "npx -y agentation-mcp server"`. Only needs running once per machine; after that `bun run dev` automatically exposes the overlay.
 - _Record non-obvious command behaviour here the moment you hit it._

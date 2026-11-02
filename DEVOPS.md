@@ -6,23 +6,24 @@ How Portyx is hosted and kept always-on. The target is **this Mac**, with the da
 
 | Process | What | How it runs | Binds |
 |---|---|---|---|
-| **daemon** | `apps/daemon` (Bun/Hono) — native I/O, config, weather, serves the built SPA | launchd user agent | `http://localhost:37292` |
+| **daemon** | `apps/daemon` (Bun/Hono) — native I/O, config, weather, serves the built SPA | launchd user agent | `http://localhost:5050` |
 | **claude-code-proxy** | Rust OpenAI-compatible gateway over Claude Code | launchd user agent | `http://localhost:8787` (localhost only) |
-| **Caddy** | TLS + reverse proxy in front of the gateway | launchd / `brew services` | `:443` → proxy |
+| **Caddy** (optional) | TLS + reverse proxy in front of the gateway, only for access from other devices | `brew services` | `:443` → proxy |
 
-Ports are the convention in [`.claude/COMMANDS.md`](.claude/COMMANDS.md). The daemon serves the SPA and the API on the **same** port in production (37292); in dev, Vite runs on 37293 and proxies `/api` to the daemon on 37291. The assistant calls the daemon proxy `/api/ai/v1/*`, which forwards to the gateway (claude-code-proxy has no CORS), so no extra Vite proxy is needed.
+Ports are the convention in [`.claude/COMMANDS.md`](.claude/COMMANDS.md). The daemon serves the SPA and the API on the **same** port in production. That port is **5050** for the launchd install (the plist sets `DAEMON_PORT=5050`) and for the compiled binary. Only `bun run start` (production mode from source, no launchd) uses 37292. In dev, Vite runs on 37293 and proxies `/api` to the daemon on 37291. The browser never calls the gateway itself. The SPA calls the daemon proxy `/api/ai/v1/*`, which adds the token and forwards to the gateway (claude-code-proxy has no CORS), so no extra Vite proxy is needed.
 
 ## Prerequisites (one-time)
 
 ```bash
-brew install caddy media-control          # Caddy (TLS/proxy), media state/control (MediaRemote-entitled; works on macOS 15.4+)
+brew install media-control                  # media state/control (MediaRemote-entitled; works on macOS 15.4+)
+# Optional, only to reach the gateway from other devices: brew install caddy
 # Claude Code CLI must be installed and logged in (the proxy shells out to `claude`).
 # Build the LLM gateway from source (Rust) — see "LLM gateway" below.
 ```
 
 ## launchd agents
 
-Agents live in `~/Library/LaunchAgents/` as `eu.lukehawkins.portyx.*.plist` (`daemon` + `gateway`). The repo keeps **templates** under `ops/launchd/` and one installer at `ops/install.sh`. Templates carry placeholders the installer substitutes with this machine's values, so they stay machine-agnostic and committable: the daemon uses `__BUN__`, `__BUN_DIR__`, `__WORKDIR__`, `__HOME__`; the gateway uses `__WORKDIR__`, `__HOME__`, `__CLAUDE_DIR__`, `__CLAUDE_MODEL__`, and `__LLM_GATEWAY_TOKEN__` (the bearer token, read from `.env.local` and written only into the installed copy — `chmod 600`, never committed).
+Agents live in `~/Library/LaunchAgents/` as `eu.lukehawkins.portyx.*.plist` (`daemon` + `gateway`). The repo keeps **templates** under `ops/launchd/` and one installer at `ops/install.sh`. Templates carry placeholders the installer substitutes with this machine's values, so they stay machine-agnostic and committable: the daemon uses `__BUN__`, `__BUN_DIR__`, `__WORKDIR__`, `__HOME__`, `__WALLPAPERS_DIR__` and `__PORTYX_BACKUP_DIR__`; the gateway uses `__WORKDIR__`, `__HOME__`, `__CLAUDE_DIR__`, `__CLAUDE_MODEL__`, and `__LLM_GATEWAY_TOKEN__` (the bearer token, read from `.env.local` and written only into the installed copy — `chmod 600`, never committed).
 
 ```bash
 # Install / reload the daemon agent (build SPA → render plist → (re)load)
@@ -33,7 +34,7 @@ launchctl list | grep portyx
 tail -f ~/Library/Logs/portyx/daemon.log
 ```
 
-`ops/install.sh` builds the SPA, renders both plists into `~/Library/LaunchAgents/`, and (re)loads the agents — idempotent, safe to re-run after `git pull`. Both set `RunAtLoad` + `KeepAlive` (restart on crash) and log to `~/Library/Logs/portyx/`. The **daemon** plist sets `NODE_ENV=production`, `DAEMON_PORT=5050`, `PORTYX_WEB_DIST` (the built SPA), and `WorkingDirectory` = `apps/daemon` (so Bun resolves its tsconfig aliases). The **gateway** plist runs `ops/bin/claude-code-proxy` with `HOST=127.0.0.1`, `PORT=8787`, `CLAUDE_MODEL`, and `PROXY_API_KEY`; it is **skipped with a hint** (the daemon still installs) if the binary is unbuilt, `claude` isn't on `PATH`, or `LLM_GATEWAY_TOKEN` is unset.
+`ops/install.sh` builds the SPA, renders both plists into `~/Library/LaunchAgents/`, and (re)loads the agents — idempotent, safe to re-run after `git pull`. Both set `RunAtLoad` + `KeepAlive` (restart on crash) and log to `~/Library/Logs/portyx/`. The **daemon** plist sets `NODE_ENV=production`, `DAEMON_PORT=5050`, `PORTYX_WEB_DIST` (the built SPA), `WALLPAPERS_DIR`, `PORTYX_BACKUP_DIR`, and `WorkingDirectory` = `apps/daemon` (so Bun resolves its tsconfig aliases). The **gateway** plist runs `ops/bin/claude-code-proxy` with `HOST=127.0.0.1`, `PORT=8787`, `CLAUDE_MODEL`, and `PROXY_API_KEY`; it is **skipped with a hint** (the daemon still installs) if the binary is unbuilt, `claude` isn't on `PATH`, or `LLM_GATEWAY_TOKEN` is unset.
 
 ### Uninstall
 
@@ -64,7 +65,7 @@ The to-do list syncs through the macOS **Reminders** app — the daemon shells o
 
 > Safari restricts true new-tab overrides, so the Homepage route is intentional — "New tabs open with → Homepage" is the closest supported behaviour. (Safari has no real new-tab API without an extension; this is the zero-extension path.) If the daemon is down, Safari shows its error page — `launchd` `KeepAlive` keeps that rare.
 
-> **Point the always-on tab at the prod launchd daemon, not the Vite dev server.** The new-tab page is open all day, so it must be the production build (minified, React *production* mode, no HMR socket, no file-watch). Running the dev stack (`bun dev`: Vite on 37293 + `bun --watch` daemon on 37291) as your daily dashboard is a perf anti-pattern — React dev mode alone roughly doubles render cost, on top of HMR + watch overhead. Dev is for development; the launchd agent (37292) is what your new tab should load. (Diagnosing: the daemon shows as a `bun` process and the tab as a WebKit *content* process named by its URL — both should be near-idle; if "slow laptop" symptoms appear, check for unrelated fleet/MDM agents first.)
+> **Point the always-on tab at the prod launchd daemon, not the Vite dev server.** The new-tab page is open all day, so it must be the production build (minified, React *production* mode, no HMR socket, no file-watch). Running the dev stack (`bun dev`: Vite on 37293 + `bun --watch` daemon on 37291) as your daily dashboard is a perf anti-pattern — React dev mode alone roughly doubles render cost, on top of HMR + watch overhead. Dev is for development; the launchd agent (5050) is what your new tab should load. (Diagnosing: the daemon shows as a `bun` process and the tab as a WebKit *content* process named by its URL — both should be near-idle; if "slow laptop" symptoms appear, check for unrelated fleet/MDM agents first.)
 
 ## LLM gateway (claude-code-proxy + Caddy)
 
@@ -89,15 +90,17 @@ bash ops/install.sh                # 4. install/reload the launchd agent on :878
     -d '{"model":"sonnet","messages":[{"role":"user","content":"ping"}]}'
   # add  "stream":true  for SSE
   ```
-- **Caddy (optional)** (`ops/Caddyfile`) terminates TLS and reverse-proxies a hostname → `localhost:8787` so other devices reach it as a normal OpenAI endpoint. Only needed for LAN/remote access — the local SPA calls `http://localhost:8787` directly, so the MVP doesn't depend on it. Edit the site address, then `caddy validate --config ops/Caddyfile` and `caddy reload --config ops/Caddyfile`.
+- **Caddy (optional)** (`ops/Caddyfile`) terminates TLS and reverse-proxies a hostname → `localhost:8787` so other devices reach it as a normal OpenAI endpoint. Only needed for LAN/remote access. On this Mac the daemon proxy calls `http://127.0.0.1:8787` directly, so nothing depends on Caddy. Edit the site address, then `caddy validate --config ops/Caddyfile` and `caddy reload --config ops/Caddyfile`.
 - **Network exposure (optional, later):** a tunnel or reverse proxy could front Caddy to reach the gateway off-LAN. Not required for the MVP; keep it localhost/LAN until needed. The AI bearer token is already server-side (daemon proxy), so it never ships in the browser bundle.
 
 ## Environment variables
 
 - **File**: `.env.local` (dev) — never committed. Template: `.env.example` (keep in sync when adding a var).
-- `VITE_*` vars are **build-time** — Vite inlines them at `vite build`; changing one means a rebuild, not a restart. They're read from the repo-root `.env.local` via Vite's `envDir` (set in `apps/web/vite.config.ts`, since the file lives at the root not in `apps/web`). The AI assistant needs no build-time variable: set `LLM_GATEWAY_TOKEN` in `.env.local` and run `ops/install.sh`, which stores it for the daemon.
+- The web build reads no `VITE_*` variable today. (If you add one: Vite inlines it at `vite build`, so a change needs a rebuild, and it is read from the repo-root `.env.local` through `envDir` in `apps/web/vite.config.ts`.) The AI assistant needs no build-time variable: set `LLM_GATEWAY_TOKEN` in `.env.local` and run `ops/install.sh`, which stores it for the daemon.
 - `PORTYX_BACKUP_DIR` (optional, daemon): absolute folder for automatic config backups (`config-<timestamp>.json`, newest 20 kept). Used only when `settings.backupDir` is not set in the app. Unset and no setting means backup is off. See [CONFIG-BACKUP.md](CONFIG-BACKUP.md).
 - `PORTYX_DISABLE_REMINDERS=1` (optional, daemon): the daemon never calls Apple Reminders (no poll, no `osascript`). To-dos use only the local `todos.json`. Set it on preview or test daemons that share the Mac with the real one. **Also give that daemon its own `PORTYX_CONFIG_DIR`**: new to-dos made while it runs stay `pending` (never synced), and a normal daemon on the same `todos.json` would later push them to Reminders.
+- `DAEMON_PORT` (optional, daemon): the port to bind. The launchd plist sets 5050. Without it, the daemon uses 37292 in production mode and 37291 in dev.
+- `PORTYX_CACHE_DIR` (optional, daemon): the folder for the favicon and title cache and the wallpaper copies. Default `~/Library/Caches/portyx`. Tests and previews set their own.
 - `PORTYX_CONFIG_DIR` (optional, daemon): folder for `config.json` and `todos.json`. Default `~/Library/Application Support/portyx`.
 - `PORTYX_RICE_DIR` (optional, daemon): the rice folder. It holds `theme.css`, which the daemon serves at `/api/theme.css` and watches for live reload. Default `~/.config/portyx/`. The daemon never creates it. A missing folder or file means no theme. A preview or test daemon should set its own folder. The daemon also watches `config.json` in `PORTYX_CONFIG_DIR` and reloads valid outside edits.
 - `ops/install.sh` copies `PORTYX_BACKUP_DIR` (from the environment, else `.env.local`) into the daemon plist, like `WALLPAPERS_DIR`.

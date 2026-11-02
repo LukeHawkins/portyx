@@ -5,35 +5,33 @@
 ## System Overview
 
 ```
-                    Safari "new tab" → http://localhost:5050
-┌──────────────────────────────────────────────────────────┐
-│                  apps/web — React SPA (Vite)               │
-│   Bento dashboard: services · clock · search · weather ·   │
-│   now-playing · shortcuts · controls · AI ask-bar          │
-└───────────────┬────────────────────────────┬──────────────┘
-                │ REST + SSE (localhost)      │ OpenAI-compatible
-                │                             │ /v1/chat/completions
-┌───────────────▼──────────────┐   ┌──────────▼───────────────┐
-│  apps/daemon — Hono (Bun)     │   │  Caddy (TLS, :443)        │
-│  always-on launchd agent      │   │       │ reverse proxy     │
-│  ── the only native surface ──│   │  ┌────▼──────────────┐    │
-│  /api/services   (lsof + TCP) │   │  │ claude-code-proxy │    │
-│  /api/nowplaying (mediaremote)│   │  │ (Rust, localhost) │    │
-│  /api/launch     (open -a)    │   │  │ bearer auth +     │    │
-│  /api/weather    (Open-Meteo) │   │  │ model mapping →   │    │
-│  /api/shortcuts  (favicon)    │   │  │ `claude --print`  │    │
-│  /api/apps       (readdir)    │   │  │ model mapping →   │    │
-│  /api/config     (JSON store) │   │  └───────────────────┘    │
-│  /api/wallpapers (sips cache) │   │                           │
-│  /api/events     (SSE push)   │   │                           │
-│  serves built SPA in prod     │   └───────────────────────────┘
-└───────────────┬──────────────┘
-                │ shell-outs / fs
-        ┌───────▼─────────────────────────────┐
-        │ macOS: lsof · open · media-control   │
-        │ ~/Library/Application Support/        │
-        │   portyx/config.json          │
-        └──────────────────────────────────────┘
+                 Safari "new tab" -> http://localhost:5050
++-------------------------------------------------------------+
+|              apps/web: React SPA (Vite build)                |
+|  Bento dashboard: services, clock, search, weather,          |
+|  now-playing, to-dos, shortcuts, controls, AI tools          |
++---------------------------+---------------------------------+
+                            | REST + SSE (same origin, /api)
+                            | AI: POST /api/ai/v1/chat/completions
++---------------------------v---------------------------------+
+|  apps/daemon: Hono on Bun, launchd agent, 127.0.0.1 only     |
+|  the only native surface; serves the built SPA               |
+|  /api/services  (lsof + TCP)   /api/shortcuts (favicon,      |
+|  /api/nowplaying (media-control)   POST /:id/launch = open)  |
+|  /api/weather   (Open-Meteo)   /api/apps, /api/icons         |
+|  /api/config    (JSON store)   /api/todos (Reminders)        |
+|  /api/wallpapers (sips cache)  /api/theme, /api/theme.css    |
+|  /api/events    (SSE push)     /api/ai (token + proxy)       |
++------+--------------------------+---------------------------+
+       | shell-outs / files       | forward + add the token
++------v-----------------------+  +-------v-------------------+
+| macOS: lsof, open, osascript, |  | AI gateway (any OpenAI-   |
+| sips, media-control           |  | compatible endpoint). The |
+| ~/Library/Application Support |  | default is claude-code-   |
+|   /portyx/config.json         |  | proxy on 127.0.0.1:8787   |
+| ~/.config/portyx/theme.css    |  | (optional, built by       |
++-------------------------------+  | ops/build-gateway.sh)     |
+                                   +---------------------------+
 ```
 
 ## Module Map
@@ -43,7 +41,7 @@
 | `apps/web` | The dashboard SPA. Renders bento widgets, holds UI state (Zustand), reads daemon state via TanStack Query + an SSE subscription. The `useDaemonEvents` hook (mounted once at the app root) opens the `/api/events` EventSource and folds pushed payloads into the Query cache under matching keys (each per-event `JSON.parse` is guarded, so one malformed frame can't drop the channel). The connection is **visibility-gated**: the hook drops the stream when `document.hidden` and reconnects on show, so a backgrounded new-tab page lets the daemon's idle gating fire (and it sets a `data-tab-hidden` root attribute that pauses the wallpaper drift while hidden). On `config` events it also calls `useUiStore.setTheme` so the theme stays converged across tabs, and it tracks SSE up/down in `useUiStore.connected` (an offline indicator) via `onopen`/`onerror` (theme is dual-written: localStorage for instant no-flash load, daemon config for cross-tab SSE propagation — see DECISIONS.md). **No native access** — everything device-specific is a daemon call. The `ControlsStrip` holds the theme toggle and opens `SettingsDialog`; the dialog is conditionally rendered so it remounts fresh on each open. Two utility modals (Phase 11/13) call the daemon AI proxy (`/api/ai/v1`) as an OpenAI client (`lib/llm.ts`), streaming the reply into local component state: `AssistantModal` (a chat; conversation not persisted) and `MeetingNotesModal` (a one-shot transcript→notes tool with a hidden system prompt and copy-to-clipboard; ephemeral by design). Both open from `utility`-kind shortcuts via `useUiStore.openModalById` and are conditionally rendered in `App.tsx` so each remounts fresh. Each tool in the `lib/utilities.ts` registry carries `requires?: "ai"`; `useAiAvailable()` (`lib/use-ai-available.ts`, the one place that decides, from `GET /api/ai/status`) gates them: without AI the shortcut form has no Tool kind, `utility` shortcuts for those tools are hidden (grid, Pinned, search) but stay in the config, and `openModalById` ignores them. |
 | `apps/daemon` | Always-on Hono server. Owns all native I/O, the JSON config store, the Open-Meteo proxy, the wallpaper cache, and (in prod) serving the built SPA. Routes grouped by resource under `src/routes/` (each validates its own input at the edge), logic in `src/services/` (`ConfigStore`, `EventBus`, `WallpaperStore`, `ServiceMonitor`). The app is assembled by a `createApp(store, bus, options)` factory so tests inject throwaway dependencies. Mutations publish on the `EventBus`, which fans out to every open `/api/events` SSE stream. `ServiceMonitor` is the localhost status engine: on a cheap interval it discovers listening ports (`lsof`, parsed in `port-probe.ts`), TCP-probes each (IPv4+IPv6 loopback) for real up/down, fetches per-port HTTP title/favicon once, merges with the user's pins, and publishes a `services` event only when the snapshot changes. Constructed inert (no timers); the server entry gates `monitor.start()/stop()` on SSE subscriber activity (see Data Flow → Idle gating), tests drive `refresh()` directly with fake probes. `WallpaperStore` reads the effective folder on every call (`settings.wallpapersDir`, else the install-time env `WALLPAPERS_DIR`, else none), so a folder change needs no restart, and serves downscaled JPEGs (via macOS `sips`) cached under `~/Library/Caches/portyx`, content-addressed by source identity. Shortcuts mirror the services shape: `ShortcutIcons` fetches a URL shortcut's page title + favicon once and caches both to disk (favicon bytes served same-origin, index in `index.json`); `ShortcutMonitor` resolves the stored shortcuts into a `ShortcutView[]` (name/icon = override → fetched → derived) and publishes it over SSE — `refresh()` is the instant path (config + cached metadata), `warm()` the background fetch (no polling loop, since shortcuts change only on edit); `shortcut-launch.ts` validates a target and shells out to `open` / `open -a`. `NowPlayingMonitor` is the media engine, and unlike the others it's **push, not poll**: it subscribes to `media-control stream` (a long-lived process that emits only on a real change — track, play state, or position) and publishes a `nowplaying` event when a *significant* field differs from the last (title/artist/album/playing/duration/**position anchor**/artwork). The position carries its measurement time (`elapsedAt`, from `media-control`'s `timestamp`) so the client interpolates the bar correctly between events — fixing a timeline that the old poll model got almost always wrong by reading the stale `elapsedTime` as "now". Stream parsing/merging is pure (`applyStreamLine` + `extractRaw` in `nowplaying.ts`, the only thing touching the binary; `media-control` rather than `nowplaying-cli` because the latter's MediaRemote access broke on macOS 15.4+) and the stream self-heals (respawned if it exits). The stream runs on a pty (libutil `openpty` via `bun:ffi`) so `media-control` line-buffers — piped plainly it block-buffers and changes arrive minutes late (see DECISIONS.md). A two-event play/pause burst is coalesced into one push; a one-shot `read()` seeds `state` at `start()` for a fresh GET / on-connect snapshot. Artwork is fetched once per track and held in memory for `/api/nowplaying/artwork`, cache-busted by a content hash. Transport commands are a validated `POST /api/nowplaying/control` passed through to `media-control` **fire-and-forget** — the stream reports the new state, so no blocking re-poll locks the UI. `TodoSync` + `TodoStore` back the to-do list: a flat-JSON `todos.json` is the UI's source of truth (instant optimistic add/toggle/delete, pushed over SSE), and a single serialized queue writes each change through to the macOS **Reminders** app via injection-safe `osascript`/JXA (`reminders.ts` — user data travels as `argv`, never interpolated) and gently polls it back to reconcile external (iPhone) changes; cache-first because the scripting bridge is cold-slow. See DECISIONS.md. |
 | `packages/shared` | TypeScript types that form the web↔daemon API contract (service status, shortcut, weather, now-playing, to-do, config). Imported by both sides via path alias. |
-| *(external)* `claude-code-proxy` + Caddy | Standalone always-on LLM gateway (Rust). Its source isn't in this repo — `ops/build-gateway.sh` builds the pinned upstream into `ops/bin/` and a launchd agent runs it on `:8787`; consumed as an OpenAI endpoint. |
+| *(external, optional)* `claude-code-proxy` | Standalone always-on LLM gateway (Rust). Caddy in front of it is optional and only for network access (`ops/Caddyfile`). Its source isn't in this repo — `ops/build-gateway.sh` builds the pinned upstream into `ops/bin/` and a launchd agent runs it on `:8787`; consumed as an OpenAI endpoint. |
 
 ## Data Flow
 
@@ -53,15 +51,15 @@
 - **User config (pin a service, add a shortcut, change settings)** flows web → daemon via REST mutations → written to the JSON store → re-broadcast over SSE so every open tab stays in sync.
 - **Weather** flows Open-Meteo → daemon (proxy + light cache) → web, keyed by the configured location.
 - **To-dos** are cache-first and two-way. A mutation lands in the daemon's `todos.json` and pushes a fresh `todos` snapshot over SSE *instantly*; `TodoSync` then writes it through to the macOS Reminders app on a single serialized `osascript` queue (so it reaches iPhone via iCloud) and gently polls Reminders back to reconcile changes made on other devices. The slow, fallible bridge never blocks a request — a failed write-through flags the item and retries on the next poll. Only *incomplete* reminders are synced, so completing an item (here or on iPhone) marks it done in Reminders and drops it from the list; Reminders wins for a linked item's title, and an in-flight local change is shielded. The poll is idle-gated like the other loops.
-- **AI** flows browser → daemon proxy → `claude-code-proxy` → `claude --print`, streamed back via SSE. The browser calls `POST /api/ai/v1/chat/completions` on the daemon (same origin, no token). The daemon forwards it to `${settings.gateway.baseUrl}/v1/chat/completions` (when `baseUrl` is empty it uses `http://127.0.0.1:8787`) and adds `Authorization: Bearer <token>` itself. It removes any incoming `Authorization`, `Cookie` and hop-by-hop headers, limits the body to 1 MB, allows only `http:`/`https:` upstream URLs and only the `chat/completions` path, and streams the upstream body back unbuffered with the upstream status. It aborts the upstream request when the client disconnects. No token gives 503 `ai_unavailable`; an upstream failure gives 502 `ai_upstream`. **Where the token lives:** `<config dir>/ai-token` (mode 0600, atomic write, handled by `AiTokenStore`), or env `PORTYX_AI_TOKEN` as the fallback. It is never in `config.json`, an export, a backup, a log or a response. `GET /api/ai/status` returns `{ available, tokenSet, baseUrl }`; `PUT /api/ai/token` with `{ token }` (1 to 4096 characters) or `{ token: null }` (delete) returns 204. All three routes sit under `/api`, so the global request guard applies. The shared contract is `packages/shared/src/ai.ts`. The web client is `apps/web/src/lib/llm.ts`.
+- **AI** flows browser → `POST /api/ai/v1/chat/completions` on the daemon → the gateway (by default `claude-code-proxy`, which runs `claude --print`), streamed back as SSE. The browser calls `POST /api/ai/v1/chat/completions` on the daemon (same origin, no token). The daemon forwards it to `${settings.gateway.baseUrl}/v1/chat/completions` (when `baseUrl` is empty it uses `http://127.0.0.1:8787`) and adds `Authorization: Bearer <token>` itself. It removes any incoming `Authorization`, `Cookie` and hop-by-hop headers, limits the body to 1 MB, allows only `http:`/`https:` upstream URLs and only the `chat/completions` path, and streams the upstream body back unbuffered with the upstream status. It aborts the upstream request when the client disconnects. No token gives 503 `ai_unavailable`; an upstream failure gives 502 `ai_upstream`. **Where the token lives:** `<config dir>/ai-token` (mode 0600, atomic write, handled by `AiTokenStore`), or env `PORTYX_AI_TOKEN` as the fallback. It is never in `config.json`, an export, a backup, a log or a response. `GET /api/ai/status` returns `{ available, tokenSet, baseUrl }`; `PUT /api/ai/token` with `{ token }` (1 to 4096 characters) or `{ token: null }` (delete) returns 204. All three routes sit under `/api`, so the global request guard applies. The shared contract is `packages/shared/src/ai.ts`. The web client is `apps/web/src/lib/llm.ts`.
 
 ## Core Data Model
 
 User state spans three JSON documents the daemon persists — `config.json`, `todos.json` and `history.json` (kept apart because to-dos churn and grow far more than config, and the other monitors re-read config):
 
-- `services[]` — pinned localhost services: `{ id, name?, port, autoDiscovered, icon? }` (name overrides the auto-detected title).
+- `services[]` — pinned localhost services: `{ id, name?, port, autoDiscovered, icon?, group? }` (name overrides the auto-detected title; services with the same `group` show in one accordion).
 - `shortcuts[]` — `{ id, kind: "url" | "app" | "utility", target, name?, iconUrl?, icon?, category, pinned }` (name/icon overrides auto-fetched favicon/title).
-- `settings` — `{ theme, showShortcutLabels, showClockSweep, accentColor: { accent, fg } | null, backupDir: string | null, background: { mode: "gradient" | "color" | "image", gradient, color }, wallpapersDir, displayName, wallpaper, location: { lat, lon, label }, intervals, gateway: { baseUrl }, overlayOpacity, searchHistory, tabPriority }`. `searchHistory` (boolean, default true, an old config gains it) turns search history on or off. portyx ships no wallpaper images: the default `background` is a gradient preset (`DEFAULT_BACKGROUND`). The user picks a gradient, a `#rrggbb` colour, or `image` mode, which shows `wallpaper` (a filename) from the folder `wallpapersDir` (absolute path, or null). `background` merges field by field on PATCH. An old config with no `background` migrates to mode `image` when its `wallpaper` is set, else to the default. `GET /api/wallpapers` returns `{ dir, wallpapers, error }` (`error`: `not_found`, `not_a_directory`, `unreadable`, never a 500); `GET /api/wallpapers/:name` serves only image files directly inside the folder (no path components, symlinks must resolve inside it). A `wallpapersDir` change is broadcast by the normal `config` SSE event, so open tabs refetch the list. `POST /api/system/choose-folder` runs the native macOS folder dialog through `osascript` and returns `{ path }` (`null` on cancel, 500 on any other failure). The global request guard protects that route and every other write (see Request guard).
+- `settings` — `{ theme, showShortcutLabels, showClockSweep, accentColor: { accent, fg } | null, backupDir: string | null, background: { mode: "gradient" | "color" | "image", gradient, color }, wallpapersDir, displayName, wallpaper, location: { lat, lon, label, auto? }, intervals, gateway: { baseUrl }, overlayOpacity, searchHistory, tabPriority }`. `searchHistory` (boolean, default true, an old config gains it) turns search history on or off. portyx ships no wallpaper images: the default `background` is a gradient preset (`DEFAULT_BACKGROUND`). The user picks a gradient, a `#rrggbb` colour, or `image` mode, which shows `wallpaper` (a filename) from the folder `wallpapersDir` (absolute path, or null). `background` merges field by field on PATCH. An old config with no `background` migrates to mode `image` when its `wallpaper` is set, else to the default. `GET /api/wallpapers` returns `{ dir, wallpapers, error }` (`error`: `not_found`, `not_a_directory`, `unreadable`, never a 500); `GET /api/wallpapers/:name` serves only image files directly inside the folder (no path components, symlinks must resolve inside it). A `wallpapersDir` change is broadcast by the normal `config` SSE event, so open tabs refetch the list. `POST /api/system/choose-folder` runs the native macOS folder dialog through `osascript` and returns `{ path }` (`null` on cancel, 500 on any other failure). The global request guard protects that route and every other write (see Request guard).
 - `todos[]` (in `todos.json`) — `{ id, title, completed, createdAt, reminderId?, pending?, error? }`. `reminderId` links to the Apple Reminders item; `pending`/`error` track the sync state of the latest local change.
 - `entries[]` (in `history.json`) — portyx's own search history: `{ kind: "shortcut" | "url" | "search", value, visits[], count }`. Written next to `config.json` (same `PORTYX_CONFIG_DIR`), atomically, by `HistoryStore`. It records only what the user opened or typed through portyx. It is never browser history: portyx reads no Safari data. Capped at 500 entries (lowest frecency evicted), 10 visits kept per entry. A corrupt file is renamed to `history.json.corrupt-<timestamp>`, never deleted. Entry values are never logged.
 
@@ -69,12 +67,12 @@ User state spans three JSON documents the daemon persists — `config.json`, `to
 
 ### Keyboard Tab order
 
-`settings.tabPriority` is a list of distinct `TabTarget` names (`packages/shared/src/keyboard.ts`: `search`, `quick-launch`, `shortcuts`, `services`, `todos`, `now-playing`, `weather`, `controls`). The listed areas get the first Tab stops, in list order. Every other control follows in page order. The default is `DEFAULT_TAB_PRIORITY`: search, quick-launch, shortcuts. An empty list is valid (page order only).
+`settings.tabPriority` is a list of distinct `TabTarget` names (`packages/shared/src/keyboard.ts`: `search`, `quick-launch`, `shortcuts`, `services`, `todos`, `now-playing`, `controls`). The listed areas get the first Tab stops, in list order. Every other control follows in page order. The default is `DEFAULT_TAB_PRIORITY`: search, quick-launch, shortcuts, controls. An empty list is valid (page order only).
 
 - **Rule: never hard-code a `tabIndex`.** A control asks `useTabIndex(target)`, which returns `tabIndexFor(target, settings.tabPriority)`: the 1-based list position, or 0 when the area is not listed.
 - **Daemon.** `validateSettingsPatch` accepts `tabPriority` only when `isTabPriority` passes. The store falls back to the default when a stored value is missing or invalid. Export and import keep it (`SETTINGS_KEYS`).
 - **User.** Settings > Keyboard (`settings-keyboard-section.tsx`) moves, removes and adds areas, and resets to the default. Each change saves at once through `PATCH /api/config`.
-- **The user's AI.** To change the order, edit `settings.tabPriority` in `config.json` (restart the daemon), or send `PATCH /api/config` with `{ "tabPriority": [...] }`. To change the default for new installs, edit `DEFAULT_TAB_PRIORITY`. To add a new area, add it to `TAB_TARGETS`, add its label in the Keyboard section, and call `useTabIndex` in that area.
+- **The user's AI.** To change the order, edit `settings.tabPriority` in `config.json` (the daemon reloads the file at once), or send `PATCH /api/config` with `{ "tabPriority": [...] }`. To change the default for new installs, edit `DEFAULT_TAB_PRIORITY`. To add a new area, add it to `TAB_TARGETS`, add its label in the Keyboard section, and call `useTabIndex` in that area.
 
 ### Config export, import and backup
 
@@ -111,13 +109,14 @@ Users and AI agents customise portyx by editing files and see the result at once
 
 ### Request guard
 
-One middleware (`apps/daemon/src/routes/request-guard.ts`) is mounted once in `createApp` for `/api/*`. No route has its own guard. The rules run in this order. A failure returns `{ error, code }`.
+One middleware (`apps/daemon/src/routes/request-guard.ts`) is mounted once in `createApp` for `/api/*`. No route has its own guard. There are 4 rules. They run in this order: Host, `Sec-Fetch-Site`, Origin, content type. A failure returns `{ error, code }`.
 
 1. **Host (all methods).** The `Host` header (compared lower-case; the request URL host is used if the header is missing) must be `localhost`, `127.0.0.1` or `[::1]`, with an optional numeric port. A trailing dot, `0.0.0.0` and `127.0.0.2` are refused. Otherwise 403 `bad_host`. A DNS-rebinding page on `http://evil.tld:<port>` sends a matching `Origin` and `Host`, so a same-origin check passes it. Only the `Host` allow-list stops it, and it also stops that page from reading GET routes.
-2. **Origin (POST, PUT, PATCH, DELETE).** An `Origin` header, when present, must equal `http://<Host>` or, outside production only (`NODE_ENV !== "production"`), the dev web origin `http://localhost:37293`. Otherwise 403 `cross_origin`. This refuses `null`, look-alike hosts and a page on another localhost port. A missing `Origin` (curl, scripts) passes. CORS alone does not stop a website from sending a write.
-3. **Content type (writes that have a body).** The body must be `application/json`. Otherwise 415 `unsupported_media_type`. `text/plain` is a CORS "simple" type, so a cross-site page can send it with no preflight, and `c.req.json()` parses it. Every mutating route takes JSON or no body, so there is no exception.
+2. **`Sec-Fetch-Site` (all methods).** Browsers send this header and a page cannot change it. The value `cross-site` gives 403 `cross_site`. The value `same-site` (another port on localhost) also gives 403 `cross_site` in production, and passes in dev for the Vite dev server. `same-origin`, `none` and a missing header pass.
+3. **Origin (POST, PUT, PATCH, DELETE).** An `Origin` header, when present, must equal `http://<Host>` or, outside production only (`NODE_ENV !== "production"`), the dev web origin `http://localhost:37293`. Otherwise 403 `cross_origin`. This refuses `null`, look-alike hosts and a page on another localhost port. A missing `Origin` (curl, scripts) passes. CORS alone does not stop a website from sending a write.
+4. **Content type (writes that have a body).** The body must be `application/json`. Otherwise 415 `unsupported_media_type`. `text/plain` is a CORS "simple" type, so a cross-site page can send it with no preflight, and `c.req.json()` parses it. Every mutating route takes JSON or no body, so there is no exception.
 
-Vite's dev proxy (`changeOrigin: true`) sends `Host: 127.0.0.1:37291` and keeps the browser `Origin` (`http://localhost:37293`), so it passes rules 1 and 2. Open the dev page at `localhost:37293`, not `127.0.0.1:37293`.
+Vite's dev proxy (`changeOrigin: true`) sends `Host: 127.0.0.1:37291` and keeps the browser `Origin` (`http://localhost:37293`), so it passes rules 1, 3 and (for `same-site`, in dev only) 2. Open the dev page at `localhost:37293`, not `127.0.0.1:37293`.
 
 **Reminders kill switch.** `PORTYX_DISABLE_REMINDERS=1` stops all Apple Reminders access: no poll loop, no write-through, and the `osascript` spawn in `reminders.ts` refuses. To-dos then live only in `todos.json`. A to-do with no `reminderId` stays `pending`, so use a separate `PORTYX_CONFIG_DIR` for such a daemon.
 

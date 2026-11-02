@@ -1,6 +1,6 @@
 # CONFIG-BACKUP.md: user data is lost when the Mac is wiped
 
-Status: **built 2026-10-31** (branch `config-backup`). Items 1 to 5 below are done: export and import in Settings, automatic backup to a folder the user picks, the UI prefs moved into `config.json`, restore on first run, and `PORTYX_BACKUP_DIR` in `ops/install.sh` + README. The Homebrew formula (PLAN.md Phase 20) must pass the backup folder the same way.
+Status: **built 2026-10-31** (branch `config-backup`). Items 1 to 5 below are done: export and import in Settings, automatic backup to a folder the user picks, the UI prefs moved into `config.json`, restore on first run, and `PORTYX_BACKUP_DIR` in `ops/install.sh` + README. The Homebrew formula does not pass a backup folder: with a Homebrew install, set the folder in Settings > Backup. `PORTYX_BACKUP_DIR` applies only to the `ops/install.sh` install.
 
 Review decisions recorded at build time:
 - A fresh config (no shortcuts and no services) is never backed up, so a new Mac cannot rotate out the real backups.
@@ -8,14 +8,9 @@ Review decisions recorded at build time:
 - Import rejects a file without `config.shortcuts` and `config.services` arrays.
 - Rotation deletes only files named `config-<timestamp>.json`, never other files in the folder.
 
-## What happened (2026-10-12)
+## What happened
 
-- In 2026-10, a device management change wiped the Mac.
-- A backup ran before the wipe (a zip file in a cloud folder). It saved the repo, `.env.local`, the launchd plists and `~/.claude`.
-- The backup took only `Library/Fonts` and `Library/LaunchAgents` from `~/Library`. It did not take `~/Library/Application Support/portyx/`.
-- Result: **all user shortcuts (bookmarks) are lost.** No copy exists in a cloud folder, in git history or anywhere else.
-- To-dos survived: they sync to Apple Reminders (iCloud), and `TodoSync` pulls them back.
-- After the restore, the daemon wrote a new empty `config.json`. Every shortcut must be added again by hand.
+A Mac wipe or a move to a new Mac loses every shortcut, because a general Mac backup does not copy `~/Library/Application Support/portyx/`. To-dos survive: they sync to Apple Reminders.
 
 ## Root cause
 
@@ -33,10 +28,10 @@ A general Mac backup does not know about `Application Support`. A user who reins
 
 ## What the fix must do
 
-1. **Export and import.** Settings gets "Export config" (one JSON file) and "Import config". The import validates against the config schema (`config-validation.ts`) before it writes.
-2. **Automatic backup.** The daemon writes a copy of `config.json` to a backup folder that the user selects (for example `~/Cloud/portyx/`). It writes after each config change, debounced. It keeps the last N copies with a timestamp in the name. It never overwrites the only copy.
+1. **Export and import.** Settings gets "Export" (one JSON file) and "Import". The import validates against the config schema (`config-validation.ts`) before it writes.
+2. **Automatic backup.** The daemon writes a copy of `config.json` to a backup folder that the user selects (for example a folder in iCloud Drive). It writes after each config change, debounced. It keeps the last N copies with a timestamp in the name. It never overwrites the only copy.
 3. **One source of truth for UI settings.** Move the `localStorage` keys (theme, labels, sweep, accent) into `config.json` so the export holds them too. `localStorage` stays only as the no-flash cache.
-4. **Restore on first run.** If `config.json` is new or empty and a backup folder holds a copy, first run offers "Restore from backup" (fits the Phase 16 first-run flow).
+4. **Restore on first run.** If `config.json` is new or empty and a backup folder holds a copy, first run shows a "Restore" button (fits the Phase 16 first-run flow).
 5. **Installer and Homebrew.** `ops/install.sh` (and a future `brew` formula/`brew services`) asks for the backup folder, or reads it from `.env.local` / config. The README states where user data lives and how to move it to a new Mac.
 
 ## Tests (minimum)

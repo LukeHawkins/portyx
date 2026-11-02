@@ -44,7 +44,7 @@ Starting conventions. Keep this file matched to what the project actually does â
 
 ## Formatting & tooling
 
-- **Biome** for lint + format. Configured once in `biome.json`, no debates. Run `bun run lint:fix` before committing if unsure.
+- **Biome** for lint + format. Configured once in `biome.json`, no debates. `bun run lint` fails on the whole repo today (see the Biome gotcha in `COMMANDS.md`), so lint only the files you changed: `./node_modules/.bin/biome check --write <files>`.
 - **2-space indent, double quotes, trailing commas, 100-col width** (set in `biome.json`).
 
 ## Dependency hygiene

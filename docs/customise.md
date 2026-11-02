@@ -1,0 +1,348 @@
+# Customise portyx
+
+You can change portyx in 4 ways. Each one needs less code than the next.
+
+| Way | Use it to | Needs |
+|---|---|---|
+| [Edit files](#1-edit-files) | change shortcuts, pinned services and any setting | a text editor |
+| [The settings API](#2-the-settings-api) | change a setting from a script or an AI agent | `curl` |
+| [Theming](#3-theming) | change colours, glass, corner radius and fonts | a text editor |
+| [Widgets](#4-widgets) | add a new tile | the source code, Bun, TypeScript |
+
+Settings (the gear icon on the dashboard) covers the common cases with no file or code.
+
+This file describes what exists now. The names of a few settings may change before the first release.
+
+## 1. Edit files
+
+### Where the files are
+
+| Folder | Default | Env override | Holds |
+|---|---|---|---|
+| Data folder | `~/Library/Application Support/portyx/` | `PORTYX_CONFIG_DIR` | `config.json` (shortcuts, pinned services, settings), `todos.json`, `history.json`, `ai-token` |
+| Rice folder | `~/.config/portyx/` | `PORTYX_RICE_DIR` | `theme.css` (see [Theming](#3-theming)) |
+
+- `config.json` does not exist until portyx first saves something. Until then portyx uses its defaults. To get a starting file, run this once. Run it only if the file does not exist, because it replaces the file:
+  `mkdir -p ~/Library/Application\ Support/portyx && curl -s http://127.0.0.1:5050/api/config > ~/Library/Application\ Support/portyx/config.json`
+- portyx never creates the rice folder. Run `mkdir -p ~/.config/portyx` to make it.
+- To open the data folder, run `open ~/Library/Application\ Support/portyx`.
+- Never edit `ai-token` by hand and never put it in a repo. Use Settings > Advanced > AI backend.
+
+### A full example `config.json`
+
+JSON has no comments. The table after the example explains every field.
+
+```json
+{
+  "services": [
+    {
+      "id": "svc-api",
+      "port": 3000,
+      "autoDiscovered": false,
+      "name": "My API",
+      "group": "Work",
+      "icon": "lucide:Server"
+    }
+  ],
+  "shortcuts": [
+    {
+      "id": "sc-docs",
+      "kind": "url",
+      "target": "https://developer.mozilla.org",
+      "name": "MDN",
+      "iconUrl": "https://developer.mozilla.org/favicon.ico",
+      "icon": "si:mdnwebdocs",
+      "category": "Reference",
+      "pinned": true
+    },
+    {
+      "id": "sc-notes",
+      "kind": "app",
+      "target": "Notes",
+      "category": "Apps",
+      "pinned": false
+    },
+    {
+      "id": "sc-assistant",
+      "kind": "utility",
+      "target": "assistant",
+      "category": "Tools",
+      "pinned": false
+    }
+  ],
+  "settings": {
+    "theme": "dark",
+    "showShortcutLabels": true,
+    "showClockSweep": true,
+    "accentColor": { "accent": "oklch(0.8 0.15 160)", "fg": "oklch(0.15 0.012 265)" },
+    "backupDir": "/Users/you/Library/Mobile Documents/com~apple~CloudDocs/portyx-backup",
+    "displayName": "Sam",
+    "background": { "mode": "gradient", "gradient": "aurora", "color": "#0b0d12" },
+    "wallpapersDir": null,
+    "wallpaper": null,
+    "location": { "lat": 51.5074, "lon": -0.1278, "label": "London", "auto": false },
+    "intervals": { "services": 5000, "nowPlaying": 2000, "weather": 900000 },
+    "gateway": { "baseUrl": "" },
+    "overlayOpacity": 1,
+    "searchHistory": true,
+    "tabPriority": ["search", "quick-launch", "shortcuts", "controls"]
+  }
+}
+```
+
+**`services[]`** (a pinned local web server)
+
+| Field | Required | Valid values |
+|---|---|---|
+| `id` | yes | Any non-empty text. Unique in the list. |
+| `port` | yes | A whole number from 1 to 65535. Unique in the list. |
+| `autoDiscovered` | yes | `true` or `false`. Use `false` for a pin you made. |
+| `name` | no | Text. It replaces the title portyx finds. |
+| `group` | no | Text. Services with the same group show in one fold-out. |
+| `icon` | no | Text. |
+
+**`shortcuts[]`**
+
+| Field | Required | Valid values |
+|---|---|---|
+| `id` | yes | Any non-empty text. Unique in the list. |
+| `kind` | yes | `"url"`, `"app"` or `"utility"` (the Tool kind in the form). |
+| `target` | yes | `url`: an `http` or `https` address. `app`: an app name (`Notes`) or path, not starting with `-`. `utility`: a tool id, `assistant` or `meeting-notes`. |
+| `category` | yes | Text. Shortcuts with the same category show together. |
+| `pinned` | yes | `true` puts the shortcut in the Quick Launch row. |
+| `name` | no | Text. It replaces the title portyx finds. |
+| `iconUrl` | no | An `http` or `https` address of an image. |
+| `icon` | no | `si:<slug>` (Simple Icons) or `lucide:<Name>` (Lucide). Letters, digits and `-` only. It beats `iconUrl`. |
+
+A website shortcut to a local address, such as `http://localhost:3000`, gets no automatic title or icon when you add it in the file. Set `name` and `icon` yourself.
+
+**`settings`**
+
+| Field | Valid values | Default |
+|---|---|---|
+| `theme` | `"dark"` or `"light"` | `"dark"` |
+| `showShortcutLabels` | `true` or `false` | `true` |
+| `showClockSweep` | `true` or `false` | `true` |
+| `accentColor` | `null`, or `{ "accent", "fg" }`. Each is a CSS colour of at most 64 characters: hex (`#fff`, `#rrggbb`, `#rrggbbaa`), `rgb()`, `rgba()`, `hsl()`, `hsla()` or `oklch()` with plain numbers. `var()`, `url()` and `calc()` are refused. | `null` (black and white) |
+| `backupDir` | `null`, or an absolute folder path of 1 to 1024 characters with no `..` | `null` (backup off) |
+| `displayName` | Text. The name in the clock greeting. | your Mac login name |
+| `background.mode` | `"gradient"`, `"color"` or `"image"` | `"gradient"` |
+| `background.gradient` | `midnight`, `dusk`, `aurora`, `ember`, `slate` or `mist` | `"midnight"` |
+| `background.color` | `"#rrggbb"` | `"#0b0d12"` |
+| `wallpapersDir` | `null`, or an absolute folder path (same rule as `backupDir`) | `null` |
+| `wallpaper` | `null`, or a file name inside `wallpapersDir`. It shows only when `background.mode` is `"image"`. | `null` |
+| `location` | `lat` from -90 to 90, `lon` from -180 to 180, `label` (non-empty text), `auto` | London, `auto: true` |
+| `location.auto` | `true` looks up your place from your IP address at each daemon start. `false` keeps `lat` and `lon`. | `true` for a new config |
+| `intervals.services` | 1000 to 300000 (milliseconds) | 5000 |
+| `intervals.nowPlaying` | 1000 to 300000 (milliseconds) | 2000 |
+| `intervals.weather` | 60000 to 21600000 (milliseconds) | 900000 (15 minutes) |
+| `gateway.baseUrl` | `""`, or an `http` or `https` address **without** `/v1`. `""` means `http://127.0.0.1:8787`. | `""` |
+| `overlayOpacity` | A number from 0 to 2. It sets how dark the cover over the background is. | 1 |
+| `searchHistory` | `true` or `false`. `false` also deletes `history.json`. | `true` |
+| `tabPriority` | A list of different names from: `search`, `quick-launch`, `shortcuts`, `services`, `todos`, `now-playing`, `controls`. They take the first Tab stops, in this order. The rest follow in page order. `[]` is valid. | `["search", "quick-launch", "shortcuts", "controls"]` |
+
+### Edits apply live
+
+portyx watches the data folder. After you save `config.json`, every open dashboard tab updates in about 0.2 s. You do not restart anything. portyx also re-scans pinned services and shortcuts.
+
+### A bad edit
+
+If the file is not valid JSON, has the wrong top-level shape, or is larger than 1 MB, portyx does the following:
+1. It keeps the settings it already has in memory.
+2. It does not overwrite your file.
+3. It writes one line to the log (`~/Library/Logs/portyx/daemon.log` for the launchd install): `config.json changed outside the daemon but was ignored (...)`. The line never holds the file content.
+
+Fix the file and save again. portyx tries again at the next save. A single wrong entry inside `services` or `shortcuts` is dropped and the rest loads. Your file keeps the dropped entry until portyx next writes the file.
+
+Warning: the next change that you make in Settings writes the settings in memory to the file. That replaces a file that is still broken on disk. Check the file first with `python3 -m json.tool config.json > /dev/null`.
+
+Backups hold older copies. See [`CONFIG-BACKUP.md`](../CONFIG-BACKUP.md).
+
+## 2. The settings API
+
+The daemon listens on `http://127.0.0.1:5050` for the launchd install and the Homebrew install. A dev daemon (`bun run dev`) listens on `http://127.0.0.1:37291`.
+
+Rules for every request:
+- A request that changes data must send `Content-Type: application/json`.
+- Send only the keys you want to change. Nested objects (`background`, `location`, `intervals`, `gateway`) merge field by field.
+- A bad value returns status 400 with `{ "error": "...", "code": "validation_failed" }`, and nothing changes.
+- The change shows in every open tab at once.
+
+Read the whole config:
+
+```bash
+curl -s http://127.0.0.1:5050/api/config
+```
+
+Change the Tab order (see the list of names in the table above):
+
+```bash
+curl -s -X PATCH http://127.0.0.1:5050/api/config \
+  -H 'Content-Type: application/json' \
+  -d '{"tabPriority":["search","shortcuts","controls"]}'
+```
+
+Reset the Tab order to the default:
+
+```bash
+curl -s -X PATCH http://127.0.0.1:5050/api/config \
+  -H 'Content-Type: application/json' \
+  -d '{"tabPriority":["search","quick-launch","shortcuts","controls"]}'
+```
+
+Set a gradient or a plain colour as the background:
+
+```bash
+curl -s -X PATCH http://127.0.0.1:5050/api/config \
+  -H 'Content-Type: application/json' \
+  -d '{"background":{"mode":"gradient","gradient":"aurora"}}'
+
+curl -s -X PATCH http://127.0.0.1:5050/api/config \
+  -H 'Content-Type: application/json' \
+  -d '{"background":{"mode":"color","color":"#1b2b34"}}'
+```
+
+Use your own images. Set the folder first. Then list the file names. Then pick one:
+
+```bash
+curl -s -X PATCH http://127.0.0.1:5050/api/config \
+  -H 'Content-Type: application/json' \
+  -d '{"wallpapersDir":"/Users/you/Pictures/wallpapers"}'
+
+curl -s http://127.0.0.1:5050/api/wallpapers      # { "dir", "wallpapers": [...], "error" }
+
+curl -s -X PATCH http://127.0.0.1:5050/api/config \
+  -H 'Content-Type: application/json' \
+  -d '{"wallpaper":"mountain.jpg","background":{"mode":"image"}}'
+```
+
+Turn automatic backup on (an absolute folder path, created if it does not exist), and off:
+
+```bash
+curl -s -X PATCH http://127.0.0.1:5050/api/config \
+  -H 'Content-Type: application/json' \
+  -d '{"backupDir":"/Users/you/Library/Mobile Documents/com~apple~CloudDocs/portyx-backup"}'
+
+curl -s -X PATCH http://127.0.0.1:5050/api/config \
+  -H 'Content-Type: application/json' \
+  -d '{"backupDir":null}'
+```
+
+Turn off the IP lookup and set the place by hand:
+
+```bash
+curl -s -X PATCH http://127.0.0.1:5050/api/config \
+  -H 'Content-Type: application/json' \
+  -d '{"location":{"label":"Prague","lat":50.0755,"lon":14.4378,"auto":false}}'
+```
+
+Other examples:
+
+```bash
+# light theme and an accent colour (use null to go back to black and white)
+-d '{"theme":"light","accentColor":{"accent":"oklch(0.45 0.15 160)","fg":"oklch(0.98 0.005 265)"}}'
+
+# refresh the weather every 30 minutes
+-d '{"intervals":{"weather":1800000}}'
+
+# point the AI tools at your gateway (no /v1)
+-d '{"gateway":{"baseUrl":"http://localhost:8787"}}'
+```
+
+Add a shortcut and pin a service:
+
+```bash
+curl -s -X POST http://127.0.0.1:5050/api/shortcuts \
+  -H 'Content-Type: application/json' \
+  -d '{"kind":"url","target":"https://example.com","category":"Work","pinned":true}'
+
+curl -s -X POST http://127.0.0.1:5050/api/services \
+  -H 'Content-Type: application/json' \
+  -d '{"port":3000,"name":"My API"}'
+```
+
+Check a change by reading the config back. For example: `curl -s http://127.0.0.1:5050/api/config | python3 -m json.tool | grep -A3 tabPriority`.
+
+Do not put the AI token in a command. Shell history keeps it. Use Settings > Advanced > AI backend.
+
+A request from a script has no `Origin` header, so it passes. A request from a web page on another site is refused. See [`SECURITY.md`](../SECURITY.md).
+
+## 3. Theming
+
+portyx reads one CSS file, `theme.css`, in the rice folder (`~/.config/portyx/theme.css`). It loads after the built-in styles. An edit shows within a fraction of a second, with no reload. Settings > Background shows "Custom theme: active" or "none", and any error.
+
+Start from this example. It works in the dark and the light theme.
+
+```css
+/* Dark theme (the default). */
+:root {
+  --accent: oklch(0.8 0.15 160);
+  --accent-foreground: oklch(0.15 0.012 265);
+  --glass-fill: oklch(0.2 0.03 250 / 0.5);
+  --radius: 0.75rem;
+}
+
+/* Light theme. Always scope light values under :root.light. */
+:root.light {
+  --accent: oklch(0.45 0.15 160);
+  --accent-foreground: oklch(0.98 0.005 265);
+  --glass-fill: oklch(1 0 0 / 0.8);
+}
+```
+
+**Why `:root.light`.** The built-in light values sit under `.light`. A plain `:root` rule has the same strength, and the theme file loads last, so it wins in the light theme too. Your dark values then replace the light ones, and light mode breaks. `:root.light` is stronger than both, so it wins only in the light theme.
+
+**Accent colour.** A colour you pick in Settings > Accent Colour sets `--accent` and `--accent-foreground` on the page itself. That choice beats the theme file. Pick "Default" in Settings (or set `accentColor` to `null`) to let `theme.css` control the accent.
+
+### Tokens you can change
+
+Tokens come from `apps/web/src/index.css`.
+
+- **Set in both themes** (`:root` for dark, `:root.light` for light): `--background`, `--foreground`, `--muted`, `--muted-foreground`, `--accent`, `--accent-foreground`, `--glass-fill`, `--glass-border`, `--glass-highlight`, `--surface-solid`, `--card`, `--popover`, `--secondary`, `--input`.
+- **Set once, safe in both themes** (put them in `:root`): `--destructive`, `--secondary-foreground`, `--popover-foreground`, `--card-foreground`, `--primary`, `--primary-foreground`, `--border`, `--ring`, `--glass-blur`, `--radius`, `--space-bento` (gap between tiles), `--space-page` (outer padding).
+- **Fonts:** `--font-sans`, `--font-display`, `--font-mono`.
+- Do not override the `--color-*` names. They are internal.
+- Keep `--foreground` on `--glass-fill` at a contrast of 4.5:1 or better.
+
+### What the page security policy blocks
+
+The dashboard allows styles, fonts and images only from its own address. So in `theme.css`:
+- Do not use `@import url(https://...)`.
+- Do not use a remote font file (`@font-face` with an `https://` source) or a remote image in `url(...)`.
+- Use fonts that are already on your Mac, for example `--font-sans: "Avenir Next", system-ui, sans-serif;`.
+- A `data:` image works for pictures. A `data:` font does not.
+
+The file must be a regular file of at most 256 KB. A larger file, a folder or an unreadable file gives no theme, and Settings shows the error.
+
+## 4. Widgets
+
+A widget is a tile with its own data. Examples are the weather tile and the Now Playing tile. A widget needs code in 3 places: the daemon, the shared types and the dashboard.
+
+**A Homebrew install has no source tree.** It holds one program with the dashboard built in. To add a widget, work in a clone:
+
+```bash
+brew install oven-sh/bun/bun media-control
+git clone https://github.com/LukeHawkins/portyx.git
+cd portyx
+bun install
+bun run dev        # live reload: open http://localhost:37293
+```
+
+To run your build as the new tab, stop the Homebrew service (`brew services stop portyx`) and run `bash ops/install.sh`. Both use port 5050. See the Install section of the [README](../README.md). Your config and theme files stay the same.
+
+### The touch points
+
+Copy the weather tile. It has every part. Do these in order:
+
+1. **Shared type.** Add `packages/shared/src/<name>.ts`. Export it from `packages/shared/src/index.ts`. Add its event to the union in `packages/shared/src/events.ts`.
+2. **Daemon service.** Add `apps/daemon/src/services/<name>-service.ts`, as `weather-service.ts` does. It polls on an interval, keeps the last good reply and pushes it over SSE. Add a fetch timeout and check the shape of every reply. Export it from `services/index.ts`.
+3. **Daemon wiring.** Add the route in `apps/daemon/src/routes/<name>.ts` and export it from `routes/index.ts`. Mount it in `apps/daemon/src/app.ts`. Create the service there (like `export const weather`). Start it in `apps/daemon/src/index.ts`. Send its first snapshot to a new browser in `apps/daemon/src/routes/events.ts`.
+4. **Tile.** Add `apps/web/src/components/tiles/<name>-tile.tsx` and a test beside it. Map the event to a query key in `apps/web/src/hooks/use-daemon-events.ts`.
+5. **Dashboard.** Place the tile in `apps/web/src/components/dashboard.tsx`. That shows it for every user. Give the tile a `className` and wrap it in `TileErrorBoundary`, as the weather tile is.
+6. **A setting for your widget (only if it needs one).** Add the field to `Settings` and `SettingsPatch` in `packages/shared/src/config.ts`. Add its default and merge in `apps/daemon/src/services/config-store.ts` (`defaultConfig`, `withDefaults`, `mergeSettings`). Add its check to `validateSettingsPatch` in `apps/daemon/src/routes/config-validation.ts`. Add its name to `SETTINGS_KEYS` in `apps/daemon/src/routes/config-import-validation.ts`, so export and import keep it. Add a Settings section in `apps/web/src/components/`.
+7. **Keyboard.** To give the tile a Tab stop, add its name to `TAB_TARGETS` in `packages/shared/src/keyboard.ts`. Add its label in `apps/web/src/components/settings-keyboard-section.tsx`. Call `useTabIndex(target)` in the tile. Never write a fixed `tabIndex`.
+8. **Outside API.** Prefer one with no key. Use HTTPS. Poll no faster than the API allows. A key goes in `.env.local`, never in a `VITE_` name, and you add it to `.env.example` with no value. List the new host in the README section "What leaves your Mac".
+
+Check your work with `bun run typecheck` and `bun run test`. [`AGENTS.md`](../AGENTS.md) has the rules an AI agent must follow.
+
+`portyx widget new` (a command that creates these files for you) is planned. It does not exist yet.

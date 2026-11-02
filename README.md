@@ -9,7 +9,7 @@ portyx turns the Safari new tab into a frosted-glass dashboard: shortcuts and ap
 ![The portyx dashboard in the dark theme with the aurora gradient](docs/screenshots/hero-dark-aurora.png)
 
 > **Early developer preview. Install needs Terminal once. After that, everything is in Settings.**
-> - **No Terminal?** There is no app to download yet. Ask a developer friend: they need about 10 minutes, then you change 3 Safari settings in 1 minute. Send them this: *"Please install portyx on my Mac by following the Install section of its README: https://github.com/OWNER/portyx"*. A one-command Homebrew install is coming. To hear when it ships, click **Watch** at the top of this page, then **Custom**, then **Releases**.
+> - **No Terminal?** There is no app to download yet. Ask a developer friend: they need about 10 minutes, then you change 3 Safari settings in 1 minute. Send them this: *"Please install portyx on my Mac by following the Install section of its README: https://github.com/LukeHawkins/portyx"*. A one-command Homebrew install is coming. To hear when it ships, click **Watch** at the top of this page, then **Custom**, then **Releases**.
 > - **Terminal is fine?** Paste one block of commands. See [Install](#install).
 > - **What it costs your Mac:** 1 login item (a program macOS starts when you log in) and about 50 MB of memory. It is a web page that a small helper on your Mac serves to Safari, not a native app.
 >
@@ -54,10 +54,9 @@ You need macOS, Terminal and Homebrew.
 
 ### 1. Paste this block into Terminal
 
-<!-- REPO URL: replace OWNER below before publishing -->
 ```bash
 brew install oven-sh/bun/bun media-control      # Bun runs portyx. media-control reads Now Playing.
-git clone https://github.com/OWNER/portyx.git    # download the code into a "portyx" folder
+git clone https://github.com/LukeHawkins/portyx.git    # download the code into a "portyx" folder
 cd portyx                                         # go into that folder
 bun install                                       # download the parts portyx needs
 bash ops/install.sh                               # build portyx and start it
@@ -65,7 +64,7 @@ sleep 3 && curl -s -o /dev/null -w '%{http_code}\n' http://localhost:5050/   # p
 ```
 
 - If macOS asks to install developer tools when you run `git`, click **Install**, wait, then paste the block again.
-- `ops/install.sh` asks no questions, and you can run it again at any time. When it works, it prints a line with a check mark and `serving http://localhost:5050`. It is about 110 lines of shell, so you can read it first.
+- `ops/install.sh` asks no questions, and you can run it again at any time. When it works, it prints a line with a check mark and `serving http://localhost:5050`. It is about 190 lines of shell, so you can read it first.
 - `oven-sh/bun` is the official Homebrew tap from the Bun team. Bun is also available from https://bun.sh.
 - The block downloads from Homebrew, GitHub and the npm registry (`bun install`). The build itself runs on your Mac. There are no tagged releases yet. To pin a version, run `git checkout <commit>` before `bun install`.
 
@@ -93,7 +92,7 @@ The first time portyx syncs your to-dos, macOS asks if it can control Reminders.
 Forward this note to a developer friend, or paste it into an AI coding agent such as Claude Code:
 
 ```text
-Please install portyx on my Mac: https://github.com/OWNER/portyx
+Please install portyx on my Mac: https://github.com/LukeHawkins/portyx
 Follow the "Install" section of its README. It takes about 10 minutes.
 Then set my Safari homepage to http://localhost:5050.
 ```
@@ -101,7 +100,7 @@ Then set my Safari homepage to http://localhost:5050.
 ### Update
 
 ```bash
-cd portyx && git pull && bash ops/install.sh
+cd portyx && git pull && bun install && bash ops/install.sh
 ```
 
 ### Uninstall
@@ -119,13 +118,32 @@ Then:
 3. Set your Safari homepage back.
 4. Optional: `brew uninstall bun media-control`.
 
+## Customise
+
+Change the look and the content from Settings, or by editing files. Edits show within about 0.2 s, with no restart. [`docs/customise.md`](docs/customise.md) covers 4 things: the `config.json` file, the settings API (`curl`), your own `theme.css`, and how to add a widget. A person who uses an AI coding agent can point the agent at that file.
+
+## AI features (optional)
+
+portyx ships no AI. If you have an OpenAI-compatible endpoint and a token for it, 2 tools work: **AI Assistant** (a chat) and **Meeting Notes** (a transcript in, tidy notes out).
+
+1. Open Settings > Advanced > AI backend.
+2. **Base URL:** enter the address without `/v1`, for example `http://localhost:8787`. portyx adds `/v1/chat/completions` itself. Leave it empty to use `http://127.0.0.1:8787`.
+3. **Token:** paste it in the Token field and click Save. The field is write-only: portyx never shows the token again. The line under it says "Connected: a token is stored". **Remove token** deletes it.
+4. **Terminal route for the token:** put `LLM_GATEWAY_TOKEN=<token>` in `.env.local` before you run `bash ops/install.sh`. The installer stores it once. It never overwrites a token that already exists.
+5. **Add a shortcut to open a tool.** In the Shortcuts tile, click **Add a shortcut**. Set the kind to **Tool**. Choose "AI Assistant" or "Meeting Notes". Save. Click the new shortcut to open the tool.
+
+With no backend (no token stored), the Tool kind is hidden in the form. Tool shortcuts that exist stay in your config and come back when you add a token.
+
+The browser never holds the token. It calls the daemon at `/api/ai/v1`, and the daemon adds the token and forwards the request. Your prompts go to the endpoint you chose, and only then.
+
+The optional Claude Code gateway (a local program that answers through your Claude Code login) is in [`DEVOPS.md`](DEVOPS.md), section "LLM gateway".
+
 ## Privacy and security
 
 ### What leaves your Mac
 
-- **Weather:** requests to Open-Meteo. They carry your coordinates rounded to 2 decimals. They run every 15 minutes while the daemon runs.
-- **Place names:** when you type a location in Settings, the text goes to a geocoding service to find the place.
-- **IP auto-detect:** a request over HTTPS to `ipwho.is`. That service sees your public IP address. It runs only when "Auto-detect from IP" is on. Turn it off and set the location by hand to avoid it.
+- **Weather:** requests to Open-Meteo. They carry your coordinates rounded to 2 decimals. They run every 15 minutes by default (Settings > Advanced > Intervals, minimum 60 s) while the daemon runs.
+- **IP auto-detect:** a request over HTTPS to `ipwho.is`. That service sees your public IP address. It is on by default. It runs one lookup each time the daemon starts, and each time you switch the toggle on. To turn it off, open Settings > Weather Location, switch off "Auto-detect from IP", and enter your place and coordinates by hand. The terminal route is in [`docs/customise.md`](docs/customise.md).
 - **Shortcut titles and icons:** the daemon fetches the shortcut URL and its favicon. It follows up to 3 redirects. It never follows a redirect to a private address on another origin. The browser loads no remote images.
 - **AI requests:** only when you connect a backend. They go through the daemon proxy to the endpoint you chose. The opt-in Claude Code gateway passes your prompts to Anthropic.
 
@@ -134,7 +152,7 @@ Nothing else. portyx has no account, no analytics and no telemetry. It makes no 
 ### How the daemon protects itself
 
 - It listens on `127.0.0.1` only. Other devices on your network cannot reach it.
-- **Host check (all requests, reads too):** the `Host` header must be `localhost`, `127.0.0.1` or `[::1]`. This blocks DNS-rebinding attacks.
+- **Host check (every `/api` request, reads too):** the `Host` header must be `localhost`, `127.0.0.1` or `[::1]`. This blocks DNS-rebinding attacks.
 - **Origin check (POST, PUT, PATCH, DELETE):** when a request carries an `Origin` header, it must be the daemon's own address. So a website you visit cannot change your setup or launch apps. A request with no `Origin` header (curl, your own scripts) passes. Reads (GET) have no Origin check: the Host check and the browser's CORS rules stop other websites from reading the replies.
 - **One guard for everything:** the Host, Origin and JSON checks run on every `/api` route, including the live event stream.
 - **Wallpaper files:** the daemon serves only image files directly inside the folder you chose. A name with a path in it is refused, and a symlink must point inside that folder.
@@ -157,13 +175,14 @@ It needs no Full Disk Access, no Accessibility access and no admin password. To 
 | Shortcuts, pinned services, settings | `~/Library/Application Support/portyx/config.json` (or `PORTYX_CONFIG_DIR`) |
 | To-dos | `todos.json` in the same folder (also synced to Apple Reminders) |
 | Search history | `history.json` in the same folder (deleted when you turn history off) |
+| Your theme file (optional) | `~/.config/portyx/theme.css` (or `PORTYX_RICE_DIR`) |
 | Icon and title cache | `~/Library/Caches/portyx/` (rebuilt on its own) |
 
 A general Mac backup often skips `Application Support`, so portyx has its own backup:
 
-- **Export:** in Settings, "Export config" saves one JSON file. "Import config" loads it. The file holds no secrets.
+- **Export:** in Settings > Backup, "Export" saves one JSON file. "Import" loads it. The file holds no secrets.
 - **Automatic backup:** pick a backup folder in Settings (a synced folder such as iCloud Drive is best). Or set `PORTYX_BACKUP_DIR` in `.env.local` before you run `ops/install.sh`. The daemon then saves a timestamped copy after each change and keeps the newest 20.
-- **New Mac:** install portyx, set the same backup folder, and open the app. A fresh config offers "Restore from backup". Or use "Import config" with an exported file.
+- **New Mac:** install portyx, set the same backup folder, and open the app. A fresh config shows a notice with a "Restore" button. Or use "Import" with an exported file.
 
 ## Requirements and limits
 
@@ -171,7 +190,7 @@ A general Mac backup often skips `Application Support`, so portyx has its own ba
 - **Homebrew, git and Bun** to install and run it.
 - **`media-control`** (Homebrew) powers Now Playing. Without it, the rest still works.
 - **Safari** is the documented browser.
-- **Early developer preview.** About 70 test files cover the daemon and the dashboard (`bun run test`). There is no CI and no release yet. Expect rough edges.
+- **Early developer preview.** About 95 test files cover the daemon and the dashboard (`bun run test`). A release workflow runs only when a version tag is pushed. There is no CI on normal pushes and no release yet. Expect rough edges.
 
 ## Troubleshooting
 
