@@ -1,8 +1,8 @@
 import { randomUUID } from "node:crypto";
-import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
+import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { TodoItem } from "@shared";
-import { defaultConfigDir } from "./config-store";
+import { defaultConfigDir, writeFileAtomic } from "./config-store";
 import { createMutex, type Mutex } from "./mutex";
 import type { ReminderRecord } from "./reminders";
 
@@ -83,10 +83,7 @@ export class TodoStore {
 
   /** Persist the list atomically and refresh the cache. */
   private async write(todos: TodoItem[]): Promise<void> {
-    await mkdir(this.dir, { recursive: true });
-    const tmp = `${this.file}.${process.pid}.${Math.random().toString(36).slice(2)}.tmp`;
-    await writeFile(tmp, `${JSON.stringify({ todos }, null, 2)}\n`, "utf8");
-    await rename(tmp, this.file);
+    await writeFileAtomic(this.dir, this.file, `${JSON.stringify({ todos }, null, 2)}\n`);
     this.cache = todos;
   }
 

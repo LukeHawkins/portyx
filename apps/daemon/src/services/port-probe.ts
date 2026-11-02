@@ -1,5 +1,5 @@
 import { connect } from "node:net";
-import { boundedFetch } from "./bounded-fetch";
+import { boundedFetch, readBodyCapped, readHtmlCapped } from "./bounded-fetch";
 
 /**
  * The daemon's native localhost-probing primitives: what's listening (`lsof`),
@@ -68,6 +68,11 @@ export function parseLsofListening(stdout: string): ListeningPort[] {
   return [...byPort].map(([port, command]) => ({ port, command })).sort((a, b) => a.port - b.port);
 }
 
+/** Kill `lsof` after this long. */
+const LSOF_TIMEOUT_MS = 5000;
+/** Read at most this much `lsof` output (4 MB). */
+const LSOF_MAX_OUTPUT_BYTES = 4 * 1024 * 1024;
+
 /**
  * Discover currently-listening TCP ports via `lsof`. `-P -n` keep it fast and
  * numeric (no port-name or DNS resolution). `lsof` exits non-zero when it can't
@@ -76,13 +81,24 @@ export function parseLsofListening(stdout: string): ListeningPort[] {
  */
 export async function discoverListeningPorts(): Promise<ListeningPort[]> {
   try {
-    const proc = Bun.spawn(["lsof", "-iTCP", "-sTCP:LISTEN", "-P", "-n", "+c", "0"], {
+    // Absolute path: a PATH lookup would run whatever `lsof` an attacker-writable
+    // PATH entry provides. The timeout kills a hung lsof; the cap bounds its output.
+    const proc = Bun.spawn(["/usr/sbin/lsof", "-iTCP", "-sTCP:LISTEN", "-P", "-n", "+c", "0"], {
       stdout: "pipe",
       stderr: "ignore",
+      timeout: LSOF_TIMEOUT_MS,
+      killSignal: "SIGKILL",
     });
-    const stdout = await new Response(proc.stdout).text();
+    const { bytes, truncated } = await readBodyCapped(
+      new Response(proc.stdout),
+      LSOF_MAX_OUTPUT_BYTES,
+    );
+    if (truncated) proc.kill("SIGKILL");
     await proc.exited;
-    return parseLsofListening(stdout);
+    let text = new TextDecoder().decode(bytes);
+    // A capped read can end mid-line; drop the partial last line.
+    if (truncated) text = text.slice(0, text.lastIndexOf("\n") + 1);
+    return parseLsofListening(text);
   } catch {
     // lsof missing or unspawnable → no discoveries, never a daemon crash.
     return [];
@@ -128,11 +144,93 @@ export async function probePort(
   return connectFn("::1", port, timeoutMs);
 }
 
+/** One parsed start tag: lowercase name plus lowercase-keyed attributes. */
+interface Tag {
+  name: string;
+  attrs: Map<string, string>;
+  /** Index just past the tag's `>`. */
+  end: number;
+}
+
+const isSpace = (c: string) => c === " " || c === "\t" || c === "\n" || c === "\r" || c === "\f";
+
+/**
+ * Linear-time start-tag scanner. Every character is visited a bounded number of
+ * times (no backtracking), so pathological input cannot stall the daemon the way
+ * the old `[^>]+`-then-literal regexes did. Skips comments; an unterminated tag
+ * or quote ends the scan.
+ */
+function* scanTags(html: string): Generator<Tag> {
+  const n = html.length;
+  let i = 0;
+  while (i < n) {
+    const lt = html.indexOf("<", i);
+    if (lt === -1 || lt + 1 >= n) return;
+    i = lt + 1;
+    if (html.startsWith("!--", i)) {
+      const close = html.indexOf("-->", i + 3);
+      if (close === -1) return;
+      i = close + 3;
+      continue;
+    }
+    let j = i;
+    while (j < n && /[A-Za-z0-9]/.test(html[j])) j++;
+    if (j === i) continue; // `<` not followed by a tag name
+    const name = html.slice(i, j).toLowerCase();
+    const attrs = new Map<string, string>();
+    let closed = false;
+    while (j < n) {
+      while (j < n && (isSpace(html[j]) || html[j] === "/")) j++;
+      if (j >= n) break;
+      if (html[j] === ">") {
+        j++;
+        closed = true;
+        break;
+      }
+      const nameStart = j;
+      while (j < n && !isSpace(html[j]) && html[j] !== "=" && html[j] !== ">" && html[j] !== "/") {
+        j++;
+      }
+      const attr = html.slice(nameStart, j).toLowerCase();
+      if (j === nameStart) {
+        j++; // stray `=`: skip it so the scan always advances
+        continue;
+      }
+      while (j < n && isSpace(html[j])) j++;
+      let value = "";
+      if (html[j] === "=") {
+        j++;
+        while (j < n && isSpace(html[j])) j++;
+        const q = html[j];
+        if (q === '"' || q === "'") {
+          const close = html.indexOf(q, j + 1);
+          if (close === -1) return; // unterminated quote: nothing more to read
+          value = html.slice(j + 1, close);
+          j = close + 1;
+        } else {
+          const vStart = j;
+          while (j < n && !isSpace(html[j]) && html[j] !== ">") j++;
+          value = html.slice(vStart, j);
+        }
+      }
+      if (!attrs.has(attr)) attrs.set(attr, value);
+    }
+    if (!closed) return;
+    i = j;
+    yield { name, attrs, end: j };
+  }
+}
+
 /** Extract and trim the `<title>` text from an HTML document, if present. */
 export function extractTitle(html: string): string | undefined {
-  const match = html.match(/<title[^>]*>([^<]*)<\/title>/i);
-  const title = match?.[1].trim();
-  return title ? title : undefined;
+  for (const tag of scanTags(html)) {
+    if (tag.name !== "title") continue;
+    const close = html.indexOf("<", tag.end);
+    if (close === -1) return undefined;
+    const title = html.slice(tag.end, close).trim();
+    return title ? title : undefined;
+  }
+  return undefined;
 }
 
 /**
@@ -140,8 +238,15 @@ export function extractTitle(html: string): string | undefined {
  * href resolved against `base`, falling back to the conventional `/favicon.ico`.
  */
 export function extractIcon(html: string, base: string): string {
-  const match = html.match(/<link[^>]+rel=["'][^"']*icon[^"']*["'][^>]*>/i);
-  const href = match?.[0].match(/href=["']([^"']+)["']/i)?.[1];
+  let href: string | undefined;
+  for (const tag of scanTags(html)) {
+    if (tag.name !== "link") continue;
+    const h = tag.attrs.get("href");
+    if ((tag.attrs.get("rel") ?? "").toLowerCase().includes("icon") && h) {
+      href = h;
+      break;
+    }
+  }
   try {
     return href ? new URL(href, base).href : new URL("/favicon.ico", base).href;
   } catch {
@@ -173,7 +278,7 @@ export async function fetchServiceMeta(port: number, timeoutMs = 1200): Promise<
       await res.body?.cancel();
       return {};
     }
-    const html = await res.text();
+    const html = await readHtmlCapped(res);
     return { title: extractTitle(html), icon: extractIcon(html, base) };
   } catch {
     return {};

@@ -1,4 +1,5 @@
 import type { ShortcutKind } from "@shared";
+import { readCapped } from "./process-output";
 
 /**
  * Launching shortcuts: the daemon shells out to macOS `open` — `open <url>` for a
@@ -8,6 +9,13 @@ import type { ShortcutKind } from "@shared";
  * `open` would misread — a non-http(s) URL scheme, or an app name that begins with
  * `-` and would be parsed as a flag (see ARCHITECTURE.md "Native inputs are untrusted").
  */
+
+/** Absolute path: never resolve `open` through a PATH an attacker could shape. */
+export const OPEN_BIN = "/usr/bin/open";
+/** `open` hands off at once; a hang means something is wrong. */
+export const OPEN_TIMEOUT_MS = 10_000;
+/** Longest `open` stderr kept. */
+const STDERR_CAP = 4096;
 
 /** Thrown when a shortcut's target fails validation; mapped to a 400 at the route. */
 export class LaunchError extends Error {}
@@ -55,10 +63,18 @@ export function launchArgs(kind: ShortcutKind, target: string): string[] {
  */
 export async function launchShortcut(kind: ShortcutKind, target: string): Promise<void> {
   const args = launchArgs(kind, target);
-  const proc = Bun.spawn(["open", ...args], { stdout: "ignore", stderr: "pipe" });
-  const code = await proc.exited;
-  if (code !== 0) {
-    const stderr = (await new Response(proc.stderr).text()).trim();
-    throw new LaunchError(stderr || `open exited ${code}`);
+  const proc = Bun.spawn([OPEN_BIN, ...args], { stdout: "ignore", stderr: "pipe" });
+  const timer = setTimeout(() => {
+    try {
+      proc.kill();
+    } catch {
+      // already exited
+    }
+  }, OPEN_TIMEOUT_MS);
+  try {
+    const [stderr, code] = await Promise.all([readCapped(proc.stderr, STDERR_CAP), proc.exited]);
+    if (code !== 0) throw new LaunchError(stderr.trim() || `open exited ${code}`);
+  } finally {
+    clearTimeout(timer);
   }
 }

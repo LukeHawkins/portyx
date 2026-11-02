@@ -10,7 +10,9 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "hono": "^4.12.27"
+    "hono": "^4.13.16",
+    "lucide-static": "^1.66.0",
+    "simple-icons": "^16.24.1"
   },
   "devDependencies": {
     "@types/bun": "^1.3.14"

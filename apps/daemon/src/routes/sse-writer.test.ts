@@ -84,3 +84,24 @@ describe("createSseWriter", () => {
     expect(written).toEqual([]);
   });
 });
+
+describe("createSseWriter queue limit", () => {
+  test("drops a client whose queue grows past the limit", () => {
+    let fails = 0;
+    let release: () => void = () => {};
+    const stuck = new Promise<void>((r) => {
+      release = r;
+    });
+    const writer = createSseWriter({ writeSSE: () => stuck }, () => fails++, 3);
+    for (let i = 0; i < 10; i++) void writer.write({ event: "x", data: String(i) });
+    expect(writer.failed).toBe(true);
+    expect(fails).toBe(1);
+    release();
+  });
+
+  test("a client that keeps up is never dropped", async () => {
+    const writer = createSseWriter({ writeSSE: async () => {} }, () => {}, 3);
+    for (let i = 0; i < 50; i++) await writer.write({ event: "x", data: "" });
+    expect(writer.failed).toBe(false);
+  });
+});

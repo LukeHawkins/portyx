@@ -1,5 +1,6 @@
 import type { ChooseFolderResponse } from "@shared";
 import { Hono } from "hono";
+import { readCapped } from "../services/process-output";
 
 /** Result of running a command. Injected so tests never open a real dialog. */
 export interface SpawnResult {
@@ -13,13 +14,18 @@ export type SpawnFn = (cmd: string[], signal?: AbortSignal) => Promise<SpawnResu
 /** The user may take a while to pick a folder, but not forever. */
 export const DIALOG_TIMEOUT_MS = 120_000;
 
+/** Absolute path: never resolve `osascript` through PATH. */
+export const OSASCRIPT_BIN = "/usr/bin/osascript";
+/** Longest stdout or stderr kept from the dialog (a path or one error line). */
+const OUTPUT_CAP = 64 * 1024;
+
 const CHOOSE_FOLDER_SCRIPT = 'POSIX path of (choose folder with prompt "Choose a folder")';
 
 export const realSpawn: SpawnFn = async (cmd, signal) => {
   const proc = Bun.spawn(cmd, { stdout: "pipe", stderr: "pipe", signal });
   const [stdout, stderr, code] = await Promise.all([
-    new Response(proc.stdout).text(),
-    new Response(proc.stderr).text(),
+    readCapped(proc.stdout, OUTPUT_CAP),
+    readCapped(proc.stderr, OUTPUT_CAP),
     proc.exited,
   ]);
   return { code, stdout, stderr };
@@ -52,7 +58,7 @@ export function systemRoutes(spawn: SpawnFn = realSpawn, timeoutMs = DIALOG_TIME
 
     let result: SpawnResult;
     try {
-      result = await spawn(["osascript", "-e", CHOOSE_FOLDER_SCRIPT], abort.signal);
+      result = await spawn([OSASCRIPT_BIN, "-e", CHOOSE_FOLDER_SCRIPT], abort.signal);
     } catch {
       if (timedOut) return c.json({ path: null } satisfies ChooseFolderResponse);
       return c.json({ error: "could not open the folder dialog", code: "dialog_failed" }, 500);

@@ -24,7 +24,7 @@ test("read() returns defaults when no file exists", async () => {
 test("write() then read() round-trips through disk", async () => {
   const config = defaultConfig();
   config.settings.theme = "light";
-  config.settings.location = { lat: 1, lon: 2, label: "Nowhere" };
+  config.settings.location = { lat: 1, lon: 2, label: "Nowhere", auto: false };
 
   await new ConfigStore(dir).write(config);
 
@@ -355,4 +355,17 @@ test("read() replaces an invalid persisted background field with its default", a
     "utf8",
   );
   expect((await new ConfigStore(dir).read()).settings.background).toEqual(DEFAULT_BACKGROUND);
+});
+
+test("an existing location without auto stays manual; a fresh config auto-detects", async () => {
+  // Fresh: no file on disk → defaults → auto-detect on.
+  expect((await new ConfigStore(dir).read()).settings.location.auto).toBe(true);
+  // Existing config written before the auto flag existed: must not gain auto-detect.
+  const legacy = defaultConfig();
+  const { auto: _omit, ...manual } = legacy.settings.location;
+  legacy.settings.location = { ...manual, lat: 50.08, lon: 14.42, label: "Prague" };
+  await new ConfigStore(dir).write(legacy);
+  const reread = await new ConfigStore(dir).read();
+  expect(reread.settings.location.auto).toBe(false);
+  expect(reread.settings.location.label).toBe("Prague");
 });

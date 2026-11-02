@@ -1,5 +1,8 @@
 import type { SSEMessage } from "hono/streaming";
 
+/** Frames that may wait in one client's queue before the client is dropped as stuck. */
+export const DEFAULT_MAX_PENDING = 256;
+
 /** The subset of a Hono SSE stream the serialized writer needs (so it's fakeable in tests). */
 export interface SseSink {
   writeSSE(message: SSEMessage): Promise<void>;
@@ -21,18 +24,39 @@ export interface SseWriter {
  * once (to unsubscribe the wedged-but-not-aborted client from the bus so it stops
  * accruing work), and short-circuits every later write.
  */
-export function createSseWriter(sink: SseSink, onFail: () => void): SseWriter {
+export function createSseWriter(
+  sink: SseSink,
+  onFail: () => void,
+  maxPending = DEFAULT_MAX_PENDING,
+): SseWriter {
   let chain: Promise<void> = Promise.resolve();
   let failed = false;
+  let pending = 0;
+
+  function fail(): void {
+    if (failed) return;
+    failed = true;
+    onFail();
+  }
 
   function write(message: SSEMessage): Promise<void> {
+    if (failed) return chain;
+    // A client that does not drain its socket would grow this queue without bound.
+    if (pending >= maxPending) {
+      fail();
+      return chain;
+    }
+    pending++;
     chain = chain.then(async () => {
-      if (failed) return;
       try {
-        await sink.writeSSE(message);
-      } catch {
-        failed = true;
-        onFail();
+        if (failed) return;
+        try {
+          await sink.writeSSE(message);
+        } catch {
+          fail();
+        }
+      } finally {
+        pending--;
       }
     });
     return chain;

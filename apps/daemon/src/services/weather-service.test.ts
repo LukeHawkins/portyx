@@ -6,6 +6,8 @@ import type { DaemonEvent, WeatherState } from "@shared";
 import { ConfigStore } from "./config-store";
 import { EventBus } from "./event-bus";
 import {
+  defaultFetchWeather,
+  FETCH_TIMEOUT_MS,
   mapOpenMeteoResponse,
   type WeatherFetchFn,
   WeatherService,
@@ -211,4 +213,42 @@ test("updatedAt is set to a recent timestamp on successful fetch", async () => {
   const { weather } = await service.refresh();
   expect(weather?.updatedAt).toBeGreaterThanOrEqual(before);
   expect(weather?.updatedAt).toBeLessThanOrEqual(Date.now());
+});
+
+test("the weather request rounds coordinates to 2 decimals and has a 10 s timeout", async () => {
+  const realFetch = globalThis.fetch;
+  const realTimeout = AbortSignal.timeout;
+  const seen: { url: string; signal?: AbortSignal | null }[] = [];
+  const timeouts: number[] = [];
+  AbortSignal.timeout = ((ms: number) => {
+    timeouts.push(ms);
+    return realTimeout.call(AbortSignal, ms);
+  }) as typeof AbortSignal.timeout;
+  globalThis.fetch = (async (url: string | URL | Request, init?: RequestInit) => {
+    seen.push({ url: String(url), signal: init?.signal });
+    return new Response(
+      JSON.stringify({
+        current: {
+          temperature_2m: 1,
+          apparent_temperature: 1,
+          weather_code: 0,
+          wind_speed_10m: 1,
+          is_day: 1,
+        },
+        daily: { time: [], weather_code: [], temperature_2m_max: [], temperature_2m_min: [] },
+      }),
+    );
+  }) as unknown as typeof fetch;
+  try {
+    await defaultFetchWeather(50.087654, 14.421234);
+  } finally {
+    globalThis.fetch = realFetch;
+    AbortSignal.timeout = realTimeout;
+  }
+  const url = new URL(seen[0]?.url ?? "");
+  expect(url.searchParams.get("latitude")).toBe("50.09");
+  expect(url.searchParams.get("longitude")).toBe("14.42");
+  expect(seen[0]?.signal).toBeInstanceOf(AbortSignal);
+  expect(timeouts).toEqual([10_000]);
+  expect(FETCH_TIMEOUT_MS).toBe(10_000);
 });

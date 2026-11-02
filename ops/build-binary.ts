@@ -6,7 +6,8 @@
  *
  * 1. Build the SPA (`bun run build`). The web build reads no AI token (the daemon
  *    holds it), so nothing secret can land in the binary.
- * 2. Generate an embed manifest (every file in `apps/web/dist`, imported with
+ * 2. Generate an embed manifest (every file in `apps/web/dist`, including the `.br` and
+ *    `.gz` files the web build precompresses, which the daemon serves by Accept-Encoding; imported with
  *    `with { type: "file" }`) and a binary entry under `dist/.binary-src/`.
  * 3. `bun build --compile` the entry into `dist/portyx`.
  *

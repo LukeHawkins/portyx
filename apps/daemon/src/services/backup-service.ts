@@ -10,7 +10,7 @@ import {
   type ConfigExport,
   type PortyxConfig,
 } from "@shared";
-import type { ConfigStore } from "./config-store";
+import { type ConfigStore, DATA_DIR_MODE, DATA_FILE_MODE } from "./config-store";
 import { createMutex, type Mutex } from "./mutex";
 
 /**
@@ -50,6 +50,25 @@ export interface BackupServiceOptions {
 
 function isObject(v: unknown): v is Record<string, unknown> {
   return typeof v === "object" && v !== null && !Array.isArray(v);
+}
+
+/** Generic text per failure code. Nothing here may carry a path or a raw fs message. */
+const BACKUP_ERRORS = {
+  backup_permission: "The backup folder is not writable.",
+  backup_no_space: "The backup folder is full.",
+  backup_folder_unavailable: "The backup folder is not available.",
+  backup_failed: "The backup could not be written.",
+} as const;
+
+/** Map a failure to `<code>: <generic text>` for the status. The detail goes to the log. */
+export function backupErrorMessage(err: unknown): string {
+  const errno = (err as { code?: unknown } | null)?.code;
+  let code: keyof typeof BACKUP_ERRORS = "backup_failed";
+  if (errno === "EACCES" || errno === "EPERM" || errno === "EROFS") code = "backup_permission";
+  else if (errno === "ENOSPC" || errno === "EDQUOT") code = "backup_no_space";
+  else if (errno === "ENOENT" || errno === "ENOTDIR" || errno === "EEXIST")
+    code = "backup_folder_unavailable";
+  return `${code}: ${BACKUP_ERRORS[code]}`;
 }
 
 /** A config with no shortcuts and no services: a fresh install, nothing worth restoring. */
@@ -121,7 +140,9 @@ export class BackupService {
       try {
         await this.backupOnce();
       } catch (err) {
-        this.lastError = err instanceof Error ? err.message : String(err);
+        // The raw message holds absolute paths: log it, expose only a code and a fixed text.
+        console.warn("config backup failed:", err instanceof Error ? err.message : String(err));
+        this.lastError = backupErrorMessage(err);
       }
     });
   }
@@ -144,7 +165,7 @@ export class BackupService {
     // Never back up a fresh config (start-up, a settings PATCH before a restore, or a
     // corrupt config.json that fell back to defaults): it would rotate real backups away.
     if (isFreshConfig(config)) return;
-    await mkdir(dir, { recursive: true });
+    await mkdir(dir, { recursive: true, mode: DATA_DIR_MODE });
 
     const files = await this.listFiles(dir);
     const newest = files.at(-1);
@@ -174,7 +195,10 @@ export class BackupService {
     // The temp name starts with "." and ends ".tmp", so it never matches a backup name.
     const tmp = join(dir, `.${name}.${randomUUID()}.tmp`);
     try {
-      await writeFile(tmp, `${JSON.stringify(body, null, 2)}\n`, "utf8");
+      await writeFile(tmp, `${JSON.stringify(body, null, 2)}\n`, {
+        encoding: "utf8",
+        mode: DATA_FILE_MODE,
+      });
       await rename(tmp, join(dir, name));
     } catch (err) {
       await unlink(tmp).catch(() => {});

@@ -100,3 +100,22 @@ test("gating a PollLoop on onActivity: runs while subscribed, idles when empty, 
   expect(loop.active).toBe(true);
   expect(ticks).toBe(idleCount + 1); // immediate refresh on reconnect
 });
+
+test("publish() serialises the event once, however many subscribers", () => {
+  const bus = new EventBus();
+  let serialised = 0;
+  const event = {
+    type: "config",
+    data: {
+      toJSON() {
+        serialised++;
+        return { ok: true };
+      },
+    },
+  } as unknown as DaemonEvent;
+  const frames: string[] = [];
+  for (let i = 0; i < 5; i++) bus.subscribe((_e, frame) => frames.push(frame().data));
+  bus.publish(event);
+  expect(frames).toEqual(Array(5).fill('{"ok":true}'));
+  expect(serialised).toBe(1);
+});

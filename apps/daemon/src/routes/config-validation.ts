@@ -87,7 +87,7 @@ const INTERVAL_BOUNDS: Record<"services" | "nowPlaying" | "weather", { min: numb
   {
     services: { min: 1_000, max: 300_000 }, // 1s … 5min
     nowPlaying: { min: 1_000, max: 300_000 }, // 1s … 5min
-    weather: { min: 1_000, max: 21_600_000 }, // 1s … 6h
+    weather: { min: 60_000, max: 21_600_000 }, // 1min … 6h
   };
 
 function validateIntervals(value: unknown): SettingsPatch["intervals"] {
@@ -136,10 +136,22 @@ function validateGateway(value: unknown): SettingsPatch["gateway"] {
 
 const MAX_COLOR_LENGTH = 64;
 
+/**
+ * Hex, or a colour function with plain numeric arguments only. The argument charset
+ * has no `(`, quote or `:`, so `url()`, `var()`, `calc()` and nested functions fail.
+ */
+const CSS_COLOR =
+  /^(#(?:[0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})|(?:rgba?|hsla?|oklch)\([0-9a-z.,%/\s+-]*\))$/i;
+
 function validateColorString(value: unknown, field: string): string {
   if (typeof value !== "string" || value === "" || value.length > MAX_COLOR_LENGTH) {
     throw new ValidationError(
       `${field} must be a non-empty string of at most ${MAX_COLOR_LENGTH} characters`,
+    );
+  }
+  if (!CSS_COLOR.test(value)) {
+    throw new ValidationError(
+      `${field} must be a CSS colour: hex, rgb(), rgba(), hsl(), hsla() or oklch()`,
     );
   }
   return value;

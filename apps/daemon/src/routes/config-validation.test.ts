@@ -100,14 +100,16 @@ test("accepts the backup/UI settings", () => {
 test("rejects bad backup/UI settings", () => {
   expect(() => validateSettingsPatch({ showShortcutLabels: "yes" })).toThrow(ValidationError);
   expect(() => validateSettingsPatch({ showClockSweep: 1 })).toThrow(ValidationError);
-  expect(() => validateSettingsPatch({ accentColor: { accent: "", fg: "x" } })).toThrow(/accent/);
-  expect(() => validateSettingsPatch({ accentColor: { accent: "x" } })).toThrow(/fg/);
-  expect(() => validateSettingsPatch({ accentColor: { accent: "x".repeat(65), fg: "x" } })).toThrow(
-    ValidationError,
+  expect(() => validateSettingsPatch({ accentColor: { accent: "", fg: "#fff" } })).toThrow(
+    /accent/,
   );
-  expect(() => validateSettingsPatch({ accentColor: { accent: "a", fg: "b", z: 1 } })).toThrow(
-    /unknown accentColor/,
-  );
+  expect(() => validateSettingsPatch({ accentColor: { accent: "#fff" } })).toThrow(/fg/);
+  expect(() =>
+    validateSettingsPatch({ accentColor: { accent: `#${"f".repeat(64)}`, fg: "#fff" } }),
+  ).toThrow(ValidationError);
+  expect(() =>
+    validateSettingsPatch({ accentColor: { accent: "#fff", fg: "#000", z: 1 } }),
+  ).toThrow(/unknown accentColor/);
   expect(() => validateSettingsPatch({ backupDir: "relative/dir" })).toThrow(/backupDir/);
   expect(() => validateSettingsPatch({ backupDir: "" })).toThrow(/backupDir/);
   expect(() => validateSettingsPatch({ backupDir: "/a/../b" })).toThrow(/backupDir/);
@@ -176,4 +178,48 @@ test("validateSettingsPatch accepts a valid tabPriority (empty too) and rejects 
   for (const bad of [["search", "search"], ["nope"], "search", null, [1]]) {
     expect(() => validateSettingsPatch({ tabPriority: bad })).toThrow(ValidationError);
   }
+});
+
+test("accentColor accepts hex, rgb(), rgba(), hsl() and oklch() colours", () => {
+  for (const c of [
+    "#fff",
+    "#a1b2c3",
+    "#a1b2c3d4",
+    "rgb(1, 2, 3)",
+    "rgba(1 2 3 / 50%)",
+    "hsl(120 50% 50%)",
+    "oklch(0.7 0.1 200)",
+  ]) {
+    expect(validateSettingsPatch({ accentColor: { accent: c, fg: "#fff" } })).toEqual({
+      accentColor: { accent: c, fg: "#fff" },
+    });
+  }
+});
+
+test("accentColor rejects url(), other functions, and non-colours", () => {
+  for (const c of [
+    "url(https://evil.example/x.png)",
+    "url(//evil.example)",
+    "var(--x)",
+    "calc(1px)",
+    "image-set(red)",
+    "rgb(var(--x))",
+    "red; background: url(x)",
+    "expression(1)",
+    "#ff",
+  ]) {
+    expect(() => validateSettingsPatch({ accentColor: { accent: c, fg: "#fff" } })).toThrow(
+      /CSS colour/,
+    );
+    expect(() => validateSettingsPatch({ accentColor: { accent: "#fff", fg: c } })).toThrow(
+      /CSS colour/,
+    );
+  }
+});
+
+test("the weather interval has a 60 s minimum", () => {
+  expect(() => validateSettingsPatch({ intervals: { weather: 59_999 } })).toThrow(/between/);
+  expect(validateSettingsPatch({ intervals: { weather: 60_000 } })).toEqual({
+    intervals: { weather: 60_000 },
+  });
 });

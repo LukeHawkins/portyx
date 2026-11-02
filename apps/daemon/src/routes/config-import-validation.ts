@@ -24,7 +24,9 @@ function pick(value: Record<string, unknown>, keys: readonly string[]): Record<s
 }
 
 // `backupDir` and `wallpapersDir` are deliberately absent: those folders belong to this Mac,
-// not to the file, so a value in a file is ignored (never validated).
+// not to the file, so a value in a file is ignored (never validated). `gateway` is absent
+// too: it points the AI proxy (which holds the token) at a host, and a shared file must
+// never be able to redirect that.
 const SETTINGS_KEYS = [
   "theme",
   "showShortcutLabels",
@@ -35,7 +37,6 @@ const SETTINGS_KEYS = [
   "wallpaper",
   "location",
   "intervals",
-  "gateway",
   "overlayOpacity",
   "searchHistory",
   "tabPriority",
@@ -43,7 +44,6 @@ const SETTINGS_KEYS = [
 const NESTED_KEYS: Record<string, readonly string[]> = {
   location: ["lat", "lon", "label", "auto"],
   intervals: ["services", "nowPlaying", "weather"],
-  gateway: ["baseUrl"],
   accentColor: ["accent", "fg"],
   background: ["mode", "gradient", "color"],
 };

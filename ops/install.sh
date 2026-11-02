@@ -9,6 +9,32 @@
 # pulling changes.
 set -euo pipefail
 
+# render_plist TEMPLATE DEST
+#   Fill every __NAME__ placeholder in TEMPLATE from the environment variable PX_NAME and
+#   write DEST. Values are XML-escaped (& < >) and inserted literally by perl, so no sed
+#   metacharacter (& | \\ /) needs escaping. They travel through the environment, never a
+#   command line, so `ps` shows nothing. The file is created under umask 077 (0600) and
+#   moved into place, so a token never sits in a world-readable file. An unknown
+#   placeholder is left as it is.
+render_plist() {
+  local src="$1" dst="$2" tmp="$2.tmp.$$"
+  ( umask 077
+    /usr/bin/perl -pe '
+      s{__([A-Z][A-Z_]*)__}{
+        my ($whole, $key) = ($&, "PX_$1");
+        if (exists $ENV{$key}) {
+          my $v = $ENV{$key};
+          $v =~ s/&/&amp;/g; $v =~ s/</&lt;/g; $v =~ s/>/&gt;/g;
+          $v;
+        } else { $whole }
+      }ge;
+    ' "$src" > "$tmp" ) || { rm -f "$tmp"; return 1; }
+  chmod 600 "$tmp"
+  mv "$tmp" "$dst"
+}
+
+main() {
+
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 LAUNCH_AGENTS="$HOME/Library/LaunchAgents"
 LOG_DIR="$HOME/Library/Logs/portyx"
@@ -58,13 +84,9 @@ fi
 DAEMON_LABEL="eu.lukehawkins.portyx.daemon"
 DAEMON_DST="$LAUNCH_AGENTS/$DAEMON_LABEL.plist"
 echo "› Rendering daemon plist → $DAEMON_DST"
-sed -e "s|__BUN__|$BUN|g" \
-    -e "s|__BUN_DIR__|$BUN_DIR|g" \
-    -e "s|__WORKDIR__|$REPO_ROOT|g" \
-    -e "s|__HOME__|$HOME|g" \
-    -e "s|__WALLPAPERS_DIR__|$WALLPAPERS_DIR|g" \
-    -e "s|__PORTYX_BACKUP_DIR__|$PORTYX_BACKUP_DIR|g" \
-    "$REPO_ROOT/ops/launchd/$DAEMON_LABEL.plist" > "$DAEMON_DST"
+PX_BUN="$BUN" PX_BUN_DIR="$BUN_DIR" PX_WORKDIR="$REPO_ROOT" PX_HOME="$HOME" \
+  PX_WALLPAPERS_DIR="$WALLPAPERS_DIR" PX_PORTYX_BACKUP_DIR="$PORTYX_BACKUP_DIR" \
+  render_plist "$REPO_ROOT/ops/launchd/$DAEMON_LABEL.plist" "$DAEMON_DST"
 reload_agent "$DAEMON_DST"
 echo "✓ $DAEMON_LABEL — serving http://localhost:5050"
 
@@ -99,7 +121,7 @@ fi
 CONFIG_DIR="${PORTYX_CONFIG_DIR:-$HOME/Library/Application Support/portyx}"
 AI_TOKEN_FILE="$CONFIG_DIR/ai-token"
 if [[ -n "$AI_TOKEN" && ! -e "$AI_TOKEN_FILE" ]]; then
-  mkdir -p "$CONFIG_DIR"
+  ( umask 077; mkdir -p "$CONFIG_DIR" )
   ( umask 077; printf '%s\n' "$AI_TOKEN" > "$AI_TOKEN_FILE.tmp.$$" )
   chmod 600 "$AI_TOKEN_FILE.tmp.$$"
   mv "$AI_TOKEN_FILE.tmp.$$" "$AI_TOKEN_FILE"
@@ -117,19 +139,11 @@ elif [[ -z "$TOKEN" ]]; then
   echo "› gateway: skipped — set LLM_GATEWAY_TOKEN in .env.local (a strong random value)."
 else
   GATEWAY_DST="$LAUNCH_AGENTS/$GATEWAY_LABEL.plist"
-  # The token lands inside plist XML and is injected via sed: XML-escape it
-  # (& < > — ampersand first), then escape sed replacement metacharacters.
-  TOKEN_ESC="$(printf '%s' "$TOKEN" \
-    | sed -e 's/&/\&amp;/g; s/</\&lt;/g; s/>/\&gt;/g' \
-    | sed -e 's/[&|\\]/\\&/g')"
+  # The token goes through the environment (never argv) and is XML-escaped by render_plist.
   echo "› Rendering gateway plist → $GATEWAY_DST"
-  sed -e "s|__WORKDIR__|$REPO_ROOT|g" \
-      -e "s|__HOME__|$HOME|g" \
-      -e "s|__CLAUDE_DIR__|$(dirname "$CLAUDE_BIN")|g" \
-      -e "s|__CLAUDE_MODEL__|$MODEL|g" \
-      -e "s|__LLM_GATEWAY_TOKEN__|$TOKEN_ESC|g" \
-      "$REPO_ROOT/ops/launchd/$GATEWAY_LABEL.plist" > "$GATEWAY_DST"
-  chmod 600 "$GATEWAY_DST"   # the rendered copy holds the bearer token
+  PX_WORKDIR="$REPO_ROOT" PX_HOME="$HOME" PX_CLAUDE_DIR="$(dirname "$CLAUDE_BIN")" \
+    PX_CLAUDE_MODEL="$MODEL" PX_LLM_GATEWAY_TOKEN="$TOKEN" \
+    render_plist "$REPO_ROOT/ops/launchd/$GATEWAY_LABEL.plist" "$GATEWAY_DST"
   reload_agent "$GATEWAY_DST"
   echo "✓ $GATEWAY_LABEL — proxying http://localhost:8787 (model: $MODEL)"
 fi
@@ -137,3 +151,9 @@ fi
 echo
 echo "  logs:   tail -f $LOG_DIR/{daemon,gateway}.log"
 echo "  status: launchctl list | grep portyx"
+}
+
+# Run only when executed, so a test can `source` this file and call render_plist alone.
+if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
+  main "$@"
+fi

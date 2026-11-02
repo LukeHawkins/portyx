@@ -1,6 +1,13 @@
 import type { DaemonEvent } from "@shared";
 
-type Listener = (event: DaemonEvent) => void;
+/** One event serialised for the wire; built once per publish and shared by every client. */
+export interface SerializedEvent {
+  event: string;
+  data: string;
+}
+
+/** `frame()` returns the event as an SSE frame, serialising it at most once per publish. */
+type Listener = (event: DaemonEvent, frame: () => SerializedEvent) => void;
 
 /**
  * In-process pub/sub for daemon → SSE pushes. Each open `/api/events` stream
@@ -28,7 +35,12 @@ export class EventBus {
 
   /** Deliver an event to every current subscriber. */
   publish(event: DaemonEvent): void {
-    for (const listener of this.listeners) listener(event);
+    let cached: SerializedEvent | undefined;
+    const frame = () => {
+      cached ??= { event: event.type, data: JSON.stringify(event.data) };
+      return cached;
+    };
+    for (const listener of this.listeners) listener(event, frame);
   }
 
   /**

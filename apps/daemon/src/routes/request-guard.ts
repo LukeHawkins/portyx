@@ -48,7 +48,7 @@ function isJson(contentType: string | undefined): boolean {
 /**
  * The daemon's single request guard, mounted once for `/api/*`. The daemon is the
  * trust boundary and CORS does not stop a website from sending a write, so every
- * request must pass 3 rules, in order:
+ * request must pass 4 rules, in order (the `Sec-Fetch-Site` rule runs after the Host rule):
  *
  * 1. `Host` is loopback (any method). A DNS-rebinding page on `http://evil.tld:<port>`
  *    sends a matching `Origin` and `Host`, so a same-origin check alone passes it. Only
@@ -59,6 +59,9 @@ function isJson(contentType: string | undefined): boolean {
  * 3. A write that has a body must send `application/json`. `text/plain` is a CORS
  *    "simple" type, so a cross-site page could post it with no preflight.
  *
+ * 4. `Sec-Fetch-Site: cross-site` is refused (`cross_site`). `same-site` is refused in
+ *    production and allowed in dev (the Vite dev server). `same-origin`, `none` and no header pass.
+ *
  * No mutating route takes a non-JSON body, so there is no per-route exception.
  */
 export function requestGuard(): MiddlewareHandler {
@@ -66,6 +69,14 @@ export function requestGuard(): MiddlewareHandler {
     const host = requestHost(c);
     if (!LOOPBACK_HOST.test(host)) {
       return refuse(c, 403, "request host refused", "bad_host");
+    }
+    const site = c.req.header("sec-fetch-site")?.toLowerCase();
+    if (site === "cross-site") {
+      return refuse(c, 403, "cross-site request refused", "cross_site");
+    }
+    // Another localhost port is same-site. Only the Vite dev server may be one, and only in dev.
+    if (site === "same-site" && process.env.NODE_ENV === "production") {
+      return refuse(c, 403, "same-site request refused", "cross_site");
     }
     if (WRITE_METHODS.has(c.req.method)) {
       const origin = c.req.header("origin");

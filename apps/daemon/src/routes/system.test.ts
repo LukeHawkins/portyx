@@ -23,7 +23,7 @@ test("returns the chosen folder without its trailing slash and runs the expected
   const res = await post(app);
   expect(res.status).toBe(200);
   expect((await res.json()) as ChooseFolderResponse).toEqual({ path: "/Users/me/Pictures" });
-  expect(seen[0]).toBe("osascript");
+  expect(seen[0]).toBe("/usr/bin/osascript");
   expect(seen[2]).toContain("choose folder");
 });
 

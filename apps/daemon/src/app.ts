@@ -1,6 +1,6 @@
 import { join } from "node:path";
 import { type EmbeddedSpa, embeddedSpa } from "@daemon/build-info";
-import { embeddedSpaHandler } from "@daemon/embedded-spa";
+import { diskSpaHandler, embeddedSpaHandler } from "@daemon/embedded-spa";
 import {
   aiRoutes,
   appRoutes,
@@ -39,8 +39,10 @@ import {
   WallpaperStore,
   WeatherService,
 } from "@daemon/services";
-import { Hono } from "hono";
-import { serveStatic } from "hono/bun";
+import { iconRoutes } from "@daemon/routes/icons";
+import { IconCatalog } from "@daemon/services/icon-catalog";
+import { Hono, type MiddlewareHandler } from "hono";
+import { bodyLimit } from "hono/body-limit";
 import { compress } from "hono/compress";
 import { cors } from "hono/cors";
 
@@ -110,6 +112,37 @@ export interface AppOptions {
   theme?: ThemeService;
 }
 
+/** Default cap for an `/api` write body. Routes that need more are listed in `BODY_LIMIT_OVERRIDES`. */
+export const API_BODY_LIMIT = 256 * 1024;
+/** `/api` paths with their own, larger limit (set in the route itself): config import and the AI proxy. */
+const BODY_LIMIT_OVERRIDES = [/^\/api\/config\/import$/, /^\/api\/ai\//];
+
+const SPA_CSP =
+  "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'self'; object-src 'none'; frame-ancestors 'none'";
+
+/**
+ * Security headers on every response. SPA documents get the full set. `/api` responses get
+ * `nosniff`, `Referrer-Policy` and CORP. A header a route already set (the icon, artwork and
+ * wallpaper routes carry their own CSP and CORP) is kept.
+ */
+function securityHeaders(): MiddlewareHandler {
+  return async (c, next) => {
+    await next();
+    const api = c.req.path.startsWith("/api/") || c.req.path === "/api";
+    const set = (name: string, value: string) => {
+      if (!c.res.headers.has(name)) c.res.headers.set(name, value);
+    };
+    set("X-Content-Type-Options", "nosniff");
+    set("Referrer-Policy", "no-referrer");
+    set("Cross-Origin-Resource-Policy", "same-origin");
+    if (!api) {
+      set("Content-Security-Policy", SPA_CSP);
+      set("X-Frame-Options", "DENY");
+      set("Cross-Origin-Opener-Policy", "same-origin");
+    }
+  };
+}
+
 /** The backup service for a store: validation rules come from the import validator. */
 export function createBackupService(store: ConfigStore): BackupService {
   return new BackupService(store, { validate: validateConfigExport });
@@ -122,6 +155,7 @@ export function createBackupService(store: ConfigStore): BackupService {
  */
 export function createApp(store: ConfigStore, bus: EventBus, options: AppOptions = {}): Hono {
   const app = new Hono();
+  app.use("*", securityHeaders());
   // Read the folder from settings on every request, so a change needs no restart.
   const wallpapers =
     options.wallpapers ??
@@ -153,9 +187,21 @@ export function createApp(store: ConfigStore, bus: EventBus, options: AppOptions
   // The one security guard: Host, Origin and content type checks for every /api route.
   app.use("/api/*", requestGuard());
 
+  // One body limit for /api writes. The import and AI routes set a larger limit themselves.
+  const defaultBodyLimit = bodyLimit({
+    maxSize: API_BODY_LIMIT,
+    onError: (c) =>
+      c.json({ error: "request body is larger than 256 KB", code: "payload_too_large" }, 413),
+  });
+  app.use("/api/*", (c, next) =>
+    BODY_LIMIT_OVERRIDES.some((re) => re.test(c.req.path)) ? next() : defaultBodyLimit(c, next),
+  );
+
   app.route("/api/ai", aiRoutes(store, aiTokens, options.aiFetch));
   app.route("/api/apps", appRoutes());
   app.route("/api/health", healthRoutes());
+  // Icons resolved on the daemon (PLAN.md Phase 14 Part A): no catalog in the browser.
+  app.route("/api/icons", iconRoutes(new IconCatalog()));
   app.route("/api/history", historyRoutes(store, history));
   app.route(
     "/api/config",
@@ -189,36 +235,15 @@ export function createApp(store: ConfigStore, bus: EventBus, options: AppOptions
   // From disk when webDist is set, else from the files embedded in the binary.
   const spaSource = options.webDist ?? options.embeddedSpa;
   if (spaSource) {
-    // Compress JS/CSS for the first cold load (browser caches the result after).
+    // Compress files that have no precompressed sibling (the handlers negotiate `.br`/`.gz`).
     app.use("/*", compress());
 
-    // Vite content-hashes every asset filename — safe to cache forever.
-    app.use("/assets/*", async (c, next) => {
-      await next();
-      if (c.res.status === 200) {
-        c.res.headers.set("Cache-Control", "public, max-age=31536000, immutable");
-      }
-    });
-
-    if (typeof spaSource === "object") {
-      app.get("/*", embeddedSpaHandler(spaSource));
-    } else {
-      const indexHtml = join(spaSource, "index.html");
-      app.use("/*", serveStatic({ root: spaSource }));
-      app.get("/*", (c) => {
-        // Unknown API paths are a real 404; everything else is a SPA route.
-        if (c.req.path.startsWith("/api/")) return c.notFound();
-        // A missing hashed asset is a 404, never index.html under the immutable header.
-        if (c.req.path.startsWith("/assets/")) return c.notFound();
-        return new Response(Bun.file(indexHtml), {
-          headers: {
-            "content-type": "text/html; charset=utf-8",
-            // Always revalidate — references the hashed asset filenames which change on rebuild.
-            "Cache-Control": "no-cache",
-          },
-        });
-      });
-    }
+    // Vite content-hashes every asset filename, so they are safe to cache forever. The
+    // handlers set this on `/assets/*` and `no-cache` on everything else.
+    app.get(
+      "/*",
+      typeof spaSource === "object" ? embeddedSpaHandler(spaSource) : diskSpaHandler(spaSource),
+    );
   }
 
   return app;

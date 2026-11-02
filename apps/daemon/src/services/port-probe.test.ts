@@ -1,5 +1,11 @@
 import { afterAll, expect, test } from "bun:test";
-import { extractIcon, extractTitle, parseLsofListening, probePort } from "./port-probe";
+import {
+  extractIcon,
+  extractTitle,
+  fetchServiceMeta,
+  parseLsofListening,
+  probePort,
+} from "./port-probe";
 
 // A representative `lsof -iTCP -sTCP:LISTEN -P -n` dump: a header row, a process
 // listening on both IPv4 and IPv6 (one port, two rows), `*`- and `[::1]`-bound
@@ -98,4 +104,53 @@ test("probePort falls back to IPv6 when IPv4 refuses", async () => {
   };
   expect(await probePort(3000, 500, connectFn)).toBe(true);
   expect(dialed).toEqual(["127.0.0.1", "::1"]);
+});
+
+test("extractTitle and extractIcon stay linear on a 440 KB pathological input", () => {
+  const inputs = [
+    `<link rel="icon" ${"x ".repeat(220_000)}`, // unterminated tag
+    `<link ${'rel="a" '.repeat(55_000)}`,
+    "<link rel=icon".repeat(30_000),
+    `<title ${"<".repeat(440_000)}`,
+    "<link ".repeat(73_000),
+    `<a ${'"'.repeat(440_000)}`,
+  ];
+  for (const html of inputs) {
+    expect(html.length).toBeGreaterThan(400_000);
+    const start = performance.now();
+    extractTitle(html);
+    extractIcon(html, "https://x.test/");
+    expect(performance.now() - start).toBeLessThan(50);
+  }
+});
+
+test("extractTitle and extractIcon handle attribute order, quotes and case", () => {
+  expect(extractTitle("<HTML><TITLE lang=en> Hi </TITLE>")).toBe("Hi");
+  expect(extractIcon('<link href="/a.png" rel="shortcut icon" type=x>', "https://x.test/p")).toBe(
+    "https://x.test/a.png",
+  );
+  expect(extractIcon("<link rel=icon href=/b.png>", "https://x.test/")).toBe(
+    "https://x.test/b.png",
+  );
+  expect(extractIcon('<link rel="stylesheet" href="/s.css">', "https://x.test/")).toBe(
+    "https://x.test/favicon.ico",
+  );
+});
+
+test("fetchServiceMeta reads only 64 KB of the page", async () => {
+  const server = Bun.serve({
+    port: 0,
+    hostname: "127.0.0.1",
+    fetch: () =>
+      new Response(`<title>Early</title>${"a".repeat(300_000)}<link rel="icon" href="/late.png">`, {
+        headers: { "content-type": "text/html" },
+      }),
+  });
+  try {
+    const meta = await fetchServiceMeta(server.port ?? 0);
+    expect(meta.title).toBe("Early");
+    expect(meta.icon).toBe(`http://127.0.0.1:${server.port}/favicon.ico`); // past the cap, not seen
+  } finally {
+    server.stop(true);
+  }
 });

@@ -299,3 +299,44 @@ test("the dev origin is refused for writes in production and allowed outside it"
     else process.env.NODE_ENV = prev;
   }
 });
+
+// Rule d: Sec-Fetch-Site
+
+const savedNodeEnv = process.env.NODE_ENV;
+afterEach(() => {
+  if (savedNodeEnv === undefined) delete process.env.NODE_ENV;
+  else process.env.NODE_ENV = savedNodeEnv;
+});
+
+const withSite = (site: string | undefined, method = "GET") =>
+  Promise.resolve(
+    app.request("/api/health", {
+      method,
+      headers: { host: HOST, ...(site === undefined ? {} : { "sec-fetch-site": site }) },
+    }),
+  );
+
+test("cross-site is refused on every method in dev and production", async () => {
+  for (const env of ["development", "production"]) {
+    process.env.NODE_ENV = env;
+    await expectCode(await withSite("cross-site"), 403, "cross_site");
+    await expectCode(await withSite("cross-site", "POST"), 403, "cross_site");
+  }
+});
+
+test("same-site is refused in production (another localhost port)", async () => {
+  process.env.NODE_ENV = "production";
+  await expectCode(await withSite("same-site"), 403, "cross_site");
+});
+
+test("same-site is allowed in development (the Vite dev server)", async () => {
+  process.env.NODE_ENV = "development";
+  expect((await withSite("same-site")).status).toBe(200);
+});
+
+test("same-origin, none and a missing header pass in production", async () => {
+  process.env.NODE_ENV = "production";
+  for (const site of ["same-origin", "none", undefined]) {
+    expect((await withSite(site)).status).toBe(200);
+  }
+});

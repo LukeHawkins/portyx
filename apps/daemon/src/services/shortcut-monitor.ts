@@ -48,13 +48,19 @@ export class ShortcutMonitor {
    */
   async warm(): Promise<void> {
     const config = await this.store.read();
-    let fetched = false;
+    const pageUrls: string[] = [];
+    const overrides: { iconUrl: string; trustedOrigin?: string }[] = [];
     for (const s of config.shortcuts) {
-      if (s.kind !== "url" || (await this.icons.has(s.target))) continue;
-      await this.icons.ensure(s.target);
-      fetched = true;
+      if (s.kind === "url") pageUrls.push(s.target);
+      if (s.iconUrl) {
+        const trustedOrigin = s.kind === "url" ? originOf(s.target) : undefined;
+        overrides.push(
+          trustedOrigin ? { iconUrl: s.iconUrl, trustedOrigin } : { iconUrl: s.iconUrl },
+        );
+      }
     }
-    if (fetched) await this.refresh();
+    // One batch: fetch what is missing, prune what no shortcut uses, write the index once.
+    if (await this.icons.warmBatch({ pageUrls, overrides })) await this.refresh();
   }
 
   /** Resolve one shortcut: override → fetched meta → derived fallback (name + icon). */
@@ -68,9 +74,11 @@ export class ShortcutMonitor {
       pinned: s.pinned,
       name: s.name ?? meta.title ?? deriveShortcutName(s.kind, s.target),
     };
-    const iconUrl =
-      s.iconUrl ?? (meta.iconHash ? `/api/shortcuts/icons/${meta.iconHash}` : undefined);
-    if (iconUrl) view.iconUrl = iconUrl;
+    // The browser never loads a remote image: a user override is fetched and cached
+    // by the daemon like a favicon and served from the same-origin icon route.
+    const overrideHash = s.iconUrl ? await this.icons.resolveOverride(s.iconUrl) : undefined;
+    const hash = overrideHash ?? meta.iconHash;
+    if (hash) view.iconUrl = `/api/shortcuts/icons/${hash}`;
     if (s.icon) view.icon = s.icon;
     return view;
   }
@@ -80,6 +88,14 @@ export class ShortcutMonitor {
       this.snapshot = views;
       this.bus.publish({ type: "shortcuts", data: { shortcuts: views } });
     }
+  }
+}
+
+function originOf(url: string): string | undefined {
+  try {
+    return new URL(url).origin;
+  } catch {
+    return undefined;
   }
 }
 

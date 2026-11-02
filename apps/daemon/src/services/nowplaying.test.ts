@@ -5,6 +5,10 @@ import {
   NowPlayingError,
   parseArtwork,
   parseNowPlaying,
+  respawnDelay,
+  runCommand,
+  STREAM_RESPAWN_MAX_MS,
+  splitLines,
 } from "./nowplaying";
 
 /** Build a `media-control get` JSON payload from a partial set of fields. */
@@ -194,4 +198,32 @@ test("noise lines (blank, malformed, non-data) return the same accumulator refer
   expect(applyStreamLine(acc, "not json")).toBe(acc);
   expect(applyStreamLine(acc, JSON.stringify({ type: "ping" }))).toBe(acc);
   expect(applyStreamLine(acc, JSON.stringify({ type: "data" }))).toBe(acc); // no payload
+});
+
+test("respawnDelay doubles from 1 s and caps at 60 s", () => {
+  expect([1, 2, 3, 4, 5, 6].map(respawnDelay)).toEqual([
+    1_000, 2_000, 4_000, 8_000, 16_000, 32_000,
+  ]);
+  expect(respawnDelay(7)).toBe(STREAM_RESPAWN_MAX_MS);
+  expect(respawnDelay(500)).toBe(60_000);
+});
+
+test("splitLines returns whole lines and keeps the partial tail", () => {
+  expect(splitLines("a", "b\ncd\ne")).toEqual({ lines: ["ab", "cd"], rest: "e" });
+});
+
+test("splitLines drops an unterminated line over the cap", () => {
+  expect(splitLines("", "x".repeat(50), 10)).toEqual({ lines: [], rest: "" });
+  expect(splitLines("", `ok\n${"x".repeat(50)}`, 10)).toEqual({ lines: ["ok"], rest: "" });
+});
+
+test("runCommand kills a command that outlives its timeout and returns null", async () => {
+  const started = Date.now();
+  expect(await runCommand(["sleep", "5"], 150)).toBeNull();
+  expect(Date.now() - started).toBeLessThan(2_000);
+});
+
+test("runCommand returns stdout for a command that finishes in time, null if missing", async () => {
+  expect((await runCommand(["echo", "hi"], 2_000))?.trim()).toBe("hi");
+  expect(await runCommand(["/nonexistent/binary-xyz"], 2_000)).toBeNull();
 });

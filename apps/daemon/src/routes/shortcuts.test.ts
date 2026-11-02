@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createApp } from "@daemon/app";
@@ -21,6 +21,9 @@ const fakeFetch = (async (input: string | URL | Request) => {
       '<html><head><title>Example Site</title><link rel="icon" href="/fav.png"></head></html>',
       { headers: { "content-type": "text/html" } },
     );
+  }
+  if (url === "https://example.com/override.png") {
+    return new Response(new Uint8Array([5, 6]), { headers: { "content-type": "image/png" } });
   }
   if (url === "https://example.com/fav.png") {
     return new Response(new Uint8Array([1, 2, 3, 4]), { headers: { "content-type": "image/png" } });
@@ -158,4 +161,123 @@ test("POST /:id/launch 404s when no shortcut has that id", async () => {
 
 test("GET /icons/:hash 404s for an unknown hash", async () => {
   expect((await app.request("/api/shortcuts/icons/deadbeef")).status).toBe(404);
+});
+
+async function cachedIcon(): Promise<string> {
+  await addUrl();
+  await monitor.warm();
+  return monitor.shortcuts[0].iconUrl ?? "";
+}
+
+test("served favicons carry nosniff, a sandbox CSP and an allow-listed content-type", async () => {
+  const res = await app.request(await cachedIcon());
+  expect(res.status).toBe(200);
+  expect(res.headers.get("x-content-type-options")).toBe("nosniff");
+  expect(res.headers.get("content-security-policy")).toBe("default-src 'none'; sandbox");
+  expect(res.headers.get("content-type")).toBe("image/png");
+});
+
+test("a cached SVG is served as 404", async () => {
+  const hash = "b".repeat(40);
+  await writeFile(join(cacheDir, `${hash}.svg`), "<svg onload=alert(1)/>");
+  await writeFile(
+    join(cacheDir, "index.json"),
+    JSON.stringify({ [hash]: { icon: { ext: "svg", contentType: "image/svg+xml" } } }),
+  );
+  const fresh = new ShortcutIcons(cacheDir, fakeFetch);
+  const a = createApp(store, new EventBus(), {
+    shortcutIcons: fresh,
+    shortcutMonitor: new ShortcutMonitor(store, new EventBus(), fresh),
+  });
+  expect((await a.request(`/api/shortcuts/icons/${hash}`)).status).toBe(404);
+});
+
+async function patch(id: string, body: unknown): Promise<Response> {
+  return app.request(`/api/shortcuts/${id}`, {
+    method: "PATCH",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(body),
+  });
+}
+
+test("PATCH refuses script targets, bad icons and non-http iconUrls (400) and changes nothing", async () => {
+  const id = (await shortcuts(await addUrl()))[0].id;
+  for (const body of [
+    { target: "javascript:alert(1)" },
+    { target: "data:text/html,x" },
+    { kind: "url", target: "javascript:alert(1)" },
+    { icon: "javascript:alert(1)" },
+    { iconUrl: "javascript:alert(1)" },
+    { iconUrl: "file:///etc/passwd" },
+  ]) {
+    expect((await patch(id, body)).status).toBe(400);
+  }
+  expect((await store.findShortcut(id))?.target).toBe("https://example.com");
+  expect((await patch(id, { target: "https://other.test", icon: "lucide:globe" })).status).toBe(
+    200,
+  );
+});
+
+test("POST refuses a non-http iconUrl and a malformed icon", async () => {
+  for (const extra of [{ iconUrl: "data:image/png;base64,AA" }, { icon: "si:a b" }]) {
+    const res = await app.request("/api/shortcuts", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ kind: "url", target: "https://example.com", ...extra }),
+    });
+    expect(res.status).toBe(400);
+  }
+});
+
+test("an iconUrl override is fetched by the daemon and served from the same-origin icon route", async () => {
+  const res = await app.request("/api/shortcuts", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({
+      kind: "url",
+      target: "https://example.com",
+      iconUrl: "https://example.com/override.png",
+    }),
+  });
+  expect(res.status).toBe(201);
+  await monitor.warm();
+  const view = monitor.shortcuts[0];
+  expect(view.iconUrl).toMatch(/^\/api\/shortcuts\/icons\/[0-9a-f]+$/);
+  expect(view.iconUrl).not.toContain("example.com");
+});
+
+test("deleting a shortcut prunes its cached icon file", async () => {
+  const id = (await shortcuts(await addUrl()))[0].id;
+  await monitor.warm();
+  expect((await readdir(cacheDir)).some((f) => f.endsWith(".png"))).toBe(true);
+  await app.request(`/api/shortcuts/${id}`, { method: "DELETE" });
+  await monitor.warm();
+  expect((await readdir(cacheDir)).some((f) => f.endsWith(".png"))).toBe(false);
+});
+
+test("PATCH re-checks the stored target when only the kind changes, and the stored kind when only the target does", async () => {
+  const urlId = (await shortcuts(await addUrl()))[0].id;
+  expect((await patch(urlId, { target: "ftp://x.test/" })).status).toBe(400);
+  const appRes = await app.request("/api/shortcuts", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ kind: "app", target: "Safari" }),
+  });
+  const appId = (await shortcuts(appRes)).find((s) => s.kind === "app")?.id ?? "";
+  expect((await patch(appId, { kind: "url" })).status).toBe(400);
+});
+
+test("an app shortcut's iconUrl override is never exposed as a remote URL", async () => {
+  await app.request("/api/shortcuts", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({
+      kind: "app",
+      target: "Safari",
+      iconUrl: "https://example.com/override.png",
+    }),
+  });
+  expect(monitor.shortcuts[0].iconUrl).toBeUndefined(); // before the daemon cached it
+  await monitor.warm();
+  expect(monitor.shortcuts[0].iconUrl).toMatch(/^\/api\/shortcuts\/icons\/[0-9a-f]+$/);
 });

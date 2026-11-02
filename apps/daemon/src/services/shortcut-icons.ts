@@ -1,8 +1,8 @@
 import { createHash } from "node:crypto";
-import { mkdir, readFile, rename, stat, writeFile } from "node:fs/promises";
+import { chmod, mkdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { boundedFetch } from "./bounded-fetch";
+import { boundedFetch, type HostResolver, readBodyCapped, readHtmlCapped } from "./bounded-fetch";
 import { createMutex, type Mutex } from "./mutex";
 import { extractIcon, extractTitle } from "./port-probe";
 
@@ -19,16 +19,34 @@ import { extractIcon, extractTitle } from "./port-probe";
 /** How long to wait on the page / favicon fetch before giving up (ms). */
 const FETCH_TIMEOUT_MS = 2500;
 
-/** Map a favicon response content-type to a file extension for the cached copy. */
+/** Max favicon body cached (512 KB). */
+const ICON_MAX_BYTES = 512 * 1024;
+
+/**
+ * The only favicon content-types ever cached or served, mapped to the cached file
+ * extension. SVG is deliberately absent: an SVG served from the daemon's origin can
+ * run script (stored XSS), so it is never cached and an old cached one is ignored.
+ */
 const EXT_BY_TYPE: Record<string, string> = {
   "image/png": "png",
   "image/jpeg": "jpg",
   "image/gif": "gif",
-  "image/svg+xml": "svg",
   "image/webp": "webp",
   "image/x-icon": "ico",
   "image/vnd.microsoft.icon": "ico",
 };
+
+/** Cache folder mode (owner only) and cached file mode. */
+const DIR_MODE = 0o700;
+const FILE_MODE = 0o600;
+
+/** What `prune` / `warmBatch` need to know about the live shortcuts. */
+export interface IconTargets {
+  /** URL-shortcut targets whose title + favicon should be cached. */
+  pageUrls: string[];
+  /** User `iconUrl` overrides; `trustedOrigin` is the shortcut's own origin, if a URL shortcut. */
+  overrides: { iconUrl: string; trustedOrigin?: string }[];
+}
 
 /** A cached favicon's on-disk descriptor. The file itself is `<hash>.<ext>`. */
 interface IconDescriptor {
@@ -81,15 +99,33 @@ export class ShortcutIcons {
   // each other's entry (mirrors ConfigStore's write serialization).
   private readonly mutate: Mutex = createMutex();
 
-  constructor(cacheDir: string = defaultShortcutCacheDir(), fetchImpl: typeof fetch = fetch) {
+  private readonly resolveHost: HostResolver | undefined;
+
+  constructor(
+    cacheDir: string = defaultShortcutCacheDir(),
+    fetchImpl: typeof fetch = fetch,
+    resolveHost?: HostResolver,
+  ) {
     this.cacheDir = cacheDir;
     this.fetchImpl = fetchImpl;
+    this.resolveHost = resolveHost;
     this.indexFile = join(cacheDir, "index.json");
   }
 
   /** sha1 of the URL — names both the index key and the cached favicon file. */
   private hashOf(url: string): string {
     return createHash("sha1").update(url).digest("hex");
+  }
+
+  /** Index key for a user `iconUrl` override (prefixed so it never collides with a page URL). */
+  private overrideHash(iconUrl: string): string {
+    return this.hashOf(`icon:${iconUrl}`);
+  }
+
+  /** Create the cache folder (mode 0700, tightened even if it already existed). */
+  private async ensureDir(): Promise<void> {
+    await mkdir(this.cacheDir, { recursive: true, mode: DIR_MODE });
+    await chmod(this.cacheDir, DIR_MODE);
   }
 
   /**
@@ -111,9 +147,9 @@ export class ShortcutIcons {
 
   /** Atomically persist the index (temp file + rename, like ConfigStore/WallpaperStore). */
   private async persist(index: Record<string, IndexEntry>): Promise<void> {
-    await mkdir(this.cacheDir, { recursive: true });
+    await this.ensureDir();
     const tmp = `${this.indexFile}.${process.pid}.${Math.random().toString(36).slice(2)}.tmp`;
-    await writeFile(tmp, JSON.stringify(index), "utf8");
+    await writeFile(tmp, JSON.stringify(index), { encoding: "utf8", mode: FILE_MODE });
     await rename(tmp, this.indexFile);
   }
 
@@ -137,6 +173,13 @@ export class ShortcutIcons {
     return this.hashOf(url) in index;
   }
 
+  /** Cached favicon hash for a user `iconUrl` override, without fetching. */
+  async resolveOverride(iconUrl: string): Promise<string | undefined> {
+    const index = await this.loadIndex();
+    const hash = this.overrideHash(iconUrl);
+    return index[hash]?.icon ? hash : undefined;
+  }
+
   /**
    * Return cached metadata for `url`, fetching + caching it on a miss. A failed or
    * empty fetch still records an entry, so a dead URL is fetched at most once.
@@ -156,17 +199,67 @@ export class ShortcutIcons {
     });
   }
 
-  /** Resolve a cached favicon to a servable path + content-type, or null. */
+  /**
+   * Fetch and cache everything in `targets` not yet cached, prune entries (and files)
+   * no live shortcut references, and write the index once for the whole batch.
+   * Resolves true when the index changed.
+   */
+  async warmBatch(targets: IconTargets): Promise<boolean> {
+    const index = await this.loadIndex();
+    const live = new Set<string>();
+    const fetched: Record<string, IndexEntry> = {};
+    for (const url of targets.pageUrls) {
+      const hash = this.hashOf(url);
+      live.add(hash);
+      if (hash in index || hash in fetched) continue;
+      fetched[hash] = await this.fetchAndCache(url, hash);
+    }
+    for (const o of targets.overrides) {
+      const hash = this.overrideHash(o.iconUrl);
+      live.add(hash);
+      if (hash in index || hash in fetched) continue;
+      const icon = await this.cacheIcon(
+        o.iconUrl,
+        hash,
+        AbortSignal.timeout(FETCH_TIMEOUT_MS),
+        o.trustedOrigin,
+      );
+      fetched[hash] = icon ? { icon } : {};
+    }
+    return this.mutate(async () => {
+      const idx = await this.loadIndex();
+      let changed = false;
+      for (const [hash, entry] of Object.entries(fetched)) {
+        idx[hash] = entry;
+        changed = true;
+      }
+      for (const hash of Object.keys(idx)) {
+        if (live.has(hash)) continue;
+        const ext = idx[hash]?.icon?.ext;
+        delete idx[hash];
+        changed = true;
+        if (ext) await rm(join(this.cacheDir, `${hash}.${ext}`), { force: true });
+      }
+      if (changed) await this.persist(idx);
+      return changed;
+    });
+  }
+
+  /**
+   * Resolve a cached favicon to a servable path + allow-listed content-type, or
+   * null. An entry whose type is not on the allow-list (e.g. a pre-fix cached SVG)
+   * counts as missing; the stored header value is never trusted.
+   */
   async iconFile(hash: string): Promise<{ path: string; contentType: string } | null> {
     const index = await this.loadIndex();
     const icon = index[hash]?.icon;
-    if (!icon) return null;
+    if (!icon || EXT_BY_TYPE[icon.contentType] !== icon.ext) return null;
     const path = join(this.cacheDir, `${hash}.${icon.ext}`);
     try {
       const s = await stat(path);
       if (s.isFile() && s.size > 0) return { path, contentType: icon.contentType };
     } catch {
-      // File vanished from the cache — treat as no icon.
+      // File vanished from the cache: treat as no icon.
     }
     return null;
   }
@@ -178,16 +271,26 @@ export class ShortcutIcons {
     try {
       // Bounded redirects (cross-origin allowed — user-added URLs legitimately
       // redirect http→https / apex→www), so a redirect loop can't hang the fetch.
-      const res = await boundedFetch(this.fetchImpl, url, { signal: controller.signal });
+      const res = await boundedFetch(
+        this.fetchImpl,
+        url,
+        { signal: controller.signal },
+        { resolveHost: this.resolveHost },
+      );
       if (!res.ok || !(res.headers.get("content-type") ?? "").includes("text/html")) {
         await res.body?.cancel();
         return {};
       }
-      const html = await res.text();
+      const html = await readHtmlCapped(res);
       const entry: IndexEntry = {};
       const title = extractTitle(html);
       if (title) entry.title = title;
-      const icon = await this.cacheIcon(extractIcon(html, res.url || url), hash, controller.signal);
+      const icon = await this.cacheIcon(
+        extractIcon(html, res.url || url),
+        hash,
+        controller.signal,
+        new URL(url).origin,
+      );
       if (icon) entry.icon = icon;
       return entry;
     } catch {
@@ -198,26 +301,41 @@ export class ShortcutIcons {
     }
   }
 
-  /** Download a favicon and write it to the cache; returns its descriptor or null. */
+  /**
+   * Download a favicon and write it to the cache; returns its descriptor or null.
+   * An icon on an origin other than `trustedOrigin` must resolve to public addresses.
+   * The body is capped at 512 KB and the type must be on the allow-list (no SVG).
+   */
   private async cacheIcon(
     iconUrl: string,
     hash: string,
     signal: AbortSignal,
+    trustedOrigin?: string,
   ): Promise<IconDescriptor | null> {
     try {
-      const res = await boundedFetch(this.fetchImpl, iconUrl, { signal });
-      const contentType = (res.headers.get("content-type") ?? "").split(";")[0].trim();
-      if (!res.ok || !contentType.startsWith("image/")) {
+      const res = await boundedFetch(
+        this.fetchImpl,
+        iconUrl,
+        { signal },
+        // `trustedOrigin: ""` matches no origin, so every host gets the public check.
+        { trustedOrigin: trustedOrigin ?? "", resolveHost: this.resolveHost },
+      );
+      const contentType = (res.headers.get("content-type") ?? "")
+        .split(";")[0]
+        .trim()
+        .toLowerCase();
+      const ext = EXT_BY_TYPE[contentType];
+      const declared = Number(res.headers.get("content-length") ?? 0);
+      if (!res.ok || !ext || declared > ICON_MAX_BYTES) {
         await res.body?.cancel();
         return null;
       }
-      const ext = EXT_BY_TYPE[contentType] ?? "ico";
-      const bytes = new Uint8Array(await res.arrayBuffer());
-      if (bytes.byteLength === 0) return null;
-      await mkdir(this.cacheDir, { recursive: true });
+      const { bytes, truncated } = await readBodyCapped(res, ICON_MAX_BYTES);
+      if (truncated || bytes.byteLength === 0) return null;
+      await this.ensureDir();
       const path = join(this.cacheDir, `${hash}.${ext}`);
       const tmp = `${path}.${process.pid}.${Math.random().toString(36).slice(2)}.tmp`;
-      await writeFile(tmp, bytes);
+      await writeFile(tmp, bytes, { mode: FILE_MODE });
       await rename(tmp, path);
       return { ext, contentType };
     } catch {

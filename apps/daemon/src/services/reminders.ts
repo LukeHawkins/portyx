@@ -18,6 +18,8 @@
  * testable without the binary, the app, or a real `osascript`.
  */
 
+import { readCapped } from "./process-output";
+
 /** One reminder as the bridge reports it (the fields the to-do list maps to). */
 export interface ReminderRecord {
   /** Reminders' stable item id, e.g. `x-apple-reminder://<uuid>`. */
@@ -93,7 +95,11 @@ function run(argv) {
 `;
 
 /** A shell-out can hang (Reminders mid-sync); bound every call so a stuck one can't wedge the queue. */
-const JXA_TIMEOUT_MS = 20_000;
+const JXA_TIMEOUT_MS = 15_000;
+/** Longest stdout or stderr kept from one `osascript` run. */
+const OUTPUT_CAP = 1024 * 1024;
+/** Absolute path: never resolve `osascript` through PATH. */
+export const OSASCRIPT_BIN = "/usr/bin/osascript";
 
 function isObject(v: unknown): v is Record<string, unknown> {
   return typeof v === "object" && v !== null && !Array.isArray(v);
@@ -149,10 +155,11 @@ export function remindersDisabled(): boolean {
 
 /** Spawn the bridge (inferring the narrowed piped-stdio type), mapping a spawn failure to our error. */
 function spawnBridge(args: readonly string[]) {
-  // Last line of defence: this is the only `osascript` spawn in the daemon.
+  // Last line of defence for Reminders: no Reminders `osascript` runs when disabled
+  // (the folder dialog in routes/system.ts is the only other `osascript` spawn).
   if (remindersDisabled()) throw new RemindersError("Reminders is disabled");
   try {
-    return Bun.spawn(["osascript", "-l", "JavaScript", "-e", BRIDGE_SCRIPT, "--", ...args], {
+    return Bun.spawn([OSASCRIPT_BIN, "-l", "JavaScript", "-e", BRIDGE_SCRIPT, "--", ...args], {
       stdout: "pipe",
       stderr: "pipe",
     });
@@ -180,8 +187,8 @@ async function runJxa(
   }, timeoutMs);
   try {
     const [stdout, stderr] = await Promise.all([
-      new Response(proc.stdout).text(),
-      new Response(proc.stderr).text(),
+      readCapped(proc.stdout, OUTPUT_CAP),
+      readCapped(proc.stderr, OUTPUT_CAP),
     ]);
     const code = await proc.exited;
     if (code !== 0) {

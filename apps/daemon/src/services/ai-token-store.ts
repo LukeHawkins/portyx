@@ -1,6 +1,6 @@
-import { chmod, mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { readFile, rm } from "node:fs/promises";
 import { join } from "node:path";
-import { defaultConfigDir } from "./config-store";
+import { defaultConfigDir, writeFileAtomic } from "./config-store";
 
 /** Longest token the daemon accepts (matches the `PUT /api/ai/token` rule). */
 export const AI_TOKEN_MAX = 4096;
@@ -32,18 +32,9 @@ export class AiTokenStore {
     return fromEnv ? fromEnv : null;
   }
 
-  /** Write the token atomically with mode 0600 (temp file, chmod, rename). */
+  /** Write the token atomically, 0600 from creation (temp file, rename). */
   async set(token: string): Promise<void> {
-    await mkdir(this.dir, { recursive: true });
-    const tmp = `${this.file}.${process.pid}.${Math.random().toString(36).slice(2)}.tmp`;
-    try {
-      await writeFile(tmp, `${token}\n`, { encoding: "utf8", mode: 0o600 });
-      await chmod(tmp, 0o600);
-      await rename(tmp, this.file);
-    } catch (err) {
-      await rm(tmp, { force: true });
-      throw err;
-    }
+    await writeFileAtomic(this.dir, this.file, `${token}\n`);
   }
 
   /** Delete the token file. A missing file is fine. The env fallback stays. */

@@ -1,4 +1,4 @@
-import type { GeoLocation } from "@shared";
+import type { DaemonEvent, GeoLocation, PortyxConfig } from "@shared";
 
 interface IpLookupResponse {
   success: boolean;
@@ -42,5 +42,30 @@ export async function detectLocationByIp(
     return { lat: data.latitude, lon: data.longitude, label: data.city };
   } catch {
     return null;
+  }
+}
+
+/**
+ * Startup auto-detect: runs the IP lookup only when the stored `location.auto` is
+ * true. Coordinates equal to the London default no longer count: that sent an IP
+ * lookup (and a real location) out of demo and screenshot setups. Never throws.
+ */
+export async function autoDetectLocationAtStartup(deps: {
+  store: {
+    read(): Promise<{ settings: { location: { auto?: boolean } } }>;
+    patchSettings(patch: { location: GeoLocation & { auto: boolean } }): Promise<PortyxConfig>;
+  };
+  publish(event: DaemonEvent): void;
+  detect?: () => Promise<GeoLocation | null>;
+}): Promise<void> {
+  try {
+    const config = await deps.store.read();
+    if (config.settings.location.auto !== true) return;
+    const detected = await (deps.detect ?? detectLocationByIp)();
+    if (!detected) return;
+    const next = await deps.store.patchSettings({ location: { ...detected, auto: true } });
+    deps.publish({ type: "config", data: next });
+  } catch {
+    // Background work: a failure never reaches the caller.
   }
 }

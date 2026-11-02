@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
-import { chmod, mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, readdir, rm, stat, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { WallpaperStore } from "./wallpaper-store";
+import { SIPS_BIN, WallpaperStore } from "./wallpaper-store";
 
 // A valid 1x1 PNG — small enough to embed, real enough for `sips` to process.
 const TINY_PNG = Buffer.from(
@@ -122,4 +122,75 @@ test("optimised refuses absolute paths, encoded traversal and symlinks out of th
   } finally {
     await rm(outside, { recursive: true, force: true });
   }
+});
+
+// ─── Hardening ────────────────────────────────────────────────────────────────
+
+/** A fake `sips`: logs each run, waits, then copies the source to the `--out` path. */
+async function fakeSips(delaySeconds: string): Promise<{ bin: string; log: string }> {
+  const bin = join(srcDir, "fake-sips.sh");
+  const log = join(srcDir, "sips.log");
+  await writeFile(
+    bin,
+    `#!/bin/bash\necho run >> "${log}"\nsleep ${delaySeconds}\ncp "\${@:$#-2:1}" "\${@: -1}"\n`,
+    { mode: 0o755 },
+  );
+  return { bin, log };
+}
+
+test("sips is called by absolute path", () => {
+  expect(SIPS_BIN).toBe("/usr/bin/sips");
+});
+
+test("a sips run that outlives its timeout is killed and the request fails", async () => {
+  await writeFile(join(srcDir, "a.png"), TINY_PNG);
+  const { bin } = await fakeSips("5");
+  const store = new WallpaperStore(srcDir, cacheDir, { sipsBin: bin, sipsTimeoutMs: 150 });
+  const started = Date.now();
+  await expect(store.optimised("a.png")).rejects.toThrow(/timed out/);
+  expect(Date.now() - started).toBeLessThan(3_000);
+});
+
+test("parallel requests for one uncached image run sips once", async () => {
+  await writeFile(join(srcDir, "a.png"), TINY_PNG);
+  const { bin, log } = await fakeSips("0.3");
+  const store = new WallpaperStore(srcDir, cacheDir, { sipsBin: bin });
+  const results = await Promise.all(Array.from({ length: 5 }, () => store.optimised("a.png")));
+  expect(new Set(results.map((r) => r?.path)).size).toBe(1);
+  const runs = (await Bun.file(log).text()).trim().split("\n");
+  expect(runs).toHaveLength(1);
+});
+
+test("optimised copies of wallpapers no longer in the listing are pruned", async () => {
+  await writeFile(join(srcDir, "a.png"), TINY_PNG);
+  await writeFile(join(srcDir, "b.png"), TINY_PNG);
+  const { bin } = await fakeSips("0");
+  const store = new WallpaperStore(srcDir, cacheDir, { sipsBin: bin });
+  const a = await store.optimised("a.png");
+  const b = await store.optimised("b.png");
+  expect((await readdir(cacheDir)).length).toBe(2);
+  await rm(join(srcDir, "a.png"));
+  await writeFile(join(srcDir, "c.png"), TINY_PNG);
+  await store.optimised("c.png"); // a new conversion triggers the prune
+  const left = await readdir(cacheDir);
+  expect(left).not.toContain(`${a?.etag.replaceAll('"', "")}.jpg`);
+  expect(left).toContain(`${b?.etag.replaceAll('"', "")}.jpg`);
+  expect(left.length).toBe(2);
+});
+
+test("the cache folder is created with mode 0700", async () => {
+  await writeFile(join(srcDir, "a.png"), TINY_PNG);
+  const { bin } = await fakeSips("0");
+  const sub = join(cacheDir, "nested", "wallpapers");
+  const store = new WallpaperStore(srcDir, sub, { sipsBin: bin });
+  await store.optimised("a.png");
+  expect((await stat(sub)).mode & 0o777).toBe(0o700);
+});
+
+test("an existing cache folder with looser permissions is tightened to 0700", async () => {
+  await writeFile(join(srcDir, "a.png"), TINY_PNG);
+  const { bin } = await fakeSips("0");
+  await chmod(cacheDir, 0o755);
+  await new WallpaperStore(srcDir, cacheDir, { sipsBin: bin }).optimised("a.png");
+  expect((await stat(cacheDir)).mode & 0o777).toBe(0o700);
 });

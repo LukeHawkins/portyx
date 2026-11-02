@@ -5,6 +5,9 @@ import { Hono } from "hono";
 import { validateNowPlayingCommand } from "./nowplaying-validation";
 import { errorResponse, jsonBody } from "./route-helpers";
 
+/** Artwork is served only as one of these image types; anything else is not an image to trust. */
+export const ARTWORK_TYPES = new Set(["image/jpeg", "image/png", "image/webp", "image/gif"]);
+
 /**
  * `/api/nowplaying` — the current track (GET), its artwork bytes (GET), and
  * transport control (POST). State is read + pushed by `NowPlayingMonitor`; the
@@ -17,9 +20,16 @@ export function nowPlayingRoutes(monitor: NowPlayingMonitor): Hono {
     .get("/artwork", (c) => {
       const art = monitor.artwork;
       if (!art) return c.json({ error: "no artwork", code: "not_found" }, 404);
+      // The type comes from the media app's metadata: allow-list it, never echo it.
+      const type = art.contentType.split(";")[0].trim().toLowerCase();
+      if (!ARTWORK_TYPES.has(type)) {
+        return c.json({ error: "no artwork", code: "not_found" }, 404);
+      }
       return new Response(art.data, {
         headers: {
-          "content-type": art.contentType,
+          "content-type": type,
+          "x-content-type-options": "nosniff",
+          "content-security-policy": "default-src 'none'; sandbox",
           // Cache-busted by the `?v=<hash>` the track carries, so cache hard.
           "cache-control": "public, max-age=3600",
         },

@@ -207,8 +207,38 @@ export function parseArtwork(stdout: string): NowPlayingArtwork | null {
   return { data, contentType: stringField(payload.artworkMimeType) ?? "image/jpeg" };
 }
 
-/** Backoff before respawning `media-control stream` if it exits while subscribed. */
+/** First backoff before respawning `media-control stream` if it exits while subscribed. */
 const STREAM_RESPAWN_MS = 1_000;
+/** Backoff ceiling: a binary that keeps dying is retried once a minute at most. */
+export const STREAM_RESPAWN_MAX_MS = 60_000;
+/** A run that stayed up this long counts as healthy and resets the backoff. */
+const STREAM_HEALTHY_MS = 30_000;
+/** Longest unterminated line kept in the stream buffer (bytes of text). */
+export const MAX_LINE_BUFFER = 1_048_576;
+/** Timeout for `media-control get` (with artwork it prints a large base64 blob). */
+export const GET_TIMEOUT_MS = 5_000;
+/** Timeout for a transport command. */
+export const CONTROL_TIMEOUT_MS = 5_000;
+
+/** Respawn delay after `failures` consecutive short-lived runs: 1 s doubling, capped at 60 s. */
+export function respawnDelay(failures: number): number {
+  const exp = Math.max(0, failures - 1);
+  return Math.min(STREAM_RESPAWN_MAX_MS, STREAM_RESPAWN_MS * 2 ** Math.min(exp, 16));
+}
+
+/**
+ * Add `chunk` to the line buffer and split off complete lines. If the unterminated
+ * remainder exceeds `max`, it is dropped (a runaway line must not grow without bound).
+ */
+export function splitLines(
+  buffer: string,
+  chunk: string,
+  max = MAX_LINE_BUFFER,
+): { lines: string[]; rest: string } {
+  const parts = (buffer + chunk).split("\n");
+  const rest = parts.pop() ?? "";
+  return { lines: parts, rest: rest.length > max ? "" : rest };
+}
 
 /** `dlopen` libutil's `openpty(3)`; factored out so the memo can infer its type. */
 function dlopenOpenpty() {
@@ -252,20 +282,47 @@ function openPty(): { masterFd: number; slaveFd: number } {
   return { masterFd: master[0], slaveFd: slave[0] };
 }
 
-/** Run `media-control get …`, returning stdout, or `null` if it can't be spawned. */
-async function runGet(extraArgs: readonly string[] = []): Promise<string | null> {
+/**
+ * Run a command, returning stdout, or `null` if it can't be spawned or does not
+ * finish within `timeoutMs` (the process is killed). Never throws.
+ */
+export async function runCommand(
+  cmd: readonly string[],
+  timeoutMs: number,
+  capture = true,
+): Promise<string | null> {
+  let proc: ReturnType<typeof Bun.spawn> | null = null;
+  let timer: ReturnType<typeof setTimeout> | null = null;
   try {
-    const proc = Bun.spawn(["media-control", "get", ...extraArgs], {
-      stdout: "pipe",
-      stderr: "ignore",
+    proc = Bun.spawn([...cmd], { stdout: capture ? "pipe" : "ignore", stderr: "ignore" });
+    const child = proc;
+    const work = (async () => {
+      const stdout = capture ? await new Response(child.stdout as ReadableStream).text() : "";
+      await child.exited;
+      return stdout;
+    })();
+    const timeout = new Promise<null>((resolve) => {
+      timer = setTimeout(() => {
+        try {
+          child.kill();
+        } catch {
+          // Already gone.
+        }
+        resolve(null);
+      }, timeoutMs);
     });
-    const stdout = await new Response(proc.stdout).text();
-    await proc.exited;
-    return stdout;
+    return await Promise.race([work, timeout]);
   } catch {
     // Binary missing or unspawnable → no state, never a daemon crash.
     return null;
+  } finally {
+    if (timer) clearTimeout(timer);
   }
+}
+
+/** Run `media-control get …`, returning stdout, or `null` if it fails or times out. */
+function runGet(extraArgs: readonly string[] = []): Promise<string | null> {
+  return runCommand(["media-control", "get", ...extraArgs], GET_TIMEOUT_MS);
 }
 
 /** The real `media-control`-backed surface used by the running daemon. */
@@ -274,12 +331,20 @@ export const defaultProbes: NowPlayingProbes = {
     let stopped = false;
     let child: ReturnType<typeof spawn> | null = null;
     let readStream: ReturnType<typeof createReadStream> | null = null;
+    // Consecutive short-lived runs; drives the exponential respawn backoff.
+    let failures = 0;
 
     // One run of the long-lived stream. On clean/dirty exit it reschedules
     // itself (unless stopped), so a crashed `media-control` self-heals.
     const run = async () => {
       if (stopped) return;
       let acc: Record<string, unknown> = {};
+      const startedAt = Date.now();
+      const scheduleRespawn = () => {
+        if (stopped) return;
+        failures = Date.now() - startedAt >= STREAM_HEALTHY_MS ? 1 : failures + 1;
+        setTimeout(run, respawnDelay(failures));
+      };
 
       // Run the stream on a pty so it line-buffers (a plain pipe block-buffers
       // and changes arrive minutes late — see openPty).
@@ -290,7 +355,7 @@ export const defaultProbes: NowPlayingProbes = {
       } catch {
         // No pty (should never happen on macOS) → nothing to stream; retry.
         onState(null);
-        if (!stopped) setTimeout(run, STREAM_RESPAWN_MS);
+        scheduleRespawn();
         return;
       }
 
@@ -313,27 +378,24 @@ export const defaultProbes: NowPlayingProbes = {
       let buffer = "";
       try {
         for await (const chunk of readStream) {
-          buffer += decoder.decode(chunk as Uint8Array, { stream: true });
           // `media-control stream` emits one JSON object per line (the pty turns
           // each `\n` into `\r\n`; applyStreamLine's trim absorbs the `\r`).
-          let nl = buffer.indexOf("\n");
-          while (nl >= 0) {
-            const line = buffer.slice(0, nl);
-            buffer = buffer.slice(nl + 1);
+          const split = splitLines(buffer, decoder.decode(chunk as Uint8Array, { stream: true }));
+          buffer = split.rest;
+          for (const line of split.lines) {
             const next = applyStreamLine(acc, line);
             if (next !== acc) {
               acc = next;
               onState(extractRaw(acc));
             }
-            nl = buffer.indexOf("\n");
           }
         }
       } catch {
         // Read error (incl. the EIO/"Premature close" when the pty tears down) →
         // fall through and respawn.
       }
-      // The process ended (exit, kill, or read error). Respawn unless stopped.
-      if (!stopped) setTimeout(run, STREAM_RESPAWN_MS);
+      // The process ended (exit, kill, or read error). Respawn with backoff unless stopped.
+      scheduleRespawn();
     };
 
     void run();
@@ -363,7 +425,6 @@ export const defaultProbes: NowPlayingProbes = {
     if (!NOW_PLAYING_COMMANDS.includes(command) || verb === undefined) {
       throw new NowPlayingError(`unknown command: ${command}`);
     }
-    const proc = Bun.spawn(["media-control", verb], { stdout: "ignore", stderr: "ignore" });
-    await proc.exited;
+    await runCommand(["media-control", verb], CONTROL_TIMEOUT_MS, false);
   },
 };

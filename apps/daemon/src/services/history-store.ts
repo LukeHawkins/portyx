@@ -10,7 +10,7 @@ import {
   type HistoryKind,
   isHttpUrl,
 } from "@shared";
-import { defaultConfigDir, writeJsonAtomic } from "./config-store";
+import { DATA_DIR_MODE, defaultConfigDir, writeJsonAtomic } from "./config-store";
 import { createMutex, type Mutex } from "./mutex";
 
 function isObject(v: unknown): v is Record<string, unknown> {
@@ -86,7 +86,7 @@ export class HistoryStore {
     if (problem) {
       const moved = `${this.file}.corrupt-${Date.now()}`;
       try {
-        await mkdir(this.dir, { recursive: true });
+        await mkdir(this.dir, { recursive: true, mode: DATA_DIR_MODE });
         await rename(this.file, moved);
         console.warn(`history.json ${problem}: moved it aside, keeping the valid entries`);
       } catch {

@@ -10,7 +10,12 @@ import type { ShortcutsResponse } from "@shared";
 import type { Context } from "hono";
 import { Hono } from "hono";
 import { errorResponse, jsonBody } from "./route-helpers";
-import { validateShortcutCreate, validateShortcutOrder, validateShortcutPatch } from "./shortcut-validation";
+import {
+  checkPatchTarget,
+  validateShortcutCreate,
+  validateShortcutOrder,
+  validateShortcutPatch,
+} from "./shortcut-validation";
 
 /**
  * `/api/shortcuts` — the resolved snapshot (GET) plus shortcut CRUD, a launch
@@ -41,7 +46,11 @@ export function shortcutRoutes(
       if (!icon) return c.json({ error: "icon not found", code: "not_found" }, 404);
       return new Response(Bun.file(icon.path), {
         headers: {
+          // Allow-listed type from the cache (never the remote header), no sniffing,
+          // and a sandboxed CSP so even a mislabelled file cannot run script.
           "content-type": icon.contentType,
+          "x-content-type-options": "nosniff",
+          "content-security-policy": "default-src 'none'; sandbox",
           // Content-addressed by the source URL's hash; safe to cache hard.
           "cache-control": "public, max-age=86400",
         },
@@ -87,6 +96,11 @@ export function shortcutRoutes(
     .patch("/:id", async (c) => {
       try {
         const patch = validateShortcutPatch(await jsonBody(c));
+        const current = await store.findShortcut(c.req.param("id"));
+        if (!current) {
+          return c.json({ error: "no shortcut with that id", code: "not_found" }, 404);
+        }
+        checkPatchTarget(patch, current);
         const config = await store.updateShortcut(c.req.param("id"), patch);
         if (!config) {
           return c.json({ error: "no shortcut with that id", code: "not_found" }, 404);

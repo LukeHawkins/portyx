@@ -4,7 +4,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createApp } from "@daemon/app";
 import { ConfigStore, EventBus, ThemeService } from "@daemon/services";
-import type { Hono } from "hono";
+import type { DaemonEvent } from "@shared";
+import { Hono } from "hono";
+import { eventRoutes, HEARTBEAT_MS } from "./events";
 
 let dir: string;
 let app: Hono;
@@ -101,4 +103,111 @@ test("a bus.publish after connect is relayed to the stream", async () => {
   const relayed = frames[7];
   expect(relayed.event).toBe("services");
   expect(JSON.parse(relayed.data).services[0].port).toBe(9999);
+});
+
+// ─── Stream hardening ─────────────────────────────────────────────────────────
+
+/** `eventRoutes` over stub dependencies; `readDelay` slows the config read. */
+function stubApp(
+  eventBus: EventBus,
+  limits: { maxStreams?: number; heartbeatMs?: number; maxPending?: number } = {},
+  readDelay = 0,
+): Hono {
+  const store = {
+    read: async () => {
+      if (readDelay) await new Promise((r) => setTimeout(r, readDelay));
+      return { settings: {} };
+    },
+  };
+  const routes = eventRoutes(
+    store as never,
+    eventBus,
+    { services: [] } as never,
+    { shortcuts: [] } as never,
+    { state: { track: null } } as never,
+    { state: { weather: null } } as never,
+    { snapshot: async () => ({ todos: [] }) } as never,
+    { state: async () => ({}) } as never,
+    limits,
+  );
+  return new Hono().route("/api/events", routes);
+}
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+test("the idle timeout is lifted for the events request", async () => {
+  const calls: Array<[Request, number]> = [];
+  const server = { timeout: (req: Request, s: number) => calls.push([req, s]) };
+  const res = await stubApp(new EventBus()).request("/api/events", {}, {
+    server,
+  } as unknown as Record<string, unknown>);
+  await res.body?.cancel();
+  expect(calls).toHaveLength(1);
+  expect(calls[0]?.[1]).toBe(0);
+});
+
+test("the heartbeat interval is under Bun's 10 s idle timeout", () => {
+  expect(HEARTBEAT_MS).toBeLessThan(10_000);
+});
+
+test("a ping frame is sent every heartbeat", async () => {
+  const res = await stubApp(new EventBus(), { heartbeatMs: 30 }).request("/api/events");
+  if (!res.body) throw new Error("no body");
+  const frames = await readFrames(res.body, 9);
+  expect(frames[7]?.event).toBe("ping");
+});
+
+test("an abort during the snapshot loading does not leak a subscriber", async () => {
+  const eventBus = new EventBus();
+  const res = await stubApp(eventBus, {}, 80).request("/api/events");
+  expect(eventBus.size).toBe(1); // subscribed before the slow read
+  await res.body?.cancel(); // client leaves while the snapshot loads
+  await sleep(200);
+  expect(eventBus.size).toBe(0);
+});
+
+test("an event published while snapshots load is delivered after them", async () => {
+  const eventBus = new EventBus();
+  const res = await stubApp(eventBus, {}, 50).request("/api/events");
+  eventBus.publish({ type: "theme", data: { marker: "late" } } as unknown as DaemonEvent);
+  if (!res.body) throw new Error("no body");
+  const frames = await readFrames(res.body, 8);
+  expect(frames[7]).toEqual({ event: "theme", data: '{"marker":"late"}' });
+  expect(frames[6]?.event).toBe("theme");
+  expect(frames[6]?.data).toBe("{}");
+});
+
+test("a publish is serialised once for several open streams", async () => {
+  const eventBus = new EventBus();
+  const a = stubApp(eventBus);
+  const responses = await Promise.all([1, 2, 3].map(() => a.request("/api/events")));
+  await sleep(50);
+  let serialised = 0;
+  eventBus.publish({
+    type: "theme",
+    data: {
+      toJSON() {
+        serialised++;
+        return { n: 1 };
+      },
+    },
+  } as unknown as DaemonEvent);
+  expect(serialised).toBe(1);
+  for (const r of responses) await r.body?.cancel();
+});
+
+test("the open stream count is capped; a closed stream frees a slot", async () => {
+  const a = stubApp(new EventBus(), { maxStreams: 2 });
+  const r1 = await a.request("/api/events");
+  const r2 = await a.request("/api/events");
+  const r3 = await a.request("/api/events");
+  expect(r1.status).toBe(200);
+  expect(r2.status).toBe(200);
+  expect(r3.status).toBe(503);
+  await r1.body?.cancel();
+  await sleep(100);
+  const r4 = await a.request("/api/events");
+  expect(r4.status).toBe(200);
+  await r2.body?.cancel();
+  await r4.body?.cancel();
 });

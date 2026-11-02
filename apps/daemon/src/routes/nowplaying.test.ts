@@ -7,6 +7,7 @@ import type { NowPlayingArtwork, NowPlayingProbes, NowPlayingRaw } from "@daemon
 import { ConfigStore, EventBus, NowPlayingMonitor } from "@daemon/services";
 import type { NowPlayingState } from "@shared";
 import type { Hono } from "hono";
+import { nowPlayingRoutes } from "./nowplaying";
 
 let dir: string;
 let app: Hono;
@@ -96,4 +97,35 @@ test("POST /control rejects a malformed body", async () => {
   });
   expect(res.status).toBe(400);
   expect(((await res.json()) as { code: string }).code).toBe("bad_request");
+});
+
+test("artwork is served with nosniff and a sandboxing CSP", async () => {
+  // The route alone: app-wide middleware may add its own security headers.
+  const bus = new EventBus();
+  const nowPlaying = new NowPlayingMonitor(bus, { probes: probes() });
+  await nowPlaying.refresh();
+  const res = await nowPlayingRoutes(nowPlaying).request("/artwork");
+  expect(res.headers.get("x-content-type-options")).toBe("nosniff");
+  expect(res.headers.get("content-security-policy")).toBe("default-src 'none'; sandbox");
+});
+
+test("artwork with a type outside the image allow-list is not served", async () => {
+  const cases: Array<[string, number]> = [
+    ["image/svg+xml", 404],
+    ["text/html", 404],
+    ["application/octet-stream", 404],
+    ["image/jpeg", 200],
+    ["image/png", 200],
+    ["image/webp", 200],
+    ["image/gif", 200],
+  ];
+  for (const [contentType, status] of cases) {
+    const store = new ConfigStore(dir);
+    const bus = new EventBus();
+    art = { data: new Uint8Array([1, 2]), contentType };
+    const nowPlaying = new NowPlayingMonitor(bus, { probes: probes() });
+    await nowPlaying.refresh();
+    const res = await createApp(store, bus, { nowPlaying }).request("/api/nowplaying/artwork");
+    expect(res.status).toBe(status);
+  }
 });

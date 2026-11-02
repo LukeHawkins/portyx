@@ -24,6 +24,9 @@ afterEach(async () => {
 function stubIcons(meta: Record<string, ResolvedMeta>): ShortcutIcons {
   return {
     resolve: async (url: string) => meta[url] ?? {},
+    // An iconUrl override is fetched and cached by the daemon; the stub maps it to a hash.
+    resolveOverride: async (url: string) => meta[url]?.iconHash,
+    warmBatch: async () => {},
     has: async (url: string) => url in meta,
     ensure: async (url: string) => meta[url] ?? {},
     iconFile: async () => null,
@@ -86,11 +89,12 @@ test("icon precedence: override URL → daemon-cached favicon → none", async (
       { kind: "url", target: "https://n.com", category: "X", pinned: false },
       { kind: "app", target: "Safari", category: "X", pinned: false },
     ],
-    { "https://c.com": { iconHash: "abc123" } },
+    { "https://c.com": { iconHash: "abc123" }, "https://cdn/x.png": { iconHash: "ovr999" } },
   );
 
   const byTarget = Object.fromEntries(monitor.shortcuts.map((s) => [s.target, s.iconUrl]));
-  expect(byTarget["https://o.com"]).toBe("https://cdn/x.png");
+  // The override wins, but is served from the daemon's icon route: never a remote URL.
+  expect(byTarget["https://o.com"]).toBe("/api/shortcuts/icons/ovr999");
   expect(byTarget["https://c.com"]).toBe("/api/shortcuts/icons/abc123");
   expect(byTarget["https://n.com"]).toBeUndefined();
   expect(byTarget.Safari).toBeUndefined(); // apps never get a favicon

@@ -6,6 +6,12 @@ import { PollLoop } from "./poll-loop";
 /** Fallback refresh interval when the config doesn't specify one (15 min). */
 const DEFAULT_INTERVAL_MS = 900_000;
 
+/** Abort a weather request that takes longer than this. */
+export const FETCH_TIMEOUT_MS = 10_000;
+
+/** Floor for a config-supplied interval, so an old stored value cannot hammer the API. */
+const MIN_INTERVAL_MS = 60_000;
+
 const OPEN_METEO_BASE = "https://api.open-meteo.com/v1/forecast";
 
 /** WMO weather interpretation code → human-readable condition string. */
@@ -91,13 +97,15 @@ export type WeatherFetchFn = (
   lon: number,
 ) => Promise<Omit<WeatherResponse, "location" | "updatedAt">>;
 
-async function defaultFetchWeather(
+export async function defaultFetchWeather(
   lat: number,
   lon: number,
 ): Promise<Omit<WeatherResponse, "location" | "updatedAt">> {
   const url = new URL(OPEN_METEO_BASE);
-  url.searchParams.set("latitude", lat.toFixed(4));
-  url.searchParams.set("longitude", lon.toFixed(4));
+  // 2 decimals is about 1 km: enough for a forecast, and it does not give a precise
+  // home location to a third party.
+  url.searchParams.set("latitude", lat.toFixed(2));
+  url.searchParams.set("longitude", lon.toFixed(2));
   url.searchParams.set(
     "current",
     "temperature_2m,apparent_temperature,weather_code,wind_speed_10m,is_day",
@@ -107,7 +115,8 @@ async function defaultFetchWeather(
   url.searchParams.set("timezone", "auto");
   url.searchParams.set("forecast_days", "7");
 
-  const res = await fetch(url.toString());
+  // A hung request must never stall the refresh loop (cycles do not overlap).
+  const res = await fetch(url.toString(), { signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
   if (!res.ok) throw new Error(`Open-Meteo responded ${res.status}`);
   return mapOpenMeteoResponse((await res.json()) as OpenMeteoResponse);
 }
@@ -168,7 +177,8 @@ export class WeatherService {
    */
   async refresh(): Promise<WeatherState> {
     const config = await this.store.read();
-    this.intervalMs = this.fixedInterval ?? config.settings.intervals.weather;
+    this.intervalMs =
+      this.fixedInterval ?? Math.max(MIN_INTERVAL_MS, config.settings.intervals.weather);
     const { lat, lon, label } = config.settings.location;
     const locationKey = `${lat},${lon}`;
     const locationChanged = locationKey !== this.lastLocationKey;

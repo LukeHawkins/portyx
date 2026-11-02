@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
-import { mkdir, readFile, rename, stat, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import { homedir, userInfo } from "node:os";
 import { join } from "node:path";
 import {
@@ -87,6 +87,9 @@ export function defaultConfig(): PortyxConfig {
         lat: Number(process.env.DEFAULT_LAT) || 51.5074,
         lon: Number(process.env.DEFAULT_LON) || -0.1278,
         label: process.env.DEFAULT_LOCATION_LABEL || "London",
+        // A fresh config detects the real location once at startup (HTTPS IP lookup).
+        // Auto-detect runs only when this flag is true, never by matching coordinates.
+        auto: true,
       },
       intervals: {
         services: 5_000,
@@ -139,10 +142,30 @@ export type ReloadResult =
  * never share (and clobber) one temp file before their renames; last writer wins.
  */
 export async function writeJsonAtomic(dir: string, file: string, data: unknown): Promise<void> {
-  await mkdir(dir, { recursive: true });
+  await writeFileAtomic(dir, file, serializeJson(data));
+}
+
+/** Mode of every data file the daemon writes: owner read/write only. */
+export const DATA_FILE_MODE = 0o600;
+/** Mode of every folder the daemon creates: owner only. */
+export const DATA_DIR_MODE = 0o700;
+
+/**
+ * Write text atomically (temp file + rename). The folder is created 0700 and the temp
+ * file 0600 AT CREATION (never a later chmod), so no moment exists where another user
+ * can read it, even in a synced folder. The rename carries 0600 over an older, looser
+ * file, so existing files tighten on their next write.
+ */
+export async function writeFileAtomic(dir: string, file: string, text: string): Promise<void> {
+  await mkdir(dir, { recursive: true, mode: DATA_DIR_MODE });
   const tmp = `${file}.${process.pid}.${Math.random().toString(36).slice(2)}.tmp`;
-  await writeFile(tmp, serializeJson(data), "utf8");
-  await rename(tmp, file);
+  try {
+    await writeFile(tmp, text, { encoding: "utf8", mode: DATA_FILE_MODE });
+    await rename(tmp, file);
+  } catch (err) {
+    await rm(tmp, { force: true });
+    throw err;
+  }
 }
 
 /** A persisted document is untrusted: any field may be missing or stale-schema. */
@@ -243,7 +266,12 @@ function withDefaults(parsed: PersistedConfig): PortyxConfig {
       },
       wallpapersDir: s.wallpapersDir !== undefined ? s.wallpapersDir : d.settings.wallpapersDir,
       wallpaper: s.wallpaper !== undefined ? s.wallpaper : d.settings.wallpaper,
-      location: { ...d.settings.location, ...s.location },
+      // A stored location without an explicit `auto: true` stays manual: only a
+      // brand-new config gets the default auto-detect, so an upgrade never replaces
+      // a location the user set by hand.
+      location: s.location
+        ? { ...d.settings.location, ...s.location, auto: s.location.auto === true }
+        : d.settings.location,
       intervals: { ...d.settings.intervals, ...s.intervals },
       gateway: { ...d.settings.gateway, ...s.gateway },
       overlayOpacity: s.overlayOpacity ?? d.settings.overlayOpacity,

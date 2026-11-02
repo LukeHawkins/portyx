@@ -25,6 +25,32 @@ function validateNonEmpty(field: string, value: unknown): string {
   return value.trim();
 }
 
+/** `icon` names a bundled glyph: `si:<slug>` (Simple Icons) or `lucide:<name>`. */
+const ICON_NAME = /^(si|lucide):[A-Za-z0-9-]+$/;
+
+function validateIconName(value: unknown): string {
+  const icon = validateNonEmpty("icon", value);
+  if (!ICON_NAME.test(icon)) {
+    throw new ValidationError("icon must look like 'si:name' or 'lucide:name'");
+  }
+  return icon;
+}
+
+/** `iconUrl` must be an http(s) URL (the daemon fetches it, so no other scheme). */
+function validateIconUrl(value: unknown): string {
+  const raw = validateNonEmpty("iconUrl", value);
+  let url: URL;
+  try {
+    url = new URL(raw);
+  } catch {
+    throw new ValidationError("iconUrl must be a valid URL");
+  }
+  if (url.protocol !== "http:" && url.protocol !== "https:") {
+    throw new ValidationError("iconUrl must be an http or https URL");
+  }
+  return raw;
+}
+
 /**
  * Validate a target against its kind by reusing the launcher's own validation —
  * single-sourcing what counts as launchable (http/https URL, sane app name).
@@ -67,10 +93,10 @@ export function validateShortcutCreate(body: unknown): ShortcutInput {
         name = validateNonEmpty("name", body.name);
         break;
       case "iconUrl":
-        iconUrl = validateNonEmpty("iconUrl", body.iconUrl);
+        iconUrl = validateIconUrl(body.iconUrl);
         break;
       case "icon":
-        icon = validateNonEmpty("icon", body.icon);
+        icon = validateIconName(body.icon);
         break;
       case "category":
         category = validateNonEmpty("category", body.category);
@@ -125,10 +151,10 @@ export function validateShortcutPatch(body: unknown): ShortcutPatch {
         patch.name = body.name === null ? null : validateNonEmpty("name", body.name);
         break;
       case "iconUrl":
-        patch.iconUrl = body.iconUrl === null ? null : validateNonEmpty("iconUrl", body.iconUrl);
+        patch.iconUrl = body.iconUrl === null ? null : validateIconUrl(body.iconUrl);
         break;
       case "icon":
-        patch.icon = body.icon === null ? null : validateNonEmpty("icon", body.icon);
+        patch.icon = body.icon === null ? null : validateIconName(body.icon);
         break;
       default:
         throw new ValidationError(`unknown shortcut field: ${key}`);
@@ -136,7 +162,31 @@ export function validateShortcutPatch(body: unknown): ShortcutPatch {
   }
 
   if (Object.keys(patch).length === 0) throw new ValidationError("patch must change a field");
+  // With `kind` in the patch the target is fully checkable here; otherwise the route
+  // calls `checkPatchTarget` with the stored kind. Without a kind, still refuse the
+  // script-bearing schemes outright.
+  if (patch.target !== undefined) {
+    if (patch.kind !== undefined) {
+      if (patch.kind !== "utility") validateTarget(patch.kind, patch.target);
+    } else if (/^\s*(javascript|data|vbscript):/i.test(patch.target)) {
+      throw new ValidationError("only http and https URLs can be launched");
+    }
+  }
   return patch;
+}
+
+/**
+ * Apply the create-time target rule to a patch, given the shortcut's stored kind and
+ * target. Checks the effective pair whenever the patch changes `kind` or `target`.
+ */
+export function checkPatchTarget(
+  patch: ShortcutPatch,
+  current: { kind: ShortcutKind; target: string },
+): void {
+  if (patch.kind === undefined && patch.target === undefined) return;
+  const kind = patch.kind ?? current.kind;
+  if (kind === "utility") return;
+  validateTarget(kind, patch.target ?? current.target);
 }
 
 /** Validate a `PUT /api/shortcuts/order` body: `{ ids: string[] }`. */
