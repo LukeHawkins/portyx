@@ -1,4 +1,5 @@
 import { afterAll, afterEach, beforeAll, beforeEach, expect, mock, test } from "bun:test";
+import { DEFAULT_TAB_PRIORITY } from "@shared";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { KeyboardSection } from "@web/components/settings-keyboard-section";
@@ -99,7 +100,7 @@ test("reset restores the default", async () => {
   setup(["controls"]);
   fireEvent.click(btn("Reset to default"));
   await waitFor(() => expect(patches()).toHaveLength(1));
-  expect(patches()[0].body).toEqual({ tabPriority: ["search", "quick-launch", "shortcuts"] });
+  expect(patches()[0].body).toEqual({ tabPriority: [...DEFAULT_TAB_PRIORITY] });
 });
 
 test("focus follows the moved row to the same button", async () => {
