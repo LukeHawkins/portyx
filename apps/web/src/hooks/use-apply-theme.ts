@@ -1,19 +1,19 @@
+import { HEX_COLOR } from "@web/lib/color";
 import { useUiStore } from "@web/store/ui";
 import { useEffect } from "react";
 
-const HEX = /^#(?:[0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/i;
 const FUNC = /^(?:rgba?|hsla?|oklch)\(\s*[-+0-9a-z.%\s,/]*\)$/i;
 
 /** Is this a plain CSS colour (hex, rgb(), hsl(), oklch())? Rejects `url()` and anything else. */
 export function isCssColor(value: unknown): value is string {
   if (typeof value !== "string") return false;
   const v = value.trim();
-  return v.length <= 100 && (HEX.test(v) || FUNC.test(v));
+  return v.length <= 100 && (HEX_COLOR.test(v) || FUNC.test(v));
 }
 
 /**
  * Sync the active theme onto <html>: `.light` when light, no class for dark (the
- * identity/default). Mirrors the no-flash bootstrap script in index.html.
+ * identity/default). Mirrors the no-flash bootstrap script in public/theme-init.js.
  * Also applies any user-selected accent colour override to the CSS custom properties.
  */
 export function useApplyTheme(): void {

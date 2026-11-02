@@ -48,6 +48,9 @@ export function ShortcutsTile({ style, className }: { style?: CSSProperties; cla
   const mutation = useMutation({
     mutationFn: (action: () => Promise<ShortcutsResponse>) => action(),
     onSuccess: (data) => queryClient.setQueryData<ShortcutsResponse>(["shortcuts"], data),
+    onError: () => {
+      pendingFocus.current = null;
+    },
   });
   const launch = useMutation({ mutationFn: (id: string) => launchShortcut(id) });
   const { record } = useRecordShortcut();
@@ -61,6 +64,43 @@ export function ShortcutsTile({ style, className }: { style?: CSSProperties; cla
   // Drag-and-drop state (edit mode only).
   const dragId = useRef<string | null>(null);
   const [dragOverId, setDragOverId] = useState<string | null>(null);
+
+  const listRef = useRef<HTMLDivElement>(null);
+  const addRef = useRef<HTMLButtonElement>(null);
+  const toggleRef = useRef<HTMLButtonElement>(null);
+  // After a keyboard Remove the focused button disappears: remember where focus goes next.
+  const pendingFocus = useRef<{ removed: string; next: string | null } | null>(null);
+
+  // The first-run card (and anything else) asks for the add form with this window event.
+  useEffect(() => {
+    const onAdd = () => setForm("add");
+    window.addEventListener("portyx:add-shortcut", onAdd);
+    return () => window.removeEventListener("portyx:add-shortcut", onAdd);
+  }, []);
+
+  // Escape leaves edit mode (a dialog or an open picker handles its own Escape first).
+  useEffect(() => {
+    if (!editing) return;
+    function onKeyDown(e: KeyboardEvent) {
+      if (e.key !== "Escape" || e.defaultPrevented || e.isComposing) return;
+      if (document.querySelector("dialog[open]")) return;
+      setEditing(false);
+      toggleRef.current?.focus();
+    }
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  }, [editing, setEditing]);
+
+  // Once the removed shortcut is gone, move focus to the next one, else the add button.
+  useEffect(() => {
+    const p = pendingFocus.current;
+    if (!p || shortcuts.some((s) => s.id === p.removed)) return;
+    pendingFocus.current = null;
+    const next = p.next
+      ? listRef.current?.querySelector<HTMLElement>(`[data-shortcut-id="${CSS.escape(p.next)}"] button`)
+      : null;
+    (next ?? addRef.current)?.focus();
+  });
 
   // Pinned shortcuts appear in the Pinned tile above; hide them from the rail.
   const groups = groupByCategory(visible.filter((s) => !s.pinned));
@@ -88,6 +128,13 @@ export function ShortcutsTile({ style, className }: { style?: CSSProperties; cla
     setDraggingPinnedId(null);
   }
 
+  function removeShortcutById(id: string) {
+    const flat = groups.flatMap(([, items]) => items.map((s) => s.id));
+    const i = flat.indexOf(id);
+    pendingFocus.current = { removed: id, next: flat[i + 1] ?? flat[i - 1] ?? null };
+    mutation.mutate(() => removeShortcut(id));
+  }
+
   const modalTitle = editTarget ? `Edit ${editTarget.name}` : "Add Shortcut";
 
   return (
@@ -98,18 +145,18 @@ export function ShortcutsTile({ style, className }: { style?: CSSProperties; cla
           icon={<LayoutGrid className="size-3.5" />}
           trailing={
             <span className="flex items-center gap-2.5">
-              {editing && (
-                <button
-                  type="button"
-                  tabIndex={tabIndex}
-                  onClick={() => setForm("add")}
-                  aria-label="Add a shortcut"
-                  className={`grid size-5 place-items-center rounded-md text-muted-foreground/80 transition-colors hover:bg-foreground/[0.06] hover:text-foreground ${focusRing}`}
-                >
-                  <Plus className="size-3.5" />
-                </button>
-              )}
               <button
+                ref={addRef}
+                type="button"
+                tabIndex={tabIndex}
+                onClick={() => setForm("add")}
+                aria-label="Add a shortcut"
+                className={`grid size-5 place-items-center rounded-md text-muted-foreground/80 transition-colors hover:bg-foreground/[0.06] hover:text-foreground ${focusRing}`}
+              >
+                <Plus className="size-3.5" />
+              </button>
+              <button
+                ref={toggleRef}
                 type="button"
                 tabIndex={tabIndex}
                 onClick={() => {
@@ -126,13 +173,25 @@ export function ShortcutsTile({ style, className }: { style?: CSSProperties; cla
           }
         />
 
-        <div className="-mr-2 flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto pr-2">
+        <div ref={listRef} className="-mr-2 flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto pr-2">
           {query.isError ? (
             <Empty text="Daemon offline. Retrying…" />
           ) : query.isLoading ? (
             <Skeleton />
           ) : visible.length === 0 ? (
-            <Empty text="No shortcuts yet. Add a URL or an app" />
+            <div className="flex flex-col items-center gap-3 py-4">
+              <Empty text="No shortcuts yet. Add a URL or an app" />
+              <button
+                type="button"
+                tabIndex={tabIndex}
+                onClick={() => setForm("add")}
+                className={`rounded-lg bg-accent/90 px-3 py-1.5 font-medium text-accent-foreground text-sm transition-colors hover:bg-accent ${focusRing}`}
+              >
+                Add your first shortcut
+              </button>
+            </div>
+          ) : groups.length === 0 ? (
+            <Empty text="All your shortcuts are pinned to Quick Launch" />
           ) : (
             groups.map(([category, items]) => (
               <ShortcutGroup
@@ -144,15 +203,22 @@ export function ShortcutsTile({ style, className }: { style?: CSSProperties; cla
                 removing={mutation.isPending}
                 dragOverId={dragOverId}
                 onLaunch={(id, kind, target) => {
-                  void record(id);
-                  if (kind === "utility") openModalById(target);
-                  else if (kind === "url") {
-                    // Only http(s) targets may navigate: never javascript:/data: from config.
-                    if (isHttpUrl(target)) window.location.href = target;
-                  } else launch.mutate(id);
+                  if (kind === "utility") {
+                    void record(id);
+                    openModalById(target);
+                  } else if (kind === "url") {
+                    // Only http(s) targets may navigate (and be recorded): never javascript:/data:.
+                    if (isHttpUrl(target)) {
+                      void record(id);
+                      window.location.href = target;
+                    }
+                  } else {
+                    void record(id);
+                    launch.mutate(id);
+                  }
                 }}
                 onEdit={(id) => setForm(id)}
-                onRemove={(id) => mutation.mutate(() => removeShortcut(id))}
+                onRemove={removeShortcutById}
                 onDragStart={(id) => { dragId.current = id; }}
                 onDragOver={(id) => setDragOverId(id)}
                 onDragLeave={() => setDragOverId(null)}
@@ -171,12 +237,14 @@ export function ShortcutsTile({ style, className }: { style?: CSSProperties; cla
             shortcut={editTarget}
             busy={mutation.isPending}
             existingCategories={groups.map(([cat]) => cat)}
-            onSubmit={(input) => {
-              mutation.mutate(() =>
-                editTarget ? updateShortcut(editTarget.id, input) : createShortcut(asCreate(input)),
-              );
-              closeForm();
-            }}
+            // A rejected save (such as the daemon's 400 for a bad URL) keeps the dialog open.
+            onSubmit={(input) =>
+              mutation
+                .mutateAsync(() =>
+                  editTarget ? updateShortcut(editTarget.id, input) : createShortcut(asCreate(input)),
+                )
+                .then(closeForm)
+            }
           />
         </FormModal>
       )}
@@ -294,6 +362,7 @@ function ShortcutItem({ shortcut, editing, busy, removing, isDragOver, onLaunch,
   return (
     <div
       className="group relative flex flex-col items-center gap-1.5"
+      data-shortcut-id={shortcut.id}
       draggable={editing}
       onDragStart={onDragStart}
       onDragOver={(e) => { e.preventDefault(); onDragOver(); }}
@@ -420,9 +489,18 @@ export function ShortcutIcon({ shortcut }: { shortcut: ShortcutView }) {
       className="grid size-7 place-items-center rounded-lg font-semibold text-[0.8rem] text-white"
       style={{ background: `oklch(0.58 0.13 ${hue})` }}
     >
-      {shortcut.name.charAt(0).toUpperCase()}
+      {firstGrapheme(shortcut.name).toUpperCase()}
     </span>
   );
+}
+
+/** The first user-perceived character, so an emoji-first name shows the emoji whole. */
+export function firstGrapheme(text: string): string {
+  if (typeof Intl !== "undefined" && "Segmenter" in Intl) {
+    const first = new Intl.Segmenter(undefined, { granularity: "grapheme" }).segment(text)[Symbol.iterator]().next();
+    return first.done ? "" : first.value.segment;
+  }
+  return Array.from(text)[0] ?? "";
 }
 
 /** Stable hue [0,360) derived from a string, for the letter-glyph fallback tile. */
@@ -623,7 +701,8 @@ export interface ShortcutFormProps {
   shortcut?: ShortcutView;
   busy: boolean;
   existingCategories?: string[];
-  onSubmit: (input: ShortcutEdit & { kind: ShortcutKind; target: string }) => void;
+  /** May return a promise: a rejection keeps the form open and shows its message. */
+  onSubmit: (input: ShortcutEdit & { kind: ShortcutKind; target: string }) => void | Promise<unknown>;
 }
 
 /** Add/edit form: kind toggle, target/utility picker, optional name + icon + category. */
@@ -638,6 +717,8 @@ export function ShortcutForm({ shortcut, busy, existingCategories = [], onSubmit
   const [category, setCategory] = useState(shortcut?.category ?? "");
   const [pinned, setPinned] = useState(shortcut?.pinned ?? false);
   const targetRef = useRef<HTMLInputElement>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
 
   // The dialog focuses the `data-autofocus` field on open; refocus only when the kind changes.
   const mounted = useRef(false);
@@ -676,11 +757,14 @@ export function ShortcutForm({ shortcut, busy, existingCategories = [], onSubmit
     }
   }
 
-  function submit(event: FormEvent) {
+  async function submit(event: FormEvent) {
     event.preventDefault();
     const trimmed = target.trim();
-    if (!trimmed || busy) return;
-    onSubmit({
+    if (!trimmed || busy || saving) return;
+    setError(null);
+    setSaving(true);
+    try {
+      await onSubmit({
       kind,
       target: trimmed,
       name: name.trim() ? name.trim() : shortcut ? null : undefined,
@@ -694,7 +778,13 @@ export function ShortcutForm({ shortcut, busy, existingCategories = [], onSubmit
       // drop the key from the PATCH body, leaving the existing value unchanged.
       category: category.trim() || "General",
       pinned,
-    });
+      });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not save the shortcut");
+      setSaving(false);
+      return;
+    }
+    setSaving(false);
   }
 
   const field =
@@ -755,6 +845,7 @@ export function ShortcutForm({ shortcut, busy, existingCategories = [], onSubmit
             onChange={(e) => setTarget(e.target.value)}
             placeholder="https://example.com"
             aria-label="URL"
+            aria-invalid={error ? true : undefined}
             className={field}
           />
         )}
@@ -811,8 +902,16 @@ export function ShortcutForm({ shortcut, busy, existingCategories = [], onSubmit
         >
           {pinned && <Check className="size-3" />}
         </span>
-        Pin to quick launch
+        Pin to Quick Launch
       </button>
+      <p className="-mt-1.5 px-1 text-[0.65rem] text-muted-foreground/60">
+        Pinned shortcuts show in the Quick Launch tile instead of this list.
+      </p>
+      {error && (
+        <p role="alert" className="px-0.5 text-destructive text-xs">
+          {error}
+        </p>
+      )}
       <button
         type="submit"
         aria-disabled={busy}

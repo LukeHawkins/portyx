@@ -6,7 +6,7 @@ import { createTodo, fetchTodos, removeTodo, updateTodo } from "@web/lib/api";
 import { useTabIndex } from "@web/lib/use-tab-index";
 import { cn } from "@web/lib/utils";
 import { Check, ListTodo, Loader2, Plus, X } from "lucide-react";
-import { type CSSProperties, type FormEvent, useState } from "react";
+import { type CSSProperties, type FormEvent, useRef, useState } from "react";
 import { focusRing } from "@web/components/ui/settings-primitives";
 
 /**
@@ -15,7 +15,8 @@ import { focusRing } from "@web/components/ui/settings-primitives";
  * click the circle to complete (it's marked done in Reminders and leaves the list);
  * hover to delete. Only open items are shown — the daemon syncs incomplete reminders
  * only. A faint spinner marks an item still syncing to Reminders; a small amber dot
- * marks one whose last sync failed (it retries on its own). Fed live over SSE — every
+ * marks one whose last sync failed (it retries on its own); both show only while
+ * Reminders sync is on, otherwise one quiet line says the list is local only. Fed live over SSE — every
  * change lands in the daemon's local cache instantly and writes through to Reminders
  * in the background, so the list never stalls.
  */
@@ -24,6 +25,7 @@ export function TodoTile({ style, className }: { style?: CSSProperties; classNam
   const tabIndex = useTabIndex("todos");
   const query = useQuery({ queryKey: ["todos"], queryFn: fetchTodos });
   const [addOpen, setAddOpen] = useState(false);
+  const sync = query.data?.sync;
 
   // Show only open items (oldest → newest). Completing one marks it done in Reminders
   // and it drops out; the daemon also stops syncing completed reminders, but filter
@@ -64,12 +66,23 @@ export function TodoTile({ style, className }: { style?: CSSProperties; classNam
           ) : query.isLoading ? (
             <Skeleton />
           ) : items.length === 0 ? (
-            <Empty text="Nothing to do" />
+            <div className="flex flex-col items-center gap-3 py-4">
+              <Empty text="Nothing to do" />
+              <button
+                type="button"
+                tabIndex={tabIndex}
+                onClick={() => setAddOpen(true)}
+                className={`rounded-lg bg-accent/90 px-3 py-1.5 font-medium text-accent-foreground text-sm transition-colors hover:bg-accent ${focusRing}`}
+              >
+                Add a to-do
+              </button>
+            </div>
           ) : (
             items.map((todo) => (
               <TodoRow
                 key={todo.id}
                 todo={todo}
+                syncing={sync === "reminders"}
                 busy={mutation.isPending}
                 onComplete={() => mutation.mutate(() => updateTodo(todo.id, { completed: true }))}
                 onRemove={() => mutation.mutate(() => removeTodo(todo.id))}
@@ -77,17 +90,19 @@ export function TodoTile({ style, className }: { style?: CSSProperties; classNam
             ))
           )}
         </div>
+        {(sync === "local" || sync === "unavailable") && (
+          <p className="text-center text-muted-foreground/60 text-xs">
+            {sync === "local"
+              ? "Local only: Apple Reminders sync is off"
+              : "Local only: Apple Reminders sync is unavailable"}
+          </p>
+        )}
       </GlassCard>
 
       {addOpen && (
         <FormModal title="New To-Do" onClose={() => setAddOpen(false)}>
-          <AddTodoForm
-            busy={mutation.isPending}
-            onAdd={(title) => {
-              mutation.mutate(() => createTodo(title));
-              setAddOpen(false);
-            }}
-          />
+          {/* The dialog stays open after an add so the next item can follow at once. */}
+          <AddTodoForm onAdd={(title) => mutation.mutate(() => createTodo(title))} />
         </FormModal>
       )}
     </>
@@ -95,31 +110,34 @@ export function TodoTile({ style, className }: { style?: CSSProperties; classNam
 }
 
 /** Add form rendered inside the modal — input + explicit submit button. */
-function AddTodoForm({ busy, onAdd }: { busy: boolean; onAdd: (title: string) => void }) {
+function AddTodoForm({ onAdd }: { onAdd: (title: string) => void }) {
   const [value, setValue] = useState("");
+  const inputRef = useRef<HTMLInputElement>(null);
 
   function submit(event: FormEvent) {
     event.preventDefault();
     const trimmed = value.trim();
-    if (!trimmed || busy) return;
+    if (!trimmed) return;
     onAdd(trimmed);
+    // Clear and keep focus here: the input is never read-only, so no keystroke is lost.
+    setValue("");
+    inputRef.current?.focus();
   }
 
   return (
     <form onSubmit={submit} className="flex flex-col gap-3">
       <input
+        ref={inputRef}
         data-autofocus
         value={value}
         onChange={(e) => setValue(e.target.value)}
-        readOnly={busy}
-        aria-busy={busy}
         placeholder="What needs doing?"
         aria-label="To-do title"
         className={`rounded-lg border border-border bg-foreground/[0.04] px-2.5 py-1.5 text-foreground text-sm placeholder:text-muted-foreground focus-visible:border-accent/40 ${focusRing}`}
       />
       <button
         type="submit"
-        aria-disabled={busy || !value.trim()}
+        aria-disabled={!value.trim()}
         className={`rounded-lg bg-accent/90 px-3 py-2 font-medium text-accent-foreground text-sm transition-colors hover:bg-accent ${focusRing} aria-disabled:opacity-50`}
       >
         Add
@@ -130,12 +148,14 @@ function AddTodoForm({ busy, onAdd }: { busy: boolean; onAdd: (title: string) =>
 
 interface TodoRowProps {
   todo: TodoItem;
+  /** Apple Reminders sync is on: only then do spinners and failure dots make sense. */
+  syncing: boolean;
   busy: boolean;
   onComplete: () => void;
   onRemove: () => void;
 }
 
-function TodoRow({ todo, busy, onComplete, onRemove }: TodoRowProps) {
+function TodoRow({ todo, syncing, busy, onComplete, onRemove }: TodoRowProps) {
   const tabIndex = useTabIndex("todos");
   return (
     <div className="group flex items-center gap-3 border-border border-b py-2.5 last:border-b-0">
@@ -157,7 +177,7 @@ function TodoRow({ todo, busy, onComplete, onRemove }: TodoRowProps) {
         {todo.title}
       </span>
 
-      <SyncBadge pending={todo.pending} error={todo.error} />
+      {syncing && <SyncBadge pending={todo.pending} error={todo.error} />}
 
       <button
         type="button"

@@ -1,8 +1,13 @@
 import { afterEach, beforeEach, expect, mock, test } from "bun:test";
 import type { ShortcutsResponse, ShortcutView } from "@shared";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { ShortcutForm, ShortcutIcon, ShortcutsTile } from "@web/components/tiles/shortcuts-tile";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  firstGrapheme,
+  ShortcutForm,
+  ShortcutIcon,
+  ShortcutsTile,
+} from "@web/components/tiles/shortcuts-tile";
 import { setAiAvailableOverride } from "@web/lib/use-ai-available";
 import { useUiStore } from "@web/store/ui";
 
@@ -72,8 +77,9 @@ test("Edit toggle reveals add + per-tile remove and switches tiles to edit", () 
     },
   ]);
 
-  // Not editing: no add button, tiles launch.
-  expect(screen.queryByLabelText("Add a shortcut")).toBeNull();
+  // Not editing: the add button is already reachable, tiles launch.
+  expect(screen.getByLabelText("Add a shortcut")).toBeTruthy();
+  expect(screen.queryByLabelText("Remove GitHub")).toBeNull();
 
   fireEvent.click(screen.getByLabelText("Edit shortcuts"));
 
@@ -92,7 +98,7 @@ test("the add form exposes kind toggle and target field", () => {
   expect(screen.getByRole("button", { name: "URL" })).toBeTruthy();
   expect(screen.getByRole("button", { name: "App" })).toBeTruthy();
   // The pin toggle makes a shortcut reachable from the quick-launch row.
-  expect(screen.getByText("Pin to quick launch")).toBeTruthy();
+  expect(screen.getByText("Pin to Quick Launch")).toBeTruthy();
 });
 
 test("ShortcutIcon recovers from a load failure when the icon URL changes", () => {
@@ -499,4 +505,137 @@ test("ShortcutIcon falls back to the letter glyph when the Lucide icon is unknow
   fireEvent.error(container.querySelector("[data-icon-mask] img") as HTMLImageElement);
   expect(container.querySelector("[data-icon-mask]")).toBeNull();
   expect(container.textContent).toBe("S");
+});
+
+// --- empty states, form errors, keyboard flow ---
+
+test("the empty state has an Add your first shortcut button that works outside edit mode", () => {
+  renderWith([]);
+  expect(screen.queryByLabelText("URL")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Add your first shortcut" }));
+  expect(screen.getByLabelText("URL")).toBeTruthy();
+});
+
+test("the + button opens the add form without entering edit mode", () => {
+  renderWith(oneUrl);
+  fireEvent.click(screen.getByLabelText("Add a shortcut"));
+  expect(screen.getByLabelText("URL")).toBeTruthy();
+});
+
+test("the portyx:add-shortcut window event opens the add form", () => {
+  renderWith(oneUrl);
+  expect(screen.queryByLabelText("URL")).toBeNull();
+  act(() => {
+    window.dispatchEvent(new Event("portyx:add-shortcut"));
+  });
+  expect(screen.getByLabelText("URL")).toBeTruthy();
+});
+
+test("when every shortcut is pinned the tile says so", () => {
+  renderWith([{ ...oneUrl[0], pinned: true }]);
+  expect(screen.getByText("All your shortcuts are pinned to Quick Launch")).toBeTruthy();
+});
+
+test("the add form explains Pin to Quick Launch", () => {
+  renderWith([]);
+  fireEvent.click(screen.getByLabelText("Add a shortcut"));
+  expect(screen.getByText("Pin to Quick Launch")).toBeTruthy();
+  expect(screen.getByText(/show in the Quick Launch tile/)).toBeTruthy();
+});
+
+test("a rejected add keeps the dialog open and shows the daemon's message inline", async () => {
+  globalThis.fetch = mock((url: string, init?: RequestInit) => {
+    if (String(url).endsWith("/api/shortcuts") && init?.method === "POST") {
+      return Promise.resolve(
+        new Response(JSON.stringify({ error: "only http and https URLs can be launched" }), {
+          status: 400,
+        }),
+      );
+    }
+    return Promise.resolve(new Response(null, { status: 204 }));
+  }) as unknown as typeof fetch;
+  renderWith([]);
+  fireEvent.click(screen.getByLabelText("Add a shortcut"));
+  fireEvent.change(screen.getByLabelText("URL"), { target: { value: "github.com" } });
+  fireEvent.submit(screen.getByLabelText("URL").closest("form") as HTMLFormElement);
+  const alert = await screen.findByRole("alert");
+  expect(alert.textContent).toContain("only http and https URLs can be launched");
+  expect(screen.getByLabelText("URL")).toBeTruthy();
+});
+
+test("a successful add closes the dialog", async () => {
+  globalThis.fetch = mock((_url: string, init?: RequestInit) =>
+    Promise.resolve(
+      init?.method === "POST"
+        ? new Response(JSON.stringify({ shortcuts: [] }), { status: 200 })
+        : new Response(null, { status: 204 }),
+    ),
+  ) as unknown as typeof fetch;
+  renderWith([]);
+  fireEvent.click(screen.getByLabelText("Add a shortcut"));
+  fireEvent.change(screen.getByLabelText("URL"), { target: { value: "https://example.com" } });
+  fireEvent.submit(screen.getByLabelText("URL").closest("form") as HTMLFormElement);
+  await act(async () => {
+    await new Promise((r) => setTimeout(r, 50));
+  });
+  expect(screen.queryByLabelText("URL")).toBeNull();
+});
+
+test("after a keyboard Remove, focus moves to the next shortcut, then the add button", async () => {
+  let list = [
+    { id: "a", kind: "app", target: "A", category: "X", pinned: false, name: "Alpha" },
+    { id: "b", kind: "app", target: "B", category: "X", pinned: false, name: "Beta" },
+  ] as ShortcutView[];
+  globalThis.fetch = mock((url: string, init?: RequestInit) => {
+    if (init?.method === "DELETE") {
+      const id = String(url).split("/").pop();
+      list = list.filter((s) => s.id !== id);
+      return Promise.resolve(new Response(JSON.stringify({ shortcuts: list }), { status: 200 }));
+    }
+    return Promise.resolve(new Response(null, { status: 204 }));
+  }) as unknown as typeof fetch;
+  const settle = () =>
+    act(async () => {
+      await new Promise((r) => setTimeout(r, 50));
+    });
+  renderWith(list);
+  fireEvent.click(screen.getByLabelText("Edit shortcuts"));
+  const removeAlpha = screen.getByLabelText("Remove Alpha");
+  removeAlpha.focus();
+  fireEvent.click(removeAlpha);
+  await settle();
+  expect(screen.queryByLabelText("Remove Alpha")).toBeNull();
+  expect(document.activeElement).toBe(screen.getByLabelText("Edit Beta"));
+  fireEvent.click(screen.getByLabelText("Remove Beta"));
+  await settle();
+  expect(screen.queryByLabelText("Remove Beta")).toBeNull();
+  expect(document.activeElement).toBe(screen.getByLabelText("Add a shortcut"));
+});
+
+test("Escape leaves edit mode", () => {
+  renderWith(oneUrl);
+  fireEvent.click(screen.getByLabelText("Edit shortcuts"));
+  expect(screen.getByLabelText("Done editing")).toBeTruthy();
+  fireEvent.keyDown(document.body, { key: "Escape" });
+  expect(screen.getByLabelText("Edit shortcuts")).toBeTruthy();
+});
+
+test("a non-http url shortcut neither navigates nor records a use", async () => {
+  renderWith([
+    { id: "bad", kind: "url", target: "javascript:alert(1)", category: "X", pinned: false, name: "Bad" },
+  ]);
+  fireEvent.click(screen.getByLabelText("Launch Bad"));
+  await Promise.resolve();
+  expect(recorded).toEqual([]);
+});
+
+test("the letter avatar shows a whole emoji, not half a surrogate pair", () => {
+  expect(firstGrapheme("😀 Fun")).toBe("😀");
+  expect(firstGrapheme("figma")).toBe("f");
+  const { container } = render(
+    <ShortcutIcon
+      shortcut={{ id: "e", kind: "app", target: "E", category: "X", pinned: false, name: "😀 Fun" }}
+    />,
+  );
+  expect(container.textContent).toBe("😀");
 });

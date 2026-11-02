@@ -11,8 +11,9 @@ import { FolderField, validateFolder } from "@web/components/ui/folder-field";
 import { focusRing, SectionLabel } from "@web/components/ui/settings-primitives";
 import { fetchWallpapers, type patchConfig, wallpaperUrl } from "@web/lib/api";
 import { GRADIENT_CSS, GRADIENT_LABELS, SOLID_COLORS } from "@web/lib/backgrounds";
+import { useUiStore } from "@web/store/ui";
 import { Check } from "lucide-react";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 
 type Patch = Parameters<typeof patchConfig>[0];
 
@@ -49,6 +50,18 @@ function swatchCls(selected: boolean): string {
   }`;
 }
 
+/** The selected mark on a swatch: white on a dark disc, so it shows on any swatch in both themes. */
+export function SwatchCheck() {
+  return (
+    <span
+      aria-hidden
+      className="absolute inset-0 m-auto grid size-5 place-items-center rounded-full bg-black/60 text-white shadow-sm"
+    >
+      <Check className="size-3.5" />
+    </span>
+  );
+}
+
 /** Folder row: the shared folder field. Only a different folder clears the selected image. */
 function FolderRow({
   savedDir,
@@ -82,7 +95,16 @@ function FolderRow({
 }
 
 /** Custom colour: preview live while dragging, save once after the drag settles. */
-function CustomColor({ color, onPatch }: { color: string; onPatch: (patch: Patch) => void }) {
+function CustomColor({
+  color,
+  selected,
+  onPatch,
+}: {
+  color: string;
+  /** The current colour is not one of the presets, so this field holds it. */
+  selected: boolean;
+  onPatch: (patch: Patch) => void;
+}) {
   const queryClient = useQueryClient();
   const pending = useRef<string | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -119,14 +141,16 @@ function CustomColor({ color, onPatch }: { color: string; onPatch: (patch: Patch
 
   return (
     <label className="ml-1 flex items-center gap-2 text-muted-foreground text-xs">
-      Custom
+      Custom{selected ? ` (selected: ${color})` : ""}
       <input
         type="color"
         value={color}
         onChange={(e) => change(e.target.value)}
         onBlur={flush}
         aria-label="Custom background colour"
-        className={`h-9 w-9 cursor-pointer rounded-lg border border-border bg-transparent p-0.5 ${focusRing}`}
+        className={`h-9 w-9 cursor-pointer rounded-lg border-2 bg-transparent p-0.5 ${focusRing} ${
+          selected ? "border-foreground/70 ring-2 ring-foreground/25" : "border-border"
+        }`}
       />
     </label>
   );
@@ -156,6 +180,11 @@ function ImagePicker({
       <FolderRow key={savedDir ?? ""} savedDir={savedDir} effectiveDir={dir} onPatch={onPatch} />
       {list.isLoading && <p className="text-muted-foreground/70 text-sm">Loading…</p>}
       {empty && <p className="text-muted-foreground/70 text-sm">{empty}</p>}
+      {!empty && items.length > 0 && !selected && (
+        <p role="status" className="text-foreground/80 text-sm">
+          Pick an image below
+        </p>
+      )}
       {!empty && items.length > 0 && (
         <div className="grid grid-cols-3 gap-2">
           {items.map((name) => (
@@ -200,6 +229,16 @@ export function BackgroundSection({
   pending: boolean;
 }) {
   const bg = configData?.settings.background ?? DEFAULT_BACKGROUND;
+  const theme = useUiStore((st) => st.theme);
+  // The swatch that is painted now: in the light theme `lightGradient` wins when set.
+  const shownGradient = (theme === "light" && bg.lightGradient) || bg.gradient;
+  // True once the user clicked a mode here, so the "pick again" notice only shows for a restored config.
+  const [switched, setSwitched] = useState(false);
+  const lostFolder =
+    bg.mode === "image" &&
+    !switched &&
+    !configData?.settings.wallpapersDir &&
+    !configData?.settings.wallpaper;
 
   return (
     <div>
@@ -214,7 +253,10 @@ export function BackgroundSection({
               key={mode}
               type="button"
               aria-pressed={bg.mode === mode}
-              onClick={() => bg.mode !== mode && onPatch({ background: { mode } })}
+              onClick={() => {
+                setSwitched(true);
+                if (bg.mode !== mode) onPatch({ background: { mode } });
+              }}
               className={`rounded-md px-2 py-1 text-sm transition-colors ${focusRing} ${
                 bg.mode === mode
                   ? "bg-foreground/15 text-foreground"
@@ -233,18 +275,13 @@ export function BackgroundSection({
                 key={id}
                 type="button"
                 aria-label={`${GRADIENT_LABELS[id]} gradient`}
-                aria-pressed={bg.gradient === id}
+                aria-pressed={shownGradient === id}
                 title={GRADIENT_LABELS[id]}
-                onClick={() => onPatch({ background: { gradient: id } })}
-                className={`${swatchCls(bg.gradient === id)} h-12 w-[4.5rem]`}
+                onClick={() => onPatch({ background: { gradient: id, lightGradient: null } })}
+                className={`${swatchCls(shownGradient === id)} h-12 w-[4.5rem]`}
                 style={{ background: GRADIENT_CSS[id] }}
               >
-                {bg.gradient === id && (
-                  <Check
-                    aria-hidden
-                    className="absolute inset-0 m-auto size-3.5 text-foreground/80"
-                  />
-                )}
+                {shownGradient === id && <SwatchCheck />}
               </button>
             ))}
           </div>
@@ -265,17 +302,22 @@ export function BackgroundSection({
                   className={swatchCls(on)}
                   style={{ background: value }}
                 >
-                  {on && (
-                    <Check
-                      aria-hidden
-                      className="absolute inset-0 m-auto size-3.5 text-foreground/80"
-                    />
-                  )}
+                  {on && <SwatchCheck />}
                 </button>
               );
             })}
-            <CustomColor color={bg.color} onPatch={onPatch} />
+            <CustomColor
+              color={bg.color}
+              selected={!SOLID_COLORS.some((c) => c.value === bg.color.toLowerCase())}
+              onPatch={onPatch}
+            />
           </div>
+        )}
+
+        {lostFolder && (
+          <p role="status" className="text-foreground/80 text-sm">
+            Pick your image folder again
+          </p>
         )}
 
         {bg.mode === "image" && (

@@ -17,3 +17,15 @@ test("reduced motion removes the reveal animation entirely", () => {
 test("every tile sits inside an error boundary", () => {
   expect(src.match(/<TileErrorBoundary/g)?.length).toBeGreaterThanOrEqual(7);
 });
+
+test("live tiles sit in data-live wrappers that the CSS dims while offline", () => {
+  expect(src.match(/data-live=\{live\}/g)?.length).toBe(2);
+  expect(css).toMatch(
+    /\.live-wrap\[data-live="off"\] > \.tile-reveal\.is-revealed \{\s*opacity: 0\.\d+/,
+  );
+  expect(css).toMatch(/\.live-wrap \{\s*display: contents;/);
+});
+
+test("each tile boundary resets on its own data", () => {
+  expect(src.match(/resetKey=\{/g)?.length).toBe(7);
+});

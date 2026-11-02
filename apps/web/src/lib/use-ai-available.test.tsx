@@ -1,8 +1,8 @@
-import { afterEach, expect, mock, test } from "bun:test";
+import { afterEach, expect, mock, spyOn, test } from "bun:test";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, renderHook, waitFor } from "@testing-library/react";
+import { cleanup, render, renderHook, waitFor } from "@testing-library/react";
 import { aiAvailableNow, setAiAvailableOverride, useAiAvailable } from "@web/lib/use-ai-available";
-import type { ReactNode } from "react";
+import { Component, type ReactNode } from "react";
 
 const origFetch = globalThis.fetch;
 afterEach(() => {
@@ -64,4 +64,41 @@ test("the test override wins and skips the status request", () => {
   const { result } = setup();
   expect(result.current).toBe(false);
   expect(fetchMock).not.toHaveBeenCalled();
+});
+
+test("a render that React discards does not leak into aiAvailableNow", async () => {
+  // Start from a known "false" (the module value outlives earlier tests).
+  stubStatus(false);
+  const first = setup();
+  await waitFor(() => expect(first.queryClient.getQueryData(["ai-status"])).toBeTruthy());
+  cleanup();
+  expect(aiAvailableNow()).toBe(false);
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  await queryClient.prefetchQuery({
+    queryKey: ["ai-status"],
+    queryFn: async () => ({ available: true, tokenSet: true, baseUrl: "" }),
+  });
+  function Throws(): never {
+    useAiAvailable();
+    throw new Error("render discarded");
+  }
+  class Catch extends Component<{ children: ReactNode }, { failed: boolean }> {
+    state = { failed: false };
+    static getDerivedStateFromError() {
+      return { failed: true };
+    }
+    render() {
+      return this.state.failed ? null : this.props.children;
+    }
+  }
+  const err = spyOn(console, "error").mockImplementation(() => {});
+  render(
+    <QueryClientProvider client={queryClient}>
+      <Catch>
+        <Throws />
+      </Catch>
+    </QueryClientProvider>,
+  );
+  err.mockRestore();
+  expect(aiAvailableNow()).toBe(false);
 });

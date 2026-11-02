@@ -1,4 +1,5 @@
 import { type BackgroundSettings, GRADIENT_PRESETS, type GradientPreset } from "@shared";
+import { isHexColor } from "@web/lib/color";
 
 /**
  * CSS for every gradient preset. The Record key type makes TypeScript fail the
@@ -75,9 +76,6 @@ export function scrimVars(
 
 const CACHE_KEY = "portyx.background";
 
-/** A cached colour must be plain hex (`#rgb`, `#rrggbb`, `#rrggbbaa`): it reaches inline CSS. */
-const HEX_COLOR = /^#(?:[0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/i;
-
 export interface CachedBackground {
   background: BackgroundSettings;
   /** Selected image filename; only used when `background.mode` is "image". */
@@ -97,8 +95,7 @@ export function readCachedBackground(): CachedBackground | null {
       !bg ||
       !["gradient", "color", "image"].includes(bg.mode) ||
       !(GRADIENT_PRESETS as readonly string[]).includes(bg.gradient) ||
-      typeof bg.color !== "string" ||
-      !HEX_COLOR.test(bg.color)
+      !isHexColor(bg.color)
     ) {
       return null;
     }

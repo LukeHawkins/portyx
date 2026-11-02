@@ -122,9 +122,12 @@ export function AiBackendSection({
             {connected && (
               <button
                 type="button"
-                onClick={() => tokenMutation.mutate(null)}
-                disabled={tokenPending}
-                className={`rounded-md px-2 py-1 text-muted-foreground text-xs transition-colors hover:text-foreground disabled:opacity-40 ${focusRing}`}
+                onClick={() => {
+                  if (tokenPending) return;
+                  tokenMutation.mutate(null);
+                }}
+                aria-disabled={tokenPending}
+                className={`rounded-md px-2 py-1 text-muted-foreground text-xs transition-colors hover:text-foreground aria-disabled:opacity-40 ${focusRing}`}
               >
                 Remove token
               </button>

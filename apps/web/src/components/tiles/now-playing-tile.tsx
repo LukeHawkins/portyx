@@ -1,12 +1,12 @@
 import type { NowPlayingState, NowPlayingTrack } from "@shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { GlassCard, TileHeader } from "@web/components/ui/glass-card";
+import { focusRing } from "@web/components/ui/settings-primitives";
 import { controlNowPlaying, fetchNowPlaying } from "@web/lib/api";
 import { useTabIndex } from "@web/lib/use-tab-index";
 import { cn } from "@web/lib/utils";
 import { Music, Pause, Play, SkipBack, SkipForward } from "lucide-react";
 import { type CSSProperties, useEffect, useState } from "react";
-import { focusRing } from "@web/components/ui/settings-primitives";
 
 /**
  * The Now Playing tile (centre, top-right; DESIGN.md §8): cover artwork, the
@@ -16,7 +16,13 @@ import { focusRing } from "@web/components/ui/settings-primitives";
  * locally between pushes so it advances smoothly without busy polling. Content
  * cross-fades on track change (DESIGN.md §6).
  */
-export function NowPlayingTile({ style, className }: { style?: CSSProperties; className?: string }) {
+export function NowPlayingTile({
+  style,
+  className,
+}: {
+  style?: CSSProperties;
+  className?: string;
+}) {
   const queryClient = useQueryClient();
   const query = useQuery({ queryKey: ["nowplaying"], queryFn: fetchNowPlaying });
   const track = query.data?.track ?? null;
@@ -35,10 +41,7 @@ export function NowPlayingTile({ style, className }: { style?: CSSProperties; cl
   });
 
   return (
-    <GlassCard
-      className={cn("flex flex-col gap-5 p-6", className)}
-      style={style}
-    >
+    <GlassCard className={cn("flex flex-col gap-5 p-6", className)} style={style}>
       <TileHeader label="Now Playing" icon={<Music className="size-3.5" />} />
       {track ? (
         <Track track={track} busy={control.isPending} onControl={(c) => control.mutate(c)} />
@@ -61,47 +64,32 @@ interface TrackProps {
 
 function Track({ track, busy, onControl }: TrackProps) {
   const tabIndex = useTabIndex("now-playing");
-  const elapsed = useInterpolatedElapsed(track);
-  const total = track.duration;
-  const progress = total && total > 0 ? Math.min(elapsed / total, 1) : 0;
-
   return (
     <div className="flex flex-col gap-4">
       {/* Keyed by track identity so a new track cross-fades in. The transport buttons stay outside
           it, so a press never remounts the focused button. */}
-      <div key={`${track.title}-${track.artist ?? ""}`} className="np-fade np-track flex flex-col gap-4">
-      <div className="flex items-center gap-4">
-        <Artwork track={track} />
-        <div className="np-meta flex min-w-0 flex-col gap-0.5">
-          <p
-            className="truncate font-display text-foreground text-xl leading-tight"
-            title={track.title}
-          >
-            {track.title}
-          </p>
-          {track.artist && (
-            <p className="truncate text-muted-foreground text-sm" title={track.artist}>
-              {track.artist}
+      <div
+        key={`${track.title}-${track.artist ?? ""}`}
+        className="np-fade np-track flex flex-col gap-4"
+      >
+        <div className="flex items-center gap-4">
+          <Artwork track={track} />
+          <div className="np-meta flex min-w-0 flex-col gap-0.5">
+            <p
+              className="truncate font-display text-foreground text-xl leading-tight"
+              title={track.title}
+            >
+              {track.title}
             </p>
-          )}
-        </div>
-      </div>
-
-      <div className="np-progress flex flex-col gap-1.5">
-        <div className="h-1 overflow-hidden rounded-full bg-foreground/[0.08]">
-          <div
-            data-testid="np-progress-bar"
-            className="h-full origin-left rounded-full bg-accent transition-transform duration-1000 ease-linear will-change-transform"
-            style={{ transform: `scaleX(${progress})` }}
-          />
-        </div>
-        {total && total > 0 && (
-          <div className="flex justify-between font-mono text-[0.65rem] text-muted-foreground/70 tabular-nums">
-            <span>{formatTime(elapsed)}</span>
-            <span>{formatTime(total)}</span>
+            {track.artist && (
+              <p className="truncate text-muted-foreground text-sm" title={track.artist}>
+                {track.artist}
+              </p>
+            )}
           </div>
-        )}
-      </div>
+        </div>
+
+        <Progress track={track} />
       </div>
 
       <div className="flex items-center justify-center gap-2">
@@ -118,16 +106,40 @@ function Track({ track, busy, onControl }: TrackProps) {
           aria-label={track.playing ? "Pause" : "Play"}
           className={`grid size-11 place-items-center rounded-full bg-accent text-accent-foreground transition-all hover:brightness-110 ${focusRing} aria-disabled:opacity-50`}
         >
-          {track.playing ? (
-            <Pause className="size-5" />
-          ) : (
-            <Play className="size-5" />
-          )}
+          {track.playing ? <Pause className="size-5" /> : <Play className="size-5" />}
         </button>
         <TransportButton label="Next" onClick={() => onControl("next")} disabled={busy}>
           <SkipForward className="size-4" />
         </TransportButton>
       </div>
+    </div>
+  );
+}
+
+/**
+ * The progress bar + timestamps. It owns the 1 Hz tick, so only this small child
+ * re-renders each second: the rest of the tile (artwork, title, controls) stays put.
+ */
+function Progress({ track }: { track: NowPlayingTrack }) {
+  const elapsed = useInterpolatedElapsed(track);
+  const total = track.duration;
+  const progress = total && total > 0 ? Math.min(elapsed / total, 1) : 0;
+
+  return (
+    <div className="np-progress flex flex-col gap-1.5">
+      <div className="h-1 overflow-hidden rounded-full bg-foreground/[0.08]">
+        <div
+          data-testid="np-progress-bar"
+          className="h-full origin-left rounded-full bg-accent transition-transform duration-1000 ease-linear will-change-transform"
+          style={{ transform: `scaleX(${progress})` }}
+        />
+      </div>
+      {total && total > 0 && (
+        <div className="flex justify-between font-mono text-[0.65rem] text-muted-foreground/70 tabular-nums">
+          <span>{formatTime(elapsed)}</span>
+          <span>{formatTime(total)}</span>
+        </div>
+      )}
     </div>
   );
 }

@@ -4,12 +4,13 @@ import { BackgroundSection } from "@web/components/settings-background-section";
 import { AiBackendSection } from "@web/components/settings-ai-section";
 import { SettingsBackupSection } from "@web/components/settings-backup-section";
 import { KeyboardSection } from "@web/components/settings-keyboard-section";
+import { SettingsLocationSection } from "@web/components/settings-location-section";
 import { SettingsSearchSection } from "@web/components/settings-search-section";
 import { ModalDialog } from "@web/components/ui/modal-dialog";
 import { canSave, SaveButton } from "@web/components/ui/save-button";
 import { focusRing, inputCls, SectionLabel } from "@web/components/ui/settings-primitives";
 import { ToggleRow } from "@web/components/ui/toggle-row";
-import { detectLocation, fetchConfig, patchConfig } from "@web/lib/api";
+import { fetchConfig, patchConfig } from "@web/lib/api";
 import { useUiStore } from "@web/store/ui";
 import { Check, ChevronDown, X } from "lucide-react";
 import { type FormEvent, useId, useState } from "react";
@@ -89,147 +90,12 @@ function OverlaySection({
         value={opacity}
         onChange={(e) => onPatch({ overlayOpacity: Number(e.target.value) })}
         aria-label="Overlay dimming"
+        aria-valuetext={`${Math.round(opacity * 100)}%`}
         className="w-full cursor-pointer accent-accent"
       />
       <p className="mt-1.5 text-[0.65rem] text-muted-foreground/50">
         0% = transparent · 100% = default · 200% = double
       </p>
-    </div>
-  );
-}
-
-/**
- * Location section. A toggle picks auto (IP-based) vs manual (label + coords).
- * `SettingsDialog` is conditionally rendered so this mounts fresh on open —
- * useState initialises directly from the current config, no useEffect needed.
- */
-function LocationSection({
-  configData,
-  onPatch,
-  pending,
-}: {
-  configData: PortyxConfig | undefined;
-  onPatch: (patch: Parameters<typeof patchConfig>[0]) => void;
-  pending: boolean;
-}) {
-  const queryClient = useQueryClient();
-  const loc = configData?.settings.location;
-  const [isAuto, setIsAuto] = useState(loc?.auto ?? false);
-  const [label, setLabel] = useState(loc?.label ?? "");
-  const [lat, setLat] = useState(loc ? String(loc.lat) : "");
-  const [lon, setLon] = useState(loc ? String(loc.lon) : "");
-
-  const detectMutation = useMutation({
-    mutationFn: detectLocation,
-    onSuccess: (newConfig) => {
-      queryClient.setQueryData<PortyxConfig>(["config"], newConfig);
-      const newLoc = newConfig.settings.location;
-      setLabel(newLoc.label);
-      setLat(String(newLoc.lat));
-      setLon(String(newLoc.lon));
-    },
-    onError: () => setIsAuto(false),
-  });
-
-  function handleAutoToggle() {
-    const next = !isAuto;
-    setIsAuto(next);
-    if (next) {
-      detectMutation.mutate();
-    } else {
-      onPatch({ location: { auto: false } });
-    }
-  }
-
-  // Compare normalised values: trimmed label, parsed numbers ("50.12" equals "50.120").
-  const latNum = lat.trim() === "" ? Number.NaN : Number(lat);
-  const lonNum = lon.trim() === "" ? Number.NaN : Number(lon);
-  const locValid = Number.isFinite(latNum) && Number.isFinite(lonNum) && label.trim() !== "";
-  const locDirty =
-    label.trim() !== (loc?.label ?? "") || latNum !== loc?.lat || lonNum !== loc?.lon;
-
-  const locProblem =
-    locDirty && !locValid
-      ? label.trim() === ""
-        ? "Enter a label."
-        : !Number.isFinite(latNum) || !Number.isFinite(lonNum)
-          ? "Latitude and longitude must be numbers."
-          : null
-      : null;
-
-  function submit(e: FormEvent) {
-    e.preventDefault();
-    if (!canSave({ dirty: locDirty, valid: locValid, pending })) return;
-    onPatch({ location: { label: label.trim(), lat: latNum, lon: lonNum } });
-  }
-
-  return (
-    <div>
-      <SectionLabel>Weather Location</SectionLabel>
-      <div className="flex flex-col gap-3">
-        <ToggleRow label="Auto-detect from IP" checked={isAuto} onToggle={handleAutoToggle} />
-        {isAuto ? (
-          <p className="px-1 text-[0.65rem] text-muted-foreground/60">
-            {detectMutation.isPending
-              ? "Detecting…"
-              : detectMutation.isError
-                ? "Detection failed. Check your connection."
-                : loc
-                  ? loc.label
-                  : "Detecting…"}
-          </p>
-        ) : (
-          <form onSubmit={submit} className="flex flex-col gap-2">
-            <div className="flex flex-col gap-1">
-              <label htmlFor="settings-location-label" className="text-muted-foreground text-xs">
-                Label
-              </label>
-              <input
-                id="settings-location-label"
-                value={label}
-                onChange={(e) => setLabel(e.target.value)}
-                placeholder="e.g. London"
-                className={inputCls}
-                required
-              />
-            </div>
-            <div className="flex gap-2">
-              <div className="flex flex-1 flex-col gap-1">
-                <label htmlFor="settings-location-lat" className="text-muted-foreground text-xs">
-                  Latitude
-                </label>
-                <input
-                  id="settings-location-lat"
-                  value={lat}
-                  onChange={(e) => setLat(e.target.value)}
-                  placeholder="51.5074"
-                  inputMode="decimal"
-                  className={inputCls}
-                  required
-                />
-              </div>
-              <div className="flex flex-1 flex-col gap-1">
-                <label htmlFor="settings-location-lon" className="text-muted-foreground text-xs">
-                  Longitude
-                </label>
-                <input
-                  id="settings-location-lon"
-                  value={lon}
-                  onChange={(e) => setLon(e.target.value)}
-                  placeholder="-0.1278"
-                  inputMode="decimal"
-                  className={inputCls}
-                  required
-                />
-              </div>
-            </div>
-            <FieldProblem id="settings-location-problem" text={locProblem} />
-            <div className="flex justify-end pt-1">
-              <SaveButton dirty={locDirty} valid={locValid} pending={pending} />
-            </div>
-          </form>
-        )}
-      </div>
     </div>
   );
 }
@@ -583,11 +449,7 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
 
         <div className="border-t border-border" />
 
-        <LocationSection
-          configData={config.data}
-          onPatch={mutation.mutate}
-          pending={mutation.isPending}
-        />
+        <SettingsLocationSection configData={config.data} />
 
         <div className="border-t border-border" />
 

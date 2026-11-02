@@ -1,5 +1,5 @@
 import { afterAll, afterEach, beforeAll, beforeEach, expect, mock, spyOn, test } from "bun:test";
-import type { HistoryEntry, ShortcutView } from "@shared";
+import type { HistoryEntry, ServiceStatus, ShortcutView } from "@shared";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { setAiAvailableOverride } from "@web/lib/use-ai-available";
@@ -30,6 +30,7 @@ const shortcuts: ShortcutView[] = [
   },
 ];
 let entries: HistoryEntry[] = [];
+let services: ServiceStatus[] = [];
 let posts: unknown[] = [];
 let launches: string[] = [];
 let historyFetches = 0;
@@ -49,6 +50,7 @@ beforeAll(() => {
       return json({ entries });
     }
     if (String(url).endsWith("/api/shortcuts")) return json({ shortcuts });
+    if (String(url).endsWith("/api/services")) return json({ services });
     return json({});
   }) as unknown as typeof fetch;
 });
@@ -59,6 +61,7 @@ afterAll(() => {
 let assign: ReturnType<typeof spyOn>;
 beforeEach(() => {
   entries = [];
+  services = [];
   posts = [];
   launches = [];
   historyFetches = 0;
@@ -250,6 +253,42 @@ test("a url shortcut with a non-http target is never navigated to", async () => 
     enter(input);
     expect(window.location.href).toBe(before);
     expect(window.location.href).not.toStartWith("ftp:");
+  } finally {
+    shortcuts.pop();
+  }
+});
+
+test("a running web service matches by name and Enter on its row opens its http URL", async () => {
+  services = [
+    { port: 3000, name: "Vite dev", online: true, pinned: false, autoDiscovered: true, http: true },
+  ];
+  const { type } = search("vite");
+  const input = await type();
+  await waitFor(() => expect(screen.getByText("Vite dev")).toBeTruthy());
+  fireEvent.keyDown(input, { key: "ArrowDown" });
+  enter(input);
+  expect(assign).toHaveBeenCalledWith("http://localhost:3000");
+});
+
+test("shows a quiet hint when nothing matches", async () => {
+  const { type } = search("qqzzxx");
+  await type();
+  await waitFor(() => expect(screen.getByText(/No matches: Enter searches the web/)).toBeTruthy());
+});
+
+test("an initials query finds a multi-word shortcut", async () => {
+  shortcuts.push({
+    id: "hn",
+    kind: "url",
+    target: "https://news.ycombinator.com",
+    category: "Reading",
+    pinned: false,
+    name: "Hacker News",
+  });
+  try {
+    const { type } = search("hn");
+    await type();
+    await waitFor(() => expect(screen.getByText("Hacker News")).toBeTruthy());
   } finally {
     shortcuts.pop();
   }

@@ -1,8 +1,8 @@
 import { afterEach, expect, test } from "bun:test";
 import type { ServicesResponse } from "@shared";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, render, screen } from "@testing-library/react";
-import { ServicesTile } from "@web/components/tiles/services-tile";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { ServiceRow, ServicesTile } from "@web/components/tiles/services-tile";
 
 // RTL's auto-cleanup doesn't fire under bun:test, so unmount between tests
 // ourselves — otherwise each render's rows pile up in the shared DOM and
@@ -49,9 +49,9 @@ test("offers unpin on pinned rows and pin on unpinned rows", () => {
     { port: 3000, name: "Discovered", online: true, pinned: false, autoDiscovered: true },
   ]);
 
-  expect(screen.getByLabelText("Unpin")).toBeTruthy();
-  expect(screen.getByLabelText("Rename")).toBeTruthy();
-  expect(screen.getByLabelText("Pin")).toBeTruthy();
+  expect(screen.getByLabelText("Unpin Pinned")).toBeTruthy();
+  expect(screen.getByLabelText("Rename Pinned")).toBeTruthy();
+  expect(screen.getByLabelText("Pin Discovered")).toBeTruthy();
 });
 
 test("shows the empty state when nothing is listening", () => {
@@ -66,14 +66,59 @@ const rows: ServicesResponse["services"] = [
 
 test("controls take their Tab slot from settings.tabPriority", () => {
   renderWith(rows, { tabPriority: ["search", "services"] });
-  for (const label of ["Pin a service by port", "Rename", "Set group", "Unpin", "Pin"]) {
+  for (const label of ["Pin a service by port", "Rename Pinned", "Set group for Pinned", "Unpin Pinned", "Pin Discovered"]) {
     expect(screen.getByLabelText(label).tabIndex).toBe(2);
   }
 });
 
 test("with services not listed, every control is reachable in page order (0, not -1)", () => {
   renderWith(rows, { tabPriority: ["search"] });
-  for (const label of ["Pin a service by port", "Rename", "Set group", "Unpin", "Pin"]) {
+  for (const label of ["Pin a service by port", "Rename Pinned", "Set group for Pinned", "Unpin Pinned", "Pin Discovered"]) {
     expect(screen.getByLabelText(label).tabIndex).toBe(0);
   }
+});
+
+// --- web-server filter, accessible names, memo, pin form ---
+
+const mixed: ServicesResponse["services"] = [
+  { port: 3000, name: "Vite dev", online: true, pinned: false, autoDiscovered: true, http: true },
+  { port: 5432, name: "Postgres", online: true, pinned: false, autoDiscovered: true, http: false },
+  { port: 9000, name: "Mine", online: true, pinned: true, autoDiscovered: true, http: false },
+];
+
+test("by default only web servers and pins show; Show all ports reveals the rest and is remembered", () => {
+  localStorage.removeItem("portyx.showAllPorts");
+  renderWith(mixed);
+  expect(screen.getByText("Vite dev")).toBeTruthy();
+  expect(screen.getByText("Mine")).toBeTruthy();
+  expect(screen.queryByText("Postgres")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Show all ports" }));
+  expect(screen.getByText("Postgres")).toBeTruthy();
+  expect(localStorage.getItem("portyx.showAllPorts")).toBe("1");
+  cleanup();
+  renderWith(mixed);
+  expect(screen.getByText("Postgres")).toBeTruthy();
+  localStorage.removeItem("portyx.showAllPorts");
+});
+
+test("row buttons name their service and the port link says what it opens", () => {
+  localStorage.removeItem("portyx.showAllPorts");
+  renderWith(mixed);
+  expect(screen.getByLabelText("Pin Vite dev")).toBeTruthy();
+  expect(screen.getByLabelText("Rename Mine")).toBeTruthy();
+  const link = screen.getByLabelText("Open Vite dev (port 3000)");
+  expect(link.getAttribute("href")).toBe("http://localhost:3000");
+});
+
+test("ServiceRow is memoised", () => {
+  expect((ServiceRow as unknown as { $$typeof: symbol }).$$typeof).toBe(Symbol.for("react.memo"));
+});
+
+test("an invalid port shows an inline alert and keeps the pin form open", () => {
+  renderWith([]);
+  fireEvent.click(screen.getByLabelText("Pin a service by port"));
+  fireEvent.change(screen.getByLabelText("Port"), { target: { value: "99999" } });
+  fireEvent.submit(screen.getByLabelText("Port").closest("form") as HTMLFormElement);
+  expect(screen.getByRole("alert").textContent).toContain("1 to 65535");
+  expect(screen.getByLabelText("Port")).toBeTruthy();
 });

@@ -1,4 +1,4 @@
-import { launchShortcut } from "@web/lib/api";
+import { fetchServices, launchShortcut } from "@web/lib/api";
 import { fetchHistory, recordHistory, recordTyped } from "@web/lib/history";
 import {
   type HistoryResult,
@@ -6,6 +6,7 @@ import {
   nameContains,
   rankSearch,
   resolveSearch,
+  serviceUrl,
 } from "@web/lib/search";
 import { useHistoryEnabled } from "@web/lib/use-history-enabled";
 import { useAiAvailable } from "@web/lib/use-ai-available";
@@ -13,10 +14,10 @@ import { visibleShortcuts } from "@web/lib/utilities";
 import { useRecordShortcut } from "@web/lib/use-record-shortcut";
 import { useTabIndex } from "@web/lib/use-tab-index";
 import { useUiStore } from "@web/store/ui";
-import { isHttpUrl, type ShortcutView } from "@shared";
+import { isHttpUrl, type ServiceStatus, type ShortcutView } from "@shared";
 import { useQuery } from "@tanstack/react-query";
 import { fetchShortcuts } from "@web/lib/api";
-import { Clock, Search } from "lucide-react";
+import { Clock, Search, Server } from "lucide-react";
 import { type FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { ShortcutIcon } from "./tiles/shortcuts-tile";
@@ -48,6 +49,10 @@ export function SearchBar() {
     [data, aiAvailable],
   );
 
+  // Live localhost services (kept fresh by SSE); matched below shortcuts.
+  const { data: servicesData } = useQuery({ queryKey: ["services"], queryFn: fetchServices });
+  const services = servicesData?.services;
+
   // History is fetched once the field is focused. It auto-focuses on mount, so in
   // practice this runs right after the first paint, never in the render path.
   const [historyWanted, setHistoryWanted] = useState(false);
@@ -59,13 +64,19 @@ export function SearchBar() {
   const entries = historyEnabled ? historyData?.entries : undefined;
 
   const q = value.trim();
-  const { shortcuts: shortcutMatches, history: historyMatches } = useMemo(
-    () => rankSearch(q, allShortcuts, entries ?? [], Date.now()),
-    [q, allShortcuts, entries],
+  const {
+    shortcuts: shortcutMatches,
+    services: serviceMatches,
+    history: historyMatches,
+  } = useMemo(
+    () => rankSearch(q, allShortcuts, entries ?? [], Date.now(), services ?? []),
+    [q, allShortcuts, entries, services],
   );
-  const total = shortcutMatches.length + historyMatches.length;
+  const total = shortcutMatches.length + serviceMatches.length + historyMatches.length;
 
   const open = total > 0 && !dismissed;
+  // Nothing matched and the entry is not a URL: say what Enter will do.
+  const showHint = q !== "" && total === 0 && !dismissed && resolveSearch(q).kind === "query";
 
   // Reset the highlight when the query or the result count changes.
   // biome-ignore lint/correctness/useExhaustiveDependencies: q and total are the triggers
@@ -108,15 +119,24 @@ export function SearchBar() {
 
   function launch(shortcut: ShortcutView) {
     // record() also refreshes the history query, harmless when the page navigates away.
-    void record(shortcut.id);
     if (shortcut.kind === "utility") {
+      void record(shortcut.id);
       openModalById(shortcut.target);
     } else if (shortcut.kind === "url") {
-      // Only ever navigate to http(s), whatever the config holds.
-      if (isHttpUrl(shortcut.target)) window.location.href = shortcut.target;
+      // Only ever navigate to (and record) http(s), whatever the config holds.
+      if (isHttpUrl(shortcut.target)) {
+        void record(shortcut.id);
+        window.location.href = shortcut.target;
+      }
     } else {
+      void record(shortcut.id);
       launchShortcut(shortcut.id);
     }
+    setValue("");
+  }
+
+  function openService(service: ServiceStatus) {
+    window.location.assign(serviceUrl(service));
     setValue("");
   }
 
@@ -130,8 +150,10 @@ export function SearchBar() {
   }
 
   function activate(index: number) {
-    if (index < shortcutMatches.length) launch(shortcutMatches[index]);
-    else openHistory(historyMatches[index - shortcutMatches.length]);
+    const nShortcuts = shortcutMatches.length;
+    if (index < nShortcuts) launch(shortcutMatches[index]);
+    else if (index < nShortcuts + serviceMatches.length) openService(serviceMatches[index - nShortcuts]);
+    else openHistory(historyMatches[index - nShortcuts - serviceMatches.length]);
   }
 
   function onInputKeyDown(e: React.KeyboardEvent<HTMLInputElement>) {
@@ -175,7 +197,7 @@ export function SearchBar() {
     window.location.assign(resolution.url);
   }
 
-  const rect = open ? formRef.current?.getBoundingClientRect() : null;
+  const rect = open || showHint ? formRef.current?.getBoundingClientRect() : null;
 
   return (
     <div className="relative">
@@ -199,7 +221,7 @@ export function SearchBar() {
           spellCheck={false}
           tabIndex={tabIndex}
           className={`h-13 w-full border bg-foreground/[0.04] pr-16 pl-11 text-foreground text-sm caret-accent transition-colors placeholder:text-muted-foreground focus-visible:bg-foreground/[0.06] ${focusRing} ${
- open
+ open || showHint
  ? "rounded-t-2xl rounded-b-none border-border border-b-transparent focus-visible:border-accent/40"
  : "rounded-full border-border focus-visible:border-accent/40"
  }`}
@@ -209,7 +231,7 @@ export function SearchBar() {
         </kbd>
       </form>
 
-      {open && rect && createPortal(
+      {(open || showHint) && rect && createPortal(
         <div
           style={{
             position: "fixed",
@@ -221,6 +243,11 @@ export function SearchBar() {
           ref={dropdownRef}
           className="overflow-hidden rounded-b-2xl border border-border border-t-0 bg-background/95 shadow-lg backdrop-blur-sm"
         >
+          {showHint && (
+            <p role="status" className="px-4 py-2.5 text-muted-foreground/70 text-sm">
+              No matches: Enter searches the web
+            </p>
+          )}
           {shortcutMatches.map((shortcut, i) => (
             <button
               key={shortcut.id}
@@ -248,8 +275,36 @@ export function SearchBar() {
               </kbd>
             </button>
           ))}
+          {serviceMatches.map((service, k) => {
+            const i = shortcutMatches.length + k;
+            return (
+              <button
+                key={`service:${service.port}`}
+                type="button"
+                onMouseDown={(e) => {
+                  e.preventDefault();
+                  openService(service);
+                }}
+                onMouseEnter={() => setActiveIndex(i)}
+                className={`flex w-full items-center gap-3 px-4 py-2.5 text-left text-sm transition-colors last:rounded-b-2xl ${
+                  i === activeIndex ? "bg-foreground/[0.07]" : "hover:bg-foreground/[0.04]"
+                } ${k === 0 && shortcutMatches.length > 0 ? "border-border border-t" : ""}`}
+              >
+                <span className="grid size-7 shrink-0 place-items-center">
+                  <Server className="size-3.5 text-muted-foreground/70" aria-hidden />
+                </span>
+                <span className="flex-1 truncate text-foreground">{service.name}</span>
+                <span className="shrink-0 font-mono text-[0.65rem] text-muted-foreground/60">
+                  :{service.port}
+                </span>
+                <kbd className="shrink-0 rounded border border-border bg-foreground/[0.05] px-1.5 py-0.5 font-mono text-[0.65rem] text-muted-foreground/60">
+                  ↵
+                </kbd>
+              </button>
+            );
+          })}
           {historyMatches.map((item, j) => {
-            const i = shortcutMatches.length + j;
+            const i = shortcutMatches.length + serviceMatches.length + j;
             const Icon = item.kind === "url" ? Clock : Search;
             return (
               <button
@@ -262,7 +317,7 @@ export function SearchBar() {
                 onMouseEnter={() => setActiveIndex(i)}
                 className={`flex w-full items-center gap-3 px-4 py-2 text-left text-sm transition-colors last:rounded-b-2xl ${
                   i === activeIndex ? "bg-foreground/[0.07]" : "hover:bg-foreground/[0.04]"
-                } ${j === 0 && shortcutMatches.length > 0 ? "border-border border-t" : ""}`}
+                } ${j === 0 && shortcutMatches.length + serviceMatches.length > 0 ? "border-border border-t" : ""}`}
               >
                 <span className="grid size-7 shrink-0 place-items-center">
                   <Icon className="size-3.5 text-muted-foreground/70" aria-hidden />

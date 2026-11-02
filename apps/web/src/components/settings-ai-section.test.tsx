@@ -8,6 +8,7 @@ import { setAiAvailableOverride } from "@web/lib/use-ai-available";
 
 const origFetch = globalThis.fetch;
 let tokenSet = false;
+let putDelay = 0;
 const puts: unknown[] = [];
 
 // A tiny fake daemon: GET status reflects the stored token, PUT stores or removes it.
@@ -15,6 +16,7 @@ const fetchMock = mock(async (url: string, init?: RequestInit) => {
   if (String(url) === "/api/ai/token" && init?.method === "PUT") {
     const body = JSON.parse(String(init.body)) as { token: string | null };
     puts.push(body);
+    if (putDelay) await new Promise((r) => setTimeout(r, putDelay));
     tokenSet = body.token !== null;
     return new Response(null, { status: 204 });
   }
@@ -27,6 +29,7 @@ const fetchMock = mock(async (url: string, init?: RequestInit) => {
 
 beforeEach(() => {
   tokenSet = false;
+  putDelay = 0;
   puts.length = 0;
   fetchMock.mockClear();
   setAiAvailableOverride(null);
@@ -115,4 +118,20 @@ test("removing the token hides the Tool kind at once", async () => {
   fireEvent.click(screen.getByRole("button", { name: "Remove token" }));
   await screen.findByText("Not connected");
   await waitFor(() => expect(screen.queryByRole("button", { name: "Tool" })).toBeNull());
+});
+
+test("Remove token stays focusable while the request runs and ignores a second press", async () => {
+  tokenSet = true;
+  putDelay = 80;
+  renderSection();
+  await screen.findByText("Connected: a token is stored");
+  const remove = screen.getByRole("button", { name: "Remove token" });
+  remove.focus();
+  fireEvent.click(remove);
+  await waitFor(() => expect(remove.getAttribute("aria-disabled")).toBe("true"));
+  expect(remove.hasAttribute("disabled")).toBe(false);
+  expect(document.activeElement).toBe(remove);
+  fireEvent.click(remove);
+  await screen.findByText("Not connected");
+  expect(puts).toEqual([{ token: null }]);
 });

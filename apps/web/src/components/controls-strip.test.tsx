@@ -31,3 +31,13 @@ test("the control buttons are reachable by keyboard (no tabIndex -1)", () => {
     expect(screen.getByLabelText(name).tabIndex).not.toBe(-1);
   }
 });
+
+test("About text is plain: a local new-tab dashboard, AI optional, no marketing wording", () => {
+  renderStrip();
+  fireEvent.click(screen.getByLabelText("About Portyx"));
+  const text = screen.getByRole("dialog", { name: "Portyx" }).textContent ?? "";
+  expect(text).toContain("local new-tab dashboard");
+  expect(text).toContain("AI tools are optional");
+  expect(text).not.toMatch(/bespoke|LLM gateway/i);
+  expect(text).not.toMatch(/[\u2013\u2014]/);
+});

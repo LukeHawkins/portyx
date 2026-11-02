@@ -43,8 +43,8 @@ export function KeyboardSection() {
   });
   const busy = save.isPending;
 
-  // The buttons by "<target>:<up|down>", so focus can follow a moved row.
-  const buttons = useRef(new Map<string, HTMLButtonElement | null>());
+  // The controls by "<target>:<up|down|remove>" (and "add"), so focus can follow a change.
+  const buttons = useRef(new Map<string, HTMLElement | null>());
   const pendingFocus = useRef<string | null>(null);
   const order = priority.join(",");
   // biome-ignore lint/correctness/useExhaustiveDependencies: run after each order change
@@ -55,9 +55,16 @@ export function KeyboardSection() {
     buttons.current.get(key)?.focus();
   }, [order]);
 
-  function commit(next: TabTarget[]) {
+  function commit(next: TabTarget[], focusKey: string | null = null) {
     if (busy) return;
+    pendingFocus.current = focusKey;
     save.mutate(next);
+  }
+
+  /** After Remove: the next row's Remove button, else the previous row's, else the Add control. */
+  function removeFocusKey(index: number): string {
+    const neighbour = priority[index + 1] ?? priority[index - 1];
+    return neighbour ? `${neighbour}:remove` : "add";
   }
 
   function move(index: number, by: -1 | 1) {
@@ -115,8 +122,16 @@ export function KeyboardSection() {
               <button
                 type="button"
                 aria-label={`Remove ${LABELS[target]}`}
+                ref={(el) => {
+                  buttons.current.set(`${target}:remove`, el);
+                }}
                 aria-disabled={busy}
-                onClick={() => commit(priority.filter((t) => t !== target))}
+                onClick={() =>
+                  commit(
+                    priority.filter((t) => t !== target),
+                    removeFocusKey(i),
+                  )
+                }
                 className={buttonCls}
               >
                 Remove
@@ -129,11 +144,20 @@ export function KeyboardSection() {
         {available.length > 0 ? (
           <select
             aria-label="Add area"
+            ref={(el) => {
+              buttons.current.set("add", el);
+            }}
             value=""
             aria-disabled={busy}
             onChange={(e) => {
               const value = e.target.value;
-              if (isTabPriority([value])) commit([...priority, value as TabTarget]);
+              if (!isTabPriority([value])) return;
+              // The Add control stays while options remain. When this fills the list, it
+              // goes away: focus the row just added.
+              commit(
+                [...priority, value as TabTarget],
+                available.length > 1 ? "add" : `${value}:remove`,
+              );
             }}
             className={`${buttonCls} bg-transparent`}
           >

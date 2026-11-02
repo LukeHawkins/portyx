@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { fetchAiStatus } from "@web/lib/api";
+import { useEffect } from "react";
 
 let override: boolean | null = null;
 /** Last answer the status query gave, for code outside React. False until it loads. */
@@ -28,6 +29,10 @@ export function useAiAvailable(): boolean {
     queryFn: fetchAiStatus,
     enabled: override === null,
   });
-  if (status.data) lastKnown = status.data.available;
-  return override ?? status.data?.available ?? false;
+  const available = status.data?.available;
+  // Written after commit, never during render: a render that React discards must not leak.
+  useEffect(() => {
+    if (available !== undefined) lastKnown = available;
+  }, [available]);
+  return override ?? available ?? false;
 }

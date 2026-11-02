@@ -4,6 +4,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, render } from "@testing-library/react";
 import { Wallpaper } from "@web/components/wallpaper";
 import { GRADIENT_CSS } from "@web/lib/backgrounds";
+import { useUiStore } from "@web/store/ui";
 import { renderToStaticMarkup } from "react-dom/server";
 
 beforeEach(() => localStorage.clear());
@@ -129,4 +130,23 @@ test("a cached image shows before the config loads only in image mode", () => {
   expect(renderWith(undefined, null, false).querySelector("img")?.getAttribute("src")).toBe(
     "/api/wallpapers/b.jpg",
   );
+});
+
+test("light theme paints lightGradient when set; dark theme paints gradient", () => {
+  const bg: BackgroundSettings = { ...base, lightGradient: "mist" };
+  useUiStore.setState({ theme: "light" });
+  try {
+    const el = renderWith(bg, null);
+    expect(el.getAttribute("data-background-value")).toBe("mist");
+    cleanup();
+    useUiStore.setState({ theme: "dark" });
+    expect(renderWith(bg, null).getAttribute("data-background-value")).toBe("midnight");
+    cleanup();
+    useUiStore.setState({ theme: "light" });
+    expect(
+      renderWith({ ...base, lightGradient: null }, null).getAttribute("data-background-value"),
+    ).toBe("midnight");
+  } finally {
+    useUiStore.setState({ theme: "dark" });
+  }
 });

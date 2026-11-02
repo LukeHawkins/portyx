@@ -6,10 +6,10 @@ import {
   parseIcon,
 } from "@shared";
 import { DaemonIcon } from "@web/components/ui/daemon-icon";
+import { focusRing } from "@web/components/ui/settings-primitives";
 import { usePickerEscape } from "@web/lib/use-picker-escape";
 import { Link, Search, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { focusRing } from "@web/components/ui/settings-primitives";
 
 type Tab = "brands" | "icons" | "url";
 
@@ -63,7 +63,6 @@ export function IconPicker({ icon, iconUrl, onChange }: IconPickerProps) {
     containerRef: rootRef,
   });
 
-
   useEffect(() => {
     if (!open) return;
     if (tab === "url") {
@@ -75,12 +74,18 @@ export function IconPicker({ icon, iconUrl, onChange }: IconPickerProps) {
 
   const q = query.toLowerCase().trim();
 
+  // A different tab is a different catalog: drop its results. A new query on the same
+  // tab keeps the old results on screen until the new ones arrive (no "Loading…" flash).
+  // biome-ignore lint/correctness/useExhaustiveDependencies: reset only when the tab or open state changes
+  useEffect(() => {
+    setResults(null);
+  }, [open, tab]);
+
   // Debounced daemon search for the active grid tab; a stale request is aborted.
   useEffect(() => {
     if (!open || tab === "url") return;
     const set: IconSet = tab === "brands" ? "si" : "lucide";
     const ctrl = new AbortController();
-    setResults(null);
     setFailed(false);
     const timer = setTimeout(
       () => {
@@ -110,8 +115,7 @@ export function IconPicker({ icon, iconUrl, onChange }: IconPickerProps) {
   const parsed = parseIcon(icon);
   const triggerLabel = parsed?.name ?? (iconUrl ? "Custom URL" : "Choose icon…");
 
-  const tabBtn =
-    `rounded-md px-2 py-0.5 font-medium text-[0.65rem] uppercase tracking-[0.16em] transition-colors ${focusRing}`;
+  const tabBtn = `rounded-md px-2 py-0.5 font-medium text-[0.65rem] uppercase tracking-[0.16em] transition-colors ${focusRing}`;
 
   return (
     <div ref={rootRef} className="flex flex-col gap-1.5">

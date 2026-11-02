@@ -8,12 +8,16 @@ import { TodoTile } from "@web/components/tiles/todo-tile";
 // ourselves — otherwise each render's rows pile up in the shared DOM.
 afterEach(cleanup);
 
-function renderWith(todos: TodoItem[], extraSettings: Record<string, unknown> = {}) {
+function renderWith(
+  todos: TodoItem[],
+  extraSettings: Record<string, unknown> = {},
+  sync?: TodosResponse["sync"],
+) {
   const queryClient = new QueryClient({
     // staleTime keeps the seeded snapshot from triggering a background fetch.
     defaultOptions: { queries: { retry: false, staleTime: Number.POSITIVE_INFINITY } },
   });
-  queryClient.setQueryData<TodosResponse>(["todos"], { todos });
+  queryClient.setQueryData<TodosResponse>(["todos"], { todos, sync });
   queryClient.setQueryData(["config"], { settings: extraSettings });
   render(
     <QueryClientProvider client={queryClient}>
@@ -54,7 +58,7 @@ test("surfaces sync state: a spinner while pending, an amber dot on error", () =
   renderWith([
     todo({ id: "a", title: "syncing", pending: true }),
     todo({ id: "b", title: "failed", pending: true, error: true, createdAt: 1 }),
-  ]);
+  ], {}, "reminders");
   expect(screen.getByLabelText("Syncing")).toBeTruthy();
   expect(screen.getByLabelText("Sync failed")).toBeTruthy();
 });
@@ -94,6 +98,56 @@ test("controls stay focusable while busy: aria-disabled, never disabled", async 
     await waitFor(() => expect(done.getAttribute("aria-disabled")).toBe("true"));
     expect(done.hasAttribute("disabled")).toBe(false);
     expect(document.activeElement).toBe(done);
+  } finally {
+    globalThis.fetch = origFetch;
+  }
+});
+
+// --- sync state, empty action, add flow ---
+
+test("no spinner or failure dot unless Apple Reminders sync is on", () => {
+  const items = [todo({ id: "a", title: "x", pending: true, error: true })];
+  renderWith(items, {}, "local");
+  expect(screen.queryByLabelText("Syncing")).toBeNull();
+  expect(screen.queryByLabelText("Sync failed")).toBeNull();
+  cleanup();
+  renderWith(items, {}, "unavailable");
+  expect(screen.queryByLabelText("Sync failed")).toBeNull();
+});
+
+test("local and unavailable sync show one quiet line", () => {
+  renderWith([], {}, "local");
+  expect(screen.getByText("Local only: Apple Reminders sync is off")).toBeTruthy();
+  cleanup();
+  renderWith([], {}, "unavailable");
+  expect(screen.getByText("Local only: Apple Reminders sync is unavailable")).toBeTruthy();
+  cleanup();
+  renderWith([], {}, "reminders");
+  expect(screen.queryByText(/Local only/)).toBeNull();
+});
+
+test("the empty state has an Add a to-do button that opens the form", () => {
+  renderWith([]);
+  fireEvent.click(screen.getByRole("button", { name: "Add a to-do" }));
+  expect(screen.getByLabelText("To-do title")).toBeTruthy();
+});
+
+test("after Enter adds an item, the input is cleared and keeps focus for the next one", async () => {
+  const origFetch = globalThis.fetch;
+  const bodies: unknown[] = [];
+  globalThis.fetch = ((_url: string, init?: RequestInit) => {
+    bodies.push(JSON.parse(String(init?.body)));
+    return Promise.resolve(new Response(JSON.stringify({ todos: [] }), { status: 200 }));
+  }) as unknown as typeof fetch;
+  try {
+    renderWith([]);
+    fireEvent.click(screen.getByLabelText("Add to-do"));
+    const input = screen.getByLabelText<HTMLInputElement>("To-do title");
+    fireEvent.change(input, { target: { value: "Call the dentist" } });
+    fireEvent.submit(input.closest("form") as HTMLFormElement);
+    await waitFor(() => expect(bodies).toEqual([{ title: "Call the dentist" }]));
+    expect(screen.getByLabelText<HTMLInputElement>("To-do title").value).toBe("");
+    expect(document.activeElement).toBe(screen.getByLabelText("To-do title"));
   } finally {
     globalThis.fetch = origFetch;
   }

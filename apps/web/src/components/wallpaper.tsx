@@ -7,6 +7,7 @@ import {
   scrimVars,
   writeCachedBackground,
 } from "@web/lib/backgrounds";
+import { useUiStore } from "@web/store/ui";
 import { type CSSProperties, useEffect, useState } from "react";
 
 /**
@@ -14,10 +15,12 @@ import { type CSSProperties, useEffect, useState } from "react";
  * colour, or selected image behind a scrim so the glass chrome stays legible
  * (DESIGN.md §2). An image shows only when mode is "image" AND a wallpaper is
  * selected; there is no first-image fallback. Before the config loads it paints
- * the cached choice (localStorage), else the default gradient.
+ * the cached choice (localStorage), else the default gradient. In the light theme
+ * `background.lightGradient` replaces `background.gradient` when it is set.
  */
 export function Wallpaper() {
   const config = useQuery({ queryKey: ["config"], queryFn: fetchConfig });
+  const theme = useUiStore((s) => s.theme);
 
   // Paint the cached choice until the config loads (no flash of the default on a new tab).
   const [cached] = useState(readCachedBackground);
@@ -33,14 +36,16 @@ export function Wallpaper() {
     if (loaded) writeCachedBackground({ background, wallpaper });
   }, [loaded, background, wallpaper]);
 
-  const base = background.mode === "color" ? background.color : GRADIENT_CSS[background.gradient];
+  // In the light theme, `lightGradient` (when set) replaces `gradient`.
+  const gradient = (theme === "light" && background.lightGradient) || background.gradient;
+  const base = background.mode === "color" ? background.color : GRADIENT_CSS[gradient];
 
   return (
     <div
       className="pointer-events-none fixed inset-0 -z-10 overflow-hidden"
       style={{ background: base }}
       data-background-mode={background.mode}
-      data-background-value={background.mode === "color" ? background.color : background.gradient}
+      data-background-value={background.mode === "color" ? background.color : gradient}
       aria-hidden
     >
       {image && (

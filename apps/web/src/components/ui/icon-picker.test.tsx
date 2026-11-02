@@ -87,13 +87,21 @@ test("Escape from outside the picker (mouse-opened) still closes only the picker
 
 test("the picker searches through the daemon endpoint and renders served SVG URLs", async () => {
   let picked: unknown = null;
-  render(<IconPicker onChange={(v) => { picked = v; }} />);
+  render(
+    <IconPicker
+      onChange={(v) => {
+        picked = v;
+      }}
+    />,
+  );
   fireEvent.click(screen.getByRole("button", { name: /Choose icon/ }));
 
   const brand = await screen.findByRole("button", { name: "GitHub" });
   expect(requests[0]).toStartWith("/api/icons/search?");
   expect(requests[0]).toContain("set=si");
-  expect(brand.querySelector("img")?.getAttribute("src")).toBe("/api/icons/v/l1.66.0-s16.24.1/si/github.svg");
+  expect(brand.querySelector("img")?.getAttribute("src")).toBe(
+    "/api/icons/v/l1.66.0-s16.24.1/si/github.svg",
+  );
 
   fireEvent.click(screen.getByRole("button", { name: "Icons" }));
   const lucide = await screen.findByRole("button", { name: "SkipForward" });
@@ -107,4 +115,45 @@ test("the picker searches through the daemon endpoint and renders served SVG URL
 
   fireEvent.click(await screen.findByRole("button", { name: "SkipForward" }));
   expect(picked).toEqual({ icon: "lucide:SkipForward", iconUrl: null });
+});
+
+test("typing keeps the old results on screen while the new search loads", async () => {
+  let release: (() => void) | null = null;
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
+    const q = new URL(String(input), "http://x").searchParams.get("q");
+    if (q === "git") {
+      await new Promise<void>((r) => {
+        release = r;
+      });
+      return Response.json({
+        results: [{ set: "si", name: "gitlab", title: "GitLab", hex: "fc6d26" }],
+      });
+    }
+    return Response.json({
+      results: [{ set: "si", name: "github", title: "GitHub", hex: "181717" }],
+    });
+  }) as typeof fetch;
+
+  renderPicker(() => {}, "");
+  fireEvent.click(screen.getByRole("button", { name: /Choose icon/ }));
+  await screen.findByRole("button", { name: "GitHub" });
+
+  fireEvent.change(screen.getByLabelText("Search brands"), { target: { value: "git" } });
+  await waitFor(() => expect(release).not.toBeNull());
+  // The new search is in flight: the old grid is still there and no loading text shows.
+  expect(screen.getByRole("button", { name: "GitHub" })).toBeTruthy();
+  expect(screen.queryByText("Loading…")).toBeNull();
+
+  (release as unknown as () => void)();
+  await screen.findByRole("button", { name: "GitLab" });
+  expect(screen.queryByRole("button", { name: "GitHub" })).toBeNull();
+});
+
+test("switching tab clears the grid so the other catalog never shows stale icons", async () => {
+  renderPicker(() => {}, "");
+  fireEvent.click(screen.getByRole("button", { name: /Choose icon/ }));
+  await screen.findByRole("button", { name: "GitHub" });
+  fireEvent.click(screen.getByRole("button", { name: "Icons" }));
+  expect(screen.queryByRole("button", { name: "GitHub" })).toBeNull();
+  await screen.findByRole("button", { name: "SkipForward" });
 });

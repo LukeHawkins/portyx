@@ -288,3 +288,9 @@ test("an invalid gateway URL shows validation text", () => {
   fireEvent.change(screen.getByLabelText("Base URL"), { target: { value: "not a url" } });
   expect(screen.getByText(/Enter a full URL/)).toBeTruthy();
 });
+
+test("the overlay slider announces a percentage, not the raw 0 to 2 value", () => {
+  renderDialog();
+  const slider = screen.getByLabelText("Overlay dimming");
+  expect(slider.getAttribute("aria-valuetext")).toBe("100%");
+});

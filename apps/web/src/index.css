@@ -330,8 +330,8 @@
    materialise smoothly while the slide continues (avoids the "flash" you get
    when both share the same aggressive ease-out). `backwards` holds opacity:0
    during the delay so tiles never pre-flash; deliberately *no* forwards fill, so
-   a tile's own resting opacity (e.g. Now Playing dimmed with no track) takes
-   over once the entrance ends. */
+   a tile's own resting opacity (e.g. a live tile dimmed while the daemon is
+   unreachable, `data-live="off"`) takes over once the entrance ends. */
 .tile-reveal:not(.is-revealed) {
   opacity: 0;
 }
@@ -393,6 +393,31 @@
   to   { opacity: 1; }
 }
 
+/* --- Daemon offline (calm, no alarm) -------------------------------------
+   While the SSE stream is down, the live tiles (services, Now Playing) dim, so
+   their last values do not read as current. The wrapper is `display: contents`,
+   so it never changes the grid. `.is-revealed` keeps the pre-reveal opacity: 0. */
+.live-wrap {
+  display: contents;
+}
+.live-wrap[data-live="off"] > .tile-reveal.is-revealed {
+  opacity: 0.45;
+  filter: saturate(0.6);
+}
+.live-wrap > .tile-reveal.is-revealed {
+  transition: opacity 400ms ease, filter 400ms ease;
+}
+
+/* "Reconnecting…" pill. The 1.5 s delay keeps a brief blip from flashing it. */
+.offline-pill {
+  animation: offline-pill-in 400ms ease 1.5s backwards;
+}
+
+@keyframes offline-pill-in {
+  from { opacity: 0; transform: translateY(-6px); }
+  to   { opacity: 1; transform: none; }
+}
+
 /* --- Native <dialog> (DESIGN.md §9) -------------------------------------
    Same entrance and backdrop as the older inline modals. The browser adds the
    -webkit- prefix to backdrop-filter, so only the standard property is written. */
@@ -410,6 +435,7 @@
   .tile-reveal.is-revealed,
   .tile-clock.is-revealed,
   .np-fade,
+  .offline-pill,
   .wallpaper-img,
   .portyx-dialog {
     animation: none;
@@ -418,6 +444,13 @@
      Same specificity as the rule above, later in the file, so it wins. */
   .tile-reveal:not(.is-revealed) {
     opacity: 1;
+  }
+}
+
+/* Reduce motion: the dim is a state change, not motion, but it must not fade. */
+@media (prefers-reduced-motion: reduce) {
+  .live-wrap > .tile-reveal.is-revealed {
+    transition: none;
   }
 }
 

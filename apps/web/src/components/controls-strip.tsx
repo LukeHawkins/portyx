@@ -109,9 +109,9 @@ function AboutModal({ onClose }: { onClose: () => void }) {
         </div>
 
         <p className="text-foreground/70 text-sm leading-relaxed">
-          A bespoke browser new-tab dashboard for macOS. Live localhost monitoring, custom
-          shortcuts, native Now Playing, weather, and a local LLM gateway. Built to feel like it
-          belongs on the machine.
+          A local new-tab dashboard for macOS. It shows your shortcuts, the localhost services that
+          are running, the weather and what is playing. Your settings and shortcuts are stored on
+          your Mac. The AI tools are optional.
         </p>
 
         <div className="flex items-center justify-between border-t border-border pt-5">

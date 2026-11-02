@@ -202,7 +202,10 @@ test("a config frame with a new wallpapers folder refreshes the wallpaper list",
   });
   FakeEventSource.last?.emit(
     "config",
-    JSON.stringify({ ...sampleConfig, settings: { ...sampleConfig.settings, wallpapersDir: "/b" } }),
+    JSON.stringify({
+      ...sampleConfig,
+      settings: { ...sampleConfig.settings, wallpapersDir: "/b" },
+    }),
   );
   expect(queryClient.getQueryState(["wallpapers"])?.isInvalidated).toBe(true);
 });
@@ -216,7 +219,10 @@ test("a config frame with the same wallpapers folder leaves the wallpaper list a
   });
   FakeEventSource.last?.emit(
     "config",
-    JSON.stringify({ ...sampleConfig, settings: { ...sampleConfig.settings, wallpapersDir: "/a" } }),
+    JSON.stringify({
+      ...sampleConfig,
+      settings: { ...sampleConfig.settings, wallpapersDir: "/a" },
+    }),
   );
   expect(queryClient.getQueryState(["wallpapers"])?.isInvalidated).toBe(false);
 });
@@ -235,4 +241,15 @@ test("a theme frame sets the link version, then removes it when the file is gone
   );
   FakeEventSource.last?.emit("theme", JSON.stringify({ ...base, exists: false, version: null }));
   expect(document.getElementById("portyx-user-theme")).toBeNull();
+});
+
+test("each stream open refreshes ai-status and health, so AI tools return after a daemon restart", () => {
+  mountHook();
+  queryClient.setQueryData(["ai-status"], { available: false });
+  queryClient.setQueryData(["health"], { warnings: [] });
+  FakeEventSource.last?.onerror?.();
+  expect(queryClient.getQueryState(["ai-status"])?.isInvalidated).toBe(false);
+  FakeEventSource.last?.onopen?.();
+  expect(queryClient.getQueryState(["ai-status"])?.isInvalidated).toBe(true);
+  expect(queryClient.getQueryState(["health"])?.isInvalidated).toBe(true);
 });

@@ -12,6 +12,7 @@ import { visibleShortcuts } from "@web/lib/utilities";
 import { cn } from "@web/lib/utils";
 import { Pin, X } from "lucide-react";
 import { type CSSProperties, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { focusRing } from "@web/components/ui/settings-primitives";
 
 /**
@@ -43,6 +44,13 @@ export function PinnedTile({ style, className }: { style?: CSSProperties; classN
   const dragId = useRef<string | null>(null);
   const [dragOverId, setDragOverId] = useState<string | null>(null);
   const [form, setForm] = useState<string | null>(null);
+  // The name label of the tile under the pointer or keyboard focus.
+  const [label, setLabel] = useState<{ id: string; name: string; x: number; y: number } | null>(null);
+
+  function showLabel(s: { id: string; name: string }, el: HTMLElement) {
+    const rect = el.getBoundingClientRect();
+    setLabel({ id: s.id, name: s.name, x: rect.left + rect.width / 2, y: rect.bottom + 8 });
+  }
 
   const editTarget = form ? pinned.find((s) => s.id === form) : undefined;
 
@@ -61,7 +69,7 @@ export function PinnedTile({ style, className }: { style?: CSSProperties; classN
         <TileHeader label="Quick Launch" icon={<Pin className="size-3.5" />} className="ql-header" />
         {pinned.length === 0 ? (
           <p className="py-2 text-muted-foreground/70 text-sm">
-            Pin a shortcut in the rail for quick launch
+            Nothing pinned yet. Tick “Pin to Quick Launch” when you add or edit a shortcut.
           </p>
         ) : (
           <div className="flex flex-wrap gap-3">
@@ -72,9 +80,14 @@ export function PinnedTile({ style, className }: { style?: CSSProperties; classN
  : `border-border ${editing ? "cursor-grab hover:border-accent/30 hover:bg-foreground/[0.07]" : "hover:border-accent/30 hover:bg-foreground/[0.07]"}`
               }`;
               return (
+              // biome-ignore lint/a11y/noStaticElementInteractions: hover and focus only show the name label; the button inside is the control
               <div
                 key={s.id}
                 className="relative"
+                onMouseEnter={(e) => showLabel(s, e.currentTarget)}
+                onMouseLeave={() => setLabel(null)}
+                onFocus={(e) => showLabel(s, e.currentTarget)}
+                onBlur={() => setLabel(null)}
                 draggable={editing}
                 onDragStart={() => {
                   dragId.current = s.id;
@@ -95,7 +108,6 @@ export function PinnedTile({ style, className }: { style?: CSSProperties; classN
                     {...anchorProps(s.id)}
                     tabIndex={tabIndex}
                     aria-label={`Launch ${s.name}`}
-                    title={s.name}
                     className={tileCls}
                   >
                     <ShortcutIcon shortcut={s} />
@@ -106,15 +118,14 @@ export function PinnedTile({ style, className }: { style?: CSSProperties; classN
                     onClick={() => {
                       if (editing) { setForm(s.id); return; }
                       if (launch.isPending || edit.isPending) return;
+                      if (s.kind === "url") return; // non-http(s) target: never navigate or record
                       void record(s.id);
                       if (s.kind === "utility") openModalById(s.target);
-                      else if (s.kind === "url") return; // non-http(s) target: never navigate
                       else launch.mutate(s.id);
                     }}
                     aria-disabled={editing ? false : launch.isPending || edit.isPending}
                     tabIndex={tabIndex}
                     aria-label={editing ? `Edit ${s.name}` : `Launch ${s.name}`}
-                    title={s.name}
                     className={`${tileCls} aria-disabled:opacity-50`}
                   >
                     <ShortcutIcon shortcut={s} />
@@ -141,16 +152,33 @@ export function PinnedTile({ style, className }: { style?: CSSProperties; classN
         )}
       </GlassCard>
 
+      {label && !editing && createPortal(
+        <div
+          aria-hidden
+          style={{
+            position: "fixed",
+            left: label.x,
+            top: label.y,
+            transform: "translateX(-50%)",
+            zIndex: 9999,
+            pointerEvents: "none",
+          }}
+          className="rounded-md border border-border bg-background/95 px-2 py-1 text-[0.7rem] text-foreground shadow-lg backdrop-blur-sm"
+        >
+          {label.name}
+        </div>,
+        document.body,
+      )}
+
       {editTarget && (
         <FormModal title={`Edit ${editTarget.name}`} onClose={() => setForm(null)} maxWidth="max-w-md">
           <ShortcutForm
             key={editTarget.id}
             shortcut={editTarget}
             busy={edit.isPending}
-            onSubmit={(input) => {
-              edit.mutate(() => updateShortcut(editTarget.id, input));
-              setForm(null);
-            }}
+            onSubmit={(input) =>
+              edit.mutateAsync(() => updateShortcut(editTarget.id, input)).then(() => setForm(null))
+            }
           />
         </FormModal>
       )}

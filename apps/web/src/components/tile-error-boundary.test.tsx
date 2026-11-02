@@ -1,5 +1,5 @@
 import { afterEach, expect, spyOn, test } from "bun:test";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { TileErrorBoundary } from "@web/components/tile-error-boundary";
 
 afterEach(cleanup);
@@ -34,4 +34,41 @@ test("a healthy tile renders its children untouched", () => {
   );
   expect(screen.getByText("fine")).toBeTruthy();
   expect(screen.queryByText("This tile failed")).toBeNull();
+});
+
+test("Retry re-renders the tile once the fault is gone", () => {
+  const err = spyOn(console, "error").mockImplementation(() => {});
+  let broken = true;
+  function Flaky() {
+    if (broken) throw new Error("bad");
+    return <p>recovered</p>;
+  }
+  render(
+    <TileErrorBoundary>
+      <Flaky />
+    </TileErrorBoundary>,
+  );
+  expect(screen.getByText("This tile failed")).toBeTruthy();
+  broken = false;
+  fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+  expect(screen.getByText("recovered")).toBeTruthy();
+  err.mockRestore();
+});
+
+test("a failed tile resets when its data changes", () => {
+  const err = spyOn(console, "error").mockImplementation(() => {});
+  function Show({ data }: { data: string }) {
+    if (data === "bad") throw new Error("crafted");
+    return <p>{`shows ${data}`}</p>;
+  }
+  const ui = (data: string) => (
+    <TileErrorBoundary resetKey={data}>
+      <Show data={data} />
+    </TileErrorBoundary>
+  );
+  const { rerender } = render(ui("bad"));
+  expect(screen.getByText("This tile failed")).toBeTruthy();
+  rerender(ui("good"));
+  expect(screen.getByText("shows good")).toBeTruthy();
+  err.mockRestore();
 });

@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { type HistoryEntry, isHttpUrl, type ShortcutView } from "@shared";
+import { type HistoryEntry, isHttpUrl, type ServiceStatus, type ShortcutView } from "@shared";
 import { nameContains, rankSearch, resolveSearch, sanitizeNeedle } from "./search";
 
 test("passes through inputs that already carry a scheme", () => {
@@ -13,7 +13,6 @@ test("passes through inputs that already carry a scheme", () => {
 test("treats bare hosts as URLs and prefixes https", () => {
   expect(resolveSearch("github.com")).toEqual({ kind: "url", url: "https://github.com" });
   expect(resolveSearch("example.co.uk/pricing").url).toBe("https://example.co.uk/pricing");
-  expect(resolveSearch("localhost:3000").url).toBe("https://localhost:3000");
   expect(resolveSearch("192.168.1.10:8080/admin").url).toBe("https://192.168.1.10:8080/admin");
 });
 
@@ -124,6 +123,7 @@ test("caps shortcuts at 6 and history at 4, ignoring shortcut-kind entries in hi
 test("an empty query returns nothing", () => {
   expect(rankSearch("", SHORTCUTS, [entry("search", "x", 0)], NOW)).toEqual({
     shortcuts: [],
+    services: [],
     history: [],
   });
   expect(rankSearch("   ", SHORTCUTS, [], NOW).shortcuts).toEqual([]);
@@ -173,4 +173,44 @@ test("only http(s) schemes navigate: every other scheme is a web search", () => 
     expect(r.url).toStartWith("https://www.google.com/search?q=");
   }
   expect(resolveSearch("HTTPS://Example.com").kind).toBe("url");
+});
+
+test("local hosts open over http, other bare hosts over https", () => {
+  expect(resolveSearch("localhost:3000").url).toBe("http://localhost:3000");
+  expect(resolveSearch("127.0.0.1:8080/x").url).toBe("http://127.0.0.1:8080/x");
+  expect(resolveSearch("printer.local").url).toBe("http://printer.local");
+  expect(resolveSearch("example.com").url).toBe("https://example.com");
+});
+
+test("an initials match finds a multi-word shortcut", () => {
+  const hn: ShortcutView = {
+    id: "hn",
+    kind: "url",
+    target: "https://news.ycombinator.com",
+    category: "Reading",
+    pinned: false,
+    name: "Hacker News",
+  };
+  expect(rankSearch("hn", [hn], [], NOW).shortcuts.map((s) => s.id)).toEqual(["hn"]);
+});
+
+test("running and pinned web services match by name and port, below shortcuts", () => {
+  const svc = (port: number, name: string, extra: Partial<ServiceStatus> = {}): ServiceStatus => ({
+    port,
+    name,
+    online: true,
+    pinned: false,
+    autoDiscovered: true,
+    http: true,
+    ...extra,
+  });
+  const services = [
+    svc(3000, "Vite dev"),
+    svc(5432, "Vite db", { http: false }),
+    svc(4000, "Vite old", { online: false }),
+    svc(4001, "Vite pinned", { online: false, pinned: true }),
+  ];
+  const r = rankSearch("vite", [], [], NOW, services);
+  expect(r.services.map((s) => s.port).sort()).toEqual([3000, 4001]);
+  expect(rankSearch("3000", [], [], NOW, services).services.map((s) => s.port)).toEqual([3000]);
 });

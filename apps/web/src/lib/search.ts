@@ -1,5 +1,5 @@
 import uFuzzy from "@leeoniya/ufuzzy";
-import type { HistoryEntry, HistoryKind, ShortcutView } from "@shared";
+import type { HistoryEntry, HistoryKind, ServiceStatus, ShortcutView } from "@shared";
 import { frecency, isHttpUrl } from "@shared";
 
 /**
@@ -45,12 +45,24 @@ function looksLikeUrl(input: string): boolean {
   return /^[a-z]{2,}$/i.test(labels[labels.length - 1]);
 }
 
+/**
+ * Local hosts (`localhost`, `127.x.x.x`, `*.local`) rarely serve TLS, so a bare entry
+ * opens over `http://`.
+ */
+function isLocalHost(input: string): boolean {
+  const host = input.split("/")[0].split(":")[0].toLowerCase();
+  return host === "localhost" || /^127(\.\d{1,3}){3}$/.test(host) || host.endsWith(".local");
+}
+
 /** Resolve raw search-bar input to a navigation target. */
 export function resolveSearch(raw: string): SearchResolution {
   const input = raw.trim();
 
   if (SCHEME.test(input) && isHttpUrl(input)) return { kind: "url", url: input };
-  if (looksLikeUrl(input)) return { kind: "url", url: `https://${input}` };
+  if (looksLikeUrl(input)) {
+    const scheme = isLocalHost(input) ? "http" : "https";
+    return { kind: "url", url: `${scheme}://${input}` };
+  }
 
   return { kind: "query", url: googleSearchUrl(input) };
 }
@@ -69,9 +81,25 @@ export interface HistoryResult {
   value: string;
 }
 
+export const MAX_SERVICE_RESULTS = 4;
+
 export interface SearchResults {
   shortcuts: ShortcutView[];
+  /** Running or pinned localhost web services, listed below shortcuts. */
+  services: ServiceStatus[];
   history: HistoryResult[];
+}
+
+/** First letter of each word, lowercased ("Hacker News" gives "hn"). Empty for one word. */
+export function initialsOf(name: string): string {
+  const words = name.split(/[\s/._-]+/).filter(Boolean);
+  if (words.length < 2) return "";
+  return words.map((w) => w.charAt(0)).join("").toLowerCase();
+}
+
+/** The URL a service opens: always `http://localhost:<port>`. */
+export function serviceUrl(service: ServiceStatus): string {
+  return `http://localhost:${service.port}`;
 }
 
 /** One-error typo tolerance per term (uFuzzy intraMode 1). */
@@ -153,9 +181,10 @@ export function rankSearch(
   shortcuts: ShortcutView[],
   history: HistoryEntry[],
   now: number,
+  services: ServiceStatus[] = [],
 ): SearchResults {
   const needle = sanitizeNeedle(query);
-  if (!needle) return { shortcuts: [], history: [] };
+  if (!needle) return { shortcuts: [], services: [], history: [] };
 
   const shortcutUse = new Map<string, HistoryEntry>();
   for (const e of history) if (e.kind === "shortcut") shortcutUse.set(e.value, e);
@@ -163,8 +192,9 @@ export function rankSearch(
   const matchedShortcuts = rankMatches(
     needle,
     shortcuts,
-    (s) => `${s.name} ${s.kind === "url" ? (hostOf(s.target) ?? "") : ""} ${s.category}`,
-    (s) => s.name,
+    (s) =>
+      `${s.name} ${initialsOf(s.name)} ${s.kind === "url" ? (hostOf(s.target) ?? "") : ""} ${s.category}`,
+    (s) => `${s.name} ${initialsOf(s.name)}`,
     (s) => {
       const use = shortcutUse.get(s.id);
       return use ? frecency(use, now) : 0;
@@ -179,6 +209,17 @@ export function rankSearch(
     const host = hostOf(s.target);
     if (host) hosts.add(host);
   }
+  // Only running web services (or pinned ones), and not ones a shortcut already opens.
+  const matchedServices = rankMatches(
+    needle,
+    services.filter(
+      (s) => ((s.online && s.http !== false) || s.pinned) && !targets.has(bareUrl(serviceUrl(s))),
+    ),
+    (s) => `${s.name} localhost:${s.port} ${s.group ?? ""}`,
+    (s) => s.name,
+    () => 0,
+  ).slice(0, MAX_SERVICE_RESULTS);
+
   const candidates = history.filter((e) => {
     if (e.kind === "search") return true;
     if (e.kind !== "url" || !isHttpUrl(e.value)) return false;
@@ -197,5 +238,5 @@ export function rankSearch(
     .slice(0, MAX_HISTORY_RESULTS)
     .map((e): HistoryResult => ({ kind: e.kind === "url" ? "url" : "search", value: e.value }));
 
-  return { shortcuts: matchedShortcuts, history: matchedHistory };
+  return { shortcuts: matchedShortcuts, services: matchedServices, history: matchedHistory };
 }

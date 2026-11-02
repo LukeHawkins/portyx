@@ -18,8 +18,8 @@ import { useEffect } from "react";
  * Subscribe to the daemon's `/api/events` SSE channel and fold pushed state into
  * the TanStack Query cache, so the dashboard updates live without polling. The
  * daemon emits the current config + services on connect (and on every change),
- * which lands under the same query keys the widgets read. Mount once, at the app
- * root.
+ * which lands under the same query keys the widgets read. Mount once, through
+ * `<DaemonSync />` (a sibling of the page, so config changes do not re-render it).
  *
  * The connection is held **only while the tab is visible**. The daemon stops
  * every monitor once its last SSE client disconnects, so closing the stream when
@@ -101,7 +101,13 @@ export function useDaemonEvents(): void {
 
       // Track connection state for the offline indicator. EventSource reconnects
       // on its own after an error; `onopen` fires again on a successful reconnect.
-      es.onopen = () => setConnected(true);
+      // Each (re)open also refreshes what the daemon can change while the stream was down:
+      // the AI status (tools appear once it is back) and the health warnings.
+      es.onopen = () => {
+        setConnected(true);
+        void queryClient.invalidateQueries({ queryKey: ["ai-status"] });
+        void queryClient.invalidateQueries({ queryKey: ["health"] });
+      };
       es.onerror = () => setConnected(false);
     };
 

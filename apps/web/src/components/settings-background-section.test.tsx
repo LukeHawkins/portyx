@@ -3,6 +3,7 @@ import { DEFAULT_BACKGROUND, type PortyxConfig, type WallpaperListResponse } fro
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { BackgroundSection, imageEmptyState } from "@web/components/settings-background-section";
+import { useUiStore } from "@web/store/ui";
 
 afterEach(cleanup);
 
@@ -81,7 +82,7 @@ test("choosing a thumbnail saves the image and switches to image mode", () => {
 test("gradient mode shows a named swatch per preset and saves the choice", () => {
   const patches = renderSection("gradient", { dir: null, wallpapers: [], error: null });
   fireEvent.click(screen.getByLabelText("Dusk gradient"));
-  expect(patches).toEqual([{ background: { gradient: "dusk" } }]);
+  expect(patches).toEqual([{ background: { gradient: "dusk", lightGradient: null } }]);
 });
 
 test("Choose… saves the chosen folder and clears the selected image", async () => {
@@ -147,4 +148,78 @@ test("blur saves a pending custom colour at once", () => {
   fireEvent.change(input, { target: { value: "#abcdef" } });
   fireEvent.blur(input);
   expect(patches).toEqual([{ background: { color: "#abcdef" } }]);
+});
+
+function renderWith(settings: Record<string, unknown>, list: WallpaperListResponse) {
+  const qc = new QueryClient({
+    defaultOptions: { queries: { retry: false, staleTime: Number.POSITIVE_INFINITY } },
+  });
+  qc.setQueryData(["wallpapers"], list);
+  render(
+    <QueryClientProvider client={qc}>
+      <BackgroundSection
+        configData={{ services: [], shortcuts: [], settings } as unknown as PortyxConfig}
+        onPatch={() => {}}
+        pending={false}
+      />
+    </QueryClientProvider>,
+  );
+}
+
+test("colour mode shows the current colour as selected, even when it is not a preset", () => {
+  renderWith(
+    { background: { ...DEFAULT_BACKGROUND, mode: "color" } },
+    { dir: null, wallpapers: [], error: null },
+  );
+  expect(screen.getByText(/Custom \(selected: #0b0d12\)/)).toBeTruthy();
+  cleanup();
+  renderWith(
+    { background: { ...DEFAULT_BACKGROUND, mode: "color", color: "#1c3560" } },
+    { dir: null, wallpapers: [], error: null },
+  );
+  expect(screen.getByLabelText("Navy colour").getAttribute("aria-pressed")).toBe("true");
+  expect(screen.queryByText(/selected:/)).toBeNull();
+});
+
+test("image mode with no image picked says Pick an image below", () => {
+  renderWith(
+    { background: { ...DEFAULT_BACKGROUND, mode: "image" }, wallpapersDir: "/p", wallpaper: null },
+    { dir: "/p", wallpapers: ["a.jpg"], error: null },
+  );
+  expect(screen.getByText("Pick an image below")).toBeTruthy();
+  expect(screen.queryByText("Pick your image folder again")).toBeNull();
+});
+
+test("image mode with no image folder (after an import or restore) says Pick your image folder again", () => {
+  renderWith(
+    { background: { ...DEFAULT_BACKGROUND, mode: "image" }, wallpapersDir: null, wallpaper: null },
+    { dir: null, wallpapers: [], error: null },
+  );
+  expect(screen.getByText("Pick your image folder again")).toBeTruthy();
+  // The user clicks Image here: it is no longer a restored config, so the notice goes.
+  fireEvent.click(screen.getByRole("button", { name: "Image" }));
+  expect(screen.queryByText("Pick your image folder again")).toBeNull();
+});
+
+test("the selected swatch check mark is white on a dark disc, so both themes show it", () => {
+  const patches = renderSection("gradient", { dir: null, wallpapers: [], error: null });
+  expect(patches).toEqual([]);
+  const mark = screen.getByLabelText("Midnight gradient").querySelector("span");
+  expect(mark?.className).toContain("bg-black/60");
+  expect(mark?.className).toContain("text-white");
+  expect(screen.getByLabelText("Dusk gradient").querySelector("span")).toBeNull();
+});
+
+test("in the light theme the swatch for lightGradient is the selected one", () => {
+  useUiStore.setState({ theme: "light" });
+  try {
+    renderWith(
+      { background: { ...DEFAULT_BACKGROUND, lightGradient: "mist" } },
+      { dir: null, wallpapers: [], error: null },
+    );
+    expect(screen.getByLabelText("Mist gradient").getAttribute("aria-pressed")).toBe("true");
+    expect(screen.getByLabelText("Midnight gradient").getAttribute("aria-pressed")).toBe("false");
+  } finally {
+    useUiStore.setState({ theme: "dark" });
+  }
 });

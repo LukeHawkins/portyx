@@ -1,5 +1,5 @@
 import { afterAll, afterEach, beforeAll, beforeEach, expect, mock, test } from "bun:test";
-import { DEFAULT_TAB_PRIORITY } from "@shared";
+import { DEFAULT_TAB_PRIORITY, TAB_TARGETS } from "@shared";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { KeyboardSection } from "@web/components/settings-keyboard-section";
@@ -134,4 +134,44 @@ test("buttons stay enabled (focusable) while a save is pending", async () => {
   expect(remove.hasAttribute("disabled")).toBe(false);
   expect(document.activeElement).toBe(remove);
   await waitFor(() => expect(patches()).toHaveLength(1));
+});
+
+test("after Remove, focus moves to the next row's Remove button", async () => {
+  setup(["search", "quick-launch", "shortcuts"]);
+  btn("Remove Quick Launch").focus();
+  fireEvent.click(btn("Remove Quick Launch"));
+  await waitFor(() =>
+    expect(document.activeElement?.getAttribute("aria-label")).toBe("Remove Shortcuts"),
+  );
+});
+
+test("after Remove of the last row, focus moves to the previous row", async () => {
+  setup(["search", "quick-launch", "shortcuts"]);
+  btn("Remove Shortcuts").focus();
+  fireEvent.click(btn("Remove Shortcuts"));
+  await waitFor(() =>
+    expect(document.activeElement?.getAttribute("aria-label")).toBe("Remove Quick Launch"),
+  );
+});
+
+test("after Remove of the only row, focus moves to the Add control", async () => {
+  setup(["search"]);
+  btn("Remove Search").focus();
+  fireEvent.click(btn("Remove Search"));
+  await waitFor(() => expect(document.activeElement?.getAttribute("aria-label")).toBe("Add area"));
+});
+
+test("an Add that uses the last option moves focus to the added row", async () => {
+  const all = [...TAB_TARGETS];
+  const last = all[all.length - 1] as string;
+  setup(all.slice(0, -1));
+  screen.getByLabelText("Add area").focus();
+  fireEvent.change(screen.getByLabelText("Add area"), { target: { value: last } });
+  await waitFor(() => expect(screen.queryByLabelText("Add area")).toBeNull());
+  const remove = screen
+    .getAllByRole("button")
+    .find((b) => b.getAttribute("aria-label")?.startsWith("Remove"));
+  expect(remove).toBeTruthy();
+  const rows = screen.getAllByRole("listitem");
+  expect(rows[rows.length - 1]?.contains(document.activeElement)).toBe(true);
 });

@@ -12,7 +12,16 @@ import {
 import { useTabIndex } from "@web/lib/use-tab-index";
 import { cn } from "@web/lib/utils";
 import { Check, ChevronRight, Folder, Pencil, Pin, PinOff, Plus, Server } from "lucide-react";
-import { type CSSProperties, type FormEvent, useEffect, useRef, useState } from "react";
+import {
+  type CSSProperties,
+  type FormEvent,
+  memo,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { focusRing } from "@web/components/ui/settings-primitives";
 
 /**
@@ -21,13 +30,38 @@ import { focusRing } from "@web/components/ui/settings-primitives";
  * dot · name · `:port` · ONLINE/OFFLINE; offline rows are dimmed, not hidden.
  * Hover reveals pin / rename / group / unpin; the header `+` pins a service by port.
  * Services sharing a `group` are collapsed into an accordion, hidden by default.
+ * By default only web servers (ports that answered HTTP) and pinned services show;
+ * "Show all ports" lists the rest, and the choice is kept in `localStorage`.
  */
+export const SHOW_ALL_PORTS_KEY = "portyx.showAllPorts";
+
+function readShowAll(): boolean {
+  try {
+    return localStorage.getItem(SHOW_ALL_PORTS_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
 export function ServicesTile({ style, className }: { style?: CSSProperties; className?: string }) {
   const tabIndex = useTabIndex("services");
   const queryClient = useQueryClient();
   const query = useQuery({ queryKey: ["services"], queryFn: fetchServices });
-  const services = query.data?.services ?? [];
+  const allServices = query.data?.services ?? [];
+  const [showAll, setShowAll] = useState(readShowAll);
+  const services = showAll ? allServices : allServices.filter((s) => s.http !== false || s.pinned);
+  const hiddenCount = allServices.length - services.length;
   const online = services.filter((s) => s.online).length;
+
+  function toggleShowAll() {
+    const next = !showAll;
+    setShowAll(next);
+    try {
+      localStorage.setItem(SHOW_ALL_PORTS_KEY, next ? "1" : "0");
+    } catch {
+      // Storage is blocked: the choice lasts for this page only.
+    }
+  }
 
   const mutation = useMutation({
     mutationFn: (action: () => Promise<ServicesResponse>) => action(),
@@ -47,14 +81,27 @@ export function ServicesTile({ style, className }: { style?: CSSProperties; clas
     });
   }
 
+  // Stable callbacks (keyed by port) so memoised rows skip re-rendering on every SSE event.
+  const { mutate } = mutation;
+  const onPin = useCallback((port: number) => mutate(() => pinService(port)), [mutate]);
+  const onUnpin = useCallback((port: number) => mutate(() => unpinService(port)), [mutate]);
+  const onRename = useCallback(
+    (port: number, name: string | null) => mutate(() => renameService(port, name)),
+    [mutate],
+  );
+  const onGroup = useCallback(
+    (port: number, group: string | null) => mutate(() => groupService(port, group)),
+    [mutate],
+  );
+  const busy = mutation.isPending;
   const rowProps = (service: ServiceStatus) => ({
     service,
-    busy: mutation.isPending,
+    busy,
     existingGroups,
-    onPin: () => mutation.mutate(() => pinService(service.port)),
-    onUnpin: () => mutation.mutate(() => unpinService(service.port)),
-    onRename: (name: string | null) => mutation.mutate(() => renameService(service.port, name)),
-    onGroup: (group: string | null) => mutation.mutate(() => groupService(service.port, group)),
+    onPin,
+    onUnpin,
+    onRename,
+    onGroup,
   });
 
   // Partition into named groups (shown first) then ungrouped, preserving daemon sort order.
@@ -68,7 +115,9 @@ export function ServicesTile({ style, className }: { style?: CSSProperties; clas
       ungrouped.push(s);
     }
   }
-  const existingGroups = [...groups.keys()];
+  const groupsKey = [...groups.keys()].join("\u0000");
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the joined key is the stable identity of the list
+  const existingGroups = useMemo(() => (groupsKey ? groupsKey.split("\u0000") : []), [groupsKey]);
 
   return (
     <>
@@ -100,7 +149,13 @@ export function ServicesTile({ style, className }: { style?: CSSProperties; clas
           ) : query.isLoading ? (
             <Skeleton />
           ) : services.length === 0 ? (
-            <Empty text="Nothing listening. Start something on localhost" />
+            <Empty
+              text={
+                hiddenCount > 0
+                  ? "No web servers running. Other ports are hidden"
+                  : "Nothing listening. Start something on localhost"
+              }
+            />
           ) : (
             <>
               {[...groups.entries()].map(([name, members]) => (
@@ -117,6 +172,17 @@ export function ServicesTile({ style, className }: { style?: CSSProperties; clas
                 <ServiceRow key={service.port} {...rowProps(service)} />
               ))}
             </>
+          )}
+          {(hiddenCount > 0 || showAll) && (
+            <button
+              type="button"
+              tabIndex={tabIndex}
+              onClick={toggleShowAll}
+              aria-pressed={showAll}
+              className={`mt-2 self-start rounded-md px-1 py-0.5 text-muted-foreground/70 text-xs transition-colors hover:text-foreground ${focusRing}`}
+            >
+              {showAll ? "Show web servers only" : "Show all ports"}
+            </button>
           )}
         </div>
       </GlassCard>
@@ -183,15 +249,15 @@ interface ServiceRowProps {
   service: ServiceStatus;
   busy: boolean;
   existingGroups: string[];
-  onPin: () => void;
-  onUnpin: () => void;
-  onRename: (name: string | null) => void;
-  onGroup: (group: string | null) => void;
+  onPin: (port: number) => void;
+  onUnpin: (port: number) => void;
+  onRename: (port: number, name: string | null) => void;
+  onGroup: (port: number, group: string | null) => void;
 }
 
 type EditMode = "name" | "group" | null;
 
-function ServiceRow({ service, busy, existingGroups, onPin, onUnpin, onRename, onGroup }: ServiceRowProps) {
+export const ServiceRow = memo(function ServiceRow({ service, busy, existingGroups, onPin, onUnpin, onRename, onGroup }: ServiceRowProps) {
   const tabIndex = useTabIndex("services");
   const [mode, setMode] = useState<EditMode>(null);
   const [draft, setDraft] = useState("");
@@ -210,10 +276,10 @@ function ServiceRow({ service, busy, existingGroups, onPin, onUnpin, onRename, o
     event.preventDefault();
     const trimmed = draft.trim();
     if (mode === "name") {
-      if (trimmed && trimmed !== service.name) onRename(trimmed);
+      if (trimmed && trimmed !== service.name) onRename(service.port, trimmed);
     } else if (mode === "group") {
       const next = trimmed || null;
-      if (next !== (service.group ?? null)) onGroup(next);
+      if (next !== (service.group ?? null)) onGroup(service.port, next);
     }
     setMode(null);
   }
@@ -268,6 +334,7 @@ function ServiceRow({ service, busy, existingGroups, onPin, onUnpin, onRename, o
             target="_blank"
             rel="noopener noreferrer"
             tabIndex={tabIndex}
+            aria-label={`Open ${service.name} (port ${service.port})`}
             className="font-mono text-muted-foreground/70 text-xs transition-colors hover:text-foreground"
             onClick={(e) => e.stopPropagation()}
           >
@@ -276,10 +343,11 @@ function ServiceRow({ service, busy, existingGroups, onPin, onUnpin, onRename, o
 
           <span className="ml-auto flex items-center gap-1.5">
             <RowActions
+              name={service.name}
               pinned={service.pinned}
               busy={busy}
-              onPin={onPin}
-              onUnpin={onUnpin}
+              onPin={() => onPin(service.port)}
+              onUnpin={() => onUnpin(service.port)}
               onEdit={() => enterEdit("name")}
               onEditGroup={() => enterEdit("group")}
             />
@@ -291,10 +359,11 @@ function ServiceRow({ service, busy, existingGroups, onPin, onUnpin, onRename, o
       )}
     </div>
   );
-}
+});
 
 /** Hover-revealed per-row controls: pin / rename / group / unpin. */
 function RowActions({
+  name,
   pinned,
   busy,
   onPin,
@@ -302,6 +371,7 @@ function RowActions({
   onEdit,
   onEditGroup,
 }: {
+  name: string;
   pinned: boolean;
   busy: boolean;
   onPin: () => void;
@@ -323,7 +393,7 @@ function RowActions({
               if (!busy) onEdit();
             }}
             aria-disabled={busy}
-            aria-label="Rename"
+            aria-label={`Rename ${name}`}
             className={iconButton}
           >
             <Pencil className="size-3" />
@@ -335,7 +405,7 @@ function RowActions({
               if (!busy) onEditGroup();
             }}
             aria-disabled={busy}
-            aria-label="Set group"
+            aria-label={`Set group for ${name}`}
             className={iconButton}
           >
             <Folder className="size-3" />
@@ -347,7 +417,7 @@ function RowActions({
               if (!busy) onUnpin();
             }}
             aria-disabled={busy}
-            aria-label="Unpin"
+            aria-label={`Unpin ${name}`}
             className={iconButton}
           >
             <PinOff className="size-3" />
@@ -361,7 +431,7 @@ function RowActions({
             if (!busy) onPin();
           }}
           aria-disabled={busy}
-          aria-label="Pin"
+          aria-label={`Pin ${name}`}
           className={iconButton}
         >
           <Pin className="size-3" />
@@ -389,10 +459,15 @@ function StatusDot({ online }: { online: boolean }) {
 function AddServiceForm({ onSubmit }: { onSubmit: (port: number, name?: string) => void }) {
   const [port, setPort] = useState("");
   const [name, setName] = useState("");
+  const [error, setError] = useState<string | null>(null);
   function submit(event: FormEvent) {
     event.preventDefault();
     const parsed = Number(port);
-    if (!Number.isInteger(parsed) || parsed < 1 || parsed > 65535) return;
+    if (port.trim() === "" || !Number.isInteger(parsed) || parsed < 1 || parsed > 65535) {
+      setError("Enter a port number from 1 to 65535");
+      return;
+    }
+    setError(null);
     onSubmit(parsed, name.trim() || undefined);
   }
 
@@ -405,6 +480,7 @@ function AddServiceForm({ onSubmit }: { onSubmit: (port: number, name?: string) 
           data-autofocus
           value={port}
           onChange={(e) => setPort(e.target.value)}
+          aria-invalid={error ? true : undefined}
           inputMode="numeric"
           placeholder="Port"
           aria-label="Port"
@@ -418,6 +494,11 @@ function AddServiceForm({ onSubmit }: { onSubmit: (port: number, name?: string) 
           className={`${field} min-w-0 flex-1`}
         />
       </div>
+      {error && (
+        <p role="alert" className="text-destructive text-xs">
+          {error}
+        </p>
+      )}
       <button
         type="submit"
         className={`rounded-lg bg-accent/90 px-3 py-2 font-medium text-accent-foreground text-sm transition-colors hover:bg-accent ${focusRing}`}

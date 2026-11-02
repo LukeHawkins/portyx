@@ -1,8 +1,8 @@
+import { useQuery } from "@tanstack/react-query";
 import { useClock } from "@web/hooks/use-clock";
 import { fetchConfig } from "@web/lib/api";
 import { formatClock, formatDate, greetingFor } from "@web/lib/datetime";
 import { useUiStore } from "@web/store/ui";
-import { useQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 
 const TWO_PI = Math.PI * 2;
@@ -34,11 +34,13 @@ const TICKS = Array.from({ length: 60 }, (_, i) => {
   return { ox, oy, ix, iy, major };
 });
 
-/** Current elapsed seconds (0–60) from the real clock, sub-millisecond precision. */
-function nowSeconds(): number {
-  const n = new Date();
-  return n.getSeconds() + n.getMilliseconds() / 1000;
+/** Epoch time in seconds, with sub-millisecond precision. */
+function epochSeconds(): number {
+  return Date.now() / 1000;
 }
+
+/** The hand moves once a second; a CSS transition of the same length makes it glide. */
+const SWEEP_STEP_MS = 1000;
 
 /** Tracks `prefers-reduced-motion: reduce`, live: reacts to OS setting changes. */
 function useReducedMotion(): boolean {
@@ -61,9 +63,11 @@ function useReducedMotion(): boolean {
  * a blurred second-hand glow that traces the card edge (DESIGN.md §6).
  *
  * Two SVG layers with preserveAspectRatio="none" so marks and hand warp to
- * match the card's actual shape. The hand moves via a rAF loop with direct DOM
- * mutation (transform only) — no React re-renders. rAF auto-pauses when the tab
- * is hidden, and the per-frame JS cost is negligible (trig + one style assignment).
+ * match the card's actual shape. The hand is set once a second by direct DOM
+ * mutation (transform only, no React re-renders), aimed one second ahead, and a
+ * 1 s linear CSS transition glides it there. That is one style write per second,
+ * not 60, so a visible tab no longer pays for a per-frame style recalculation.
+ * Reduced motion renders no hand at all (the tick ring stays).
  */
 export function ClockSweep() {
   const show = useUiStore((s) => s.showClockSweep);
@@ -73,7 +77,7 @@ export function ClockSweep() {
 
   useEffect(() => {
     const el = handRef.current;
-    // Reduced motion: no rAF loop. The hand is not rendered; the tick ring stays.
+    // Reduced motion: no timer. The hand is not rendered; the tick ring stays.
     if (!el || !show || reduced) return;
     // The wrapper div (absolute inset-0) is the containing block for `width: 100%`.
     const wrapper = el.parentElement;
@@ -91,31 +95,46 @@ export function ClockSweep() {
     });
     ro.observe(wrapper);
 
-    // Position the hand for the current second.
-    const draw = () => {
-      const angle = (nowSeconds() / 60) * TWO_PI;
+    // The rotation grows without wrapping (past 360 deg), so the transition never
+    // spins back across 12 o'clock. `firstMinute` anchors it near zero.
+    const firstMinute = Math.floor(epochSeconds() / 60);
+
+    // Aim the hand at where the clock will be `ahead` seconds from now.
+    const draw = (ahead: number) => {
+      const t = epochSeconds() + ahead;
+      const minutes = t / 60;
+      const turn = (minutes - firstMinute) * 360;
+      const angle = (minutes % 1) * TWO_PI;
       const s = Math.sin(angle);
       const c = Math.cos(angle);
       // Distance from centre to the rectangular perimeter at this angle (CSS px).
       const tx = Math.abs(s) > 1e-9 ? W / 2 / Math.abs(s) : Infinity;
       const ty = Math.abs(c) > 1e-9 ? H / 2 / Math.abs(c) : Infinity;
-      const t = Math.min(tx, ty);
-      // rotate() maps 0° → 12-o'clock by offsetting −90° from the div's natural
-      // right-pointing orientation. scaleX shrinks width:100% to exactly t px.
-      // Only `transform` changes → compositor-only, no repaint, no residue.
-      el.style.transform = `rotate(${(angle * 180) / Math.PI - 90}deg) scaleX(${t / W})`;
+      const reach = Math.min(tx, ty);
+      // rotate() maps 0 deg to 12 o'clock by offsetting -90 deg from the div's natural
+      // right-pointing orientation. scaleX shrinks width:100% to exactly `reach` px.
+      el.style.transform = `rotate(${turn - 90}deg) scaleX(${reach / W})`;
     };
 
-    // rAF loop: compositor-only (transform only), so JS cost per frame is a few
-    // microseconds. rAF auto-pauses when the tab is hidden.
-    let raf: number;
-    const loop = () => {
-      draw();
-      raf = requestAnimationFrame(loop);
+    // Jump to the current position with no transition, then glide one step ahead.
+    const snap = () => {
+      el.style.transition = "none";
+      draw(0);
+      void el.offsetWidth; // commit the jump before the transition is switched back on
+      el.style.transition = `transform ${SWEEP_STEP_MS}ms linear`;
+      draw(SWEEP_STEP_MS / 1000);
     };
-    raf = requestAnimationFrame(loop);
+    snap();
+
+    const id = setInterval(() => draw(SWEEP_STEP_MS / 1000), SWEEP_STEP_MS);
+    // A background tab throttles timers: land on the true position when it returns.
+    const onVisible = () => {
+      if (!document.hidden) snap();
+    };
+    document.addEventListener("visibilitychange", onVisible);
     return () => {
-      cancelAnimationFrame(raf);
+      clearInterval(id);
+      document.removeEventListener("visibilitychange", onVisible);
       ro.disconnect();
     };
   }, [show, reduced]);
@@ -154,7 +173,7 @@ export function ClockSweep() {
         CSS filter:blur() can spread beyond the element into the card interior,
         unlike canvas which clips blur at the bitmap edge — so the glow is full
         and soft. The parent overflow:hidden contains it at the card boundary.
-        Only `transform` updates each frame, so there's no repaint and no residue.
+        Only `transform` changes, once a second, so there's no repaint and no residue.
       */}
       {!reduced && (
         <div

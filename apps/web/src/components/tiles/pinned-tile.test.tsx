@@ -48,7 +48,7 @@ test("invites pinning when nothing is pinned", () => {
   renderWith([
     { id: "b", kind: "app", target: "Slack", category: "Work", pinned: false, name: "Slack" },
   ]);
-  expect(screen.getByText(/Pin a shortcut/)).toBeTruthy();
+  expect(screen.getByText(/Pin to Quick Launch/)).toBeTruthy();
 });
 
 // --- history recording ---
@@ -158,4 +158,39 @@ test("a pinned Lucide icon renders as a daemon-served mask", () => {
   expect(
     screen.getByLabelText("Launch Slack").querySelector("[data-icon-mask]")?.getAttribute("data-icon-mask"),
   ).toBe("/api/icons/v/l1.66.0-s16.24.1/lucide/Pin.svg");
+});
+
+test("each pinned tile shows its name on hover and on keyboard focus", () => {
+  renderWith([
+    { id: "a", kind: "app", target: "Slack", category: "Work", pinned: true, name: "Slack" },
+  ]);
+  const tile = screen.getByLabelText("Launch Slack");
+  expect(screen.queryByText("Slack")).toBeNull();
+  fireEvent.focus(tile);
+  expect(screen.getByText("Slack")).toBeTruthy();
+  fireEvent.blur(tile);
+  expect(screen.queryByText("Slack")).toBeNull();
+  fireEvent.mouseEnter(tile.parentElement as HTMLElement);
+  expect(screen.getByText("Slack")).toBeTruthy();
+  fireEvent.mouseLeave(tile.parentElement as HTMLElement);
+  expect(screen.queryByText("Slack")).toBeNull();
+});
+
+test("a pinned url shortcut with a non-http target records nothing", async () => {
+  const origFetch = globalThis.fetch;
+  const posts: string[] = [];
+  globalThis.fetch = mock((url: string, init?: RequestInit) => {
+    if (init?.method === "POST") posts.push(String(url));
+    return Promise.resolve(new Response(null, { status: 204 }));
+  }) as unknown as typeof fetch;
+  try {
+    renderWith([
+      { id: "x", kind: "url", target: "javascript:alert(1)", category: "X", pinned: true, name: "Bad" },
+    ]);
+    fireEvent.click(screen.getByLabelText("Launch Bad"));
+    await Promise.resolve();
+    expect(posts).toEqual([]);
+  } finally {
+    globalThis.fetch = origFetch;
+  }
 });
