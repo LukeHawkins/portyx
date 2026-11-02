@@ -13,7 +13,7 @@
 | [`ARCHITECTURE.md`](ARCHITECTURE.md) | System shape, data flow, module map. |
 | [`STACK.md`](STACK.md) | Every technology choice and *why* (plus what was rejected). |
 | [`DESIGN.md`](DESIGN.md) | Visual language and art direction. Read for any UI work. |
-| [`DEVOPS.md`](DEVOPS.md) | macOS launchd agents, Caddy, the LLM gateway. Read for anything infra. |
+| [`DEVOPS.md`](DEVOPS.md) | macOS launchd agents, the LLM gateway (Caddy is optional). Read for anything infra. |
 | [`.claude/COMMANDS.md`](.claude/COMMANDS.md) | All dev/test/build/run commands with their gotchas. |
 | [`.claude/CONVENTIONS.md`](.claude/CONVENTIONS.md) | TypeScript, API, UI, state, formatting rules. |
 | [`.claude/AI_WORKFLOW.md`](.claude/AI_WORKFLOW.md) | Phase execution protocol, file structure, reading code first. |
@@ -29,7 +29,7 @@
 | Frontend | **React + Vite**, **Tailwind + shadcn/ui**, Zustand, TanStack Query, Lucide |
 | Daemon API | **Hono** on Bun (always-on **launchd** agent on this Mac) |
 | Persistence | **Flat JSON store** on disk (`bun:sqlite` is the upgrade path — not Postgres) |
-| LLM gateway | **`claude-code-proxy`** (Rust) → OpenAI-compatible endpoint, behind **Caddy** |
+| LLM gateway | **`claude-code-proxy`** (Rust) → OpenAI-compatible endpoint (optional Caddy in front, only for access from other devices) |
 | Lint + format | **Biome** |
 | Deployment | **launchd** agents on macOS (not Docker/Pi) — see [`DEVOPS.md`](DEVOPS.md) |
 
@@ -44,7 +44,7 @@ Bun-workspaces monorepo:
 - `packages/shared` — types shared between web and daemon (the API contract).
 - `apps/daemon/src/cli/` — the `portyx` command line (`serve`, `version`, `doctor`, `update`). `bun run build:binary` (`ops/build-binary.ts`) compiles it with the daemon and the embedded SPA into one binary, `dist/portyx`, which the Homebrew formula (`packaging/homebrew/`) installs. See [`DEVOPS.md`](DEVOPS.md).
 
-The Rust `claude-code-proxy` + Caddy is a **separate** always-on service, not part of this monorepo — the dashboard treats it as a drop-in OpenAI endpoint.
+The Rust `claude-code-proxy` (with optional Caddy) is a **separate** always-on service, not part of this monorepo, the dashboard treats it as a drop-in OpenAI endpoint.
 
 ## Commit rules — MANDATORY
 

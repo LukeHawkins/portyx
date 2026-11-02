@@ -28,3 +28,12 @@ The same list, for a person without code skills, is in [`docs/customise.md`](doc
 [`docs/customise.md`](docs/customise.md) has the 3 ways to change settings without a code change: edit `config.json` (applies live), send `PATCH /api/config` (`curl` examples for `tabPriority`, `background` and `backupDir`), and write `theme.css`. Keys sit at the top level, and only the keys you send change. Unlisted Tab areas follow in page order. Ask the user for the order and the background they want. Image names come from `GET /api/wallpapers`. A bad value returns 400 with `{ error, code }` and changes nothing.
 
 **See a change.** Dev (reloads on save): `bun run dev`, then open `http://localhost:37293`. It runs a second daemon on `:37291` with the live data folder and Reminders: set `PORTYX_CONFIG_DIR` and `PORTYX_DISABLE_REMINDERS=1` to keep it apart. Live new tab: `bash ops/install.sh` rebuilds and reloads the daemon on `:5050`.
+
+## Chores that are easy to miss
+
+- **Bump `simple-icons`:** run `bun apps/daemon/src/services/gen-si-loaders.ts` to regenerate `si-icon-loaders.gen.ts`. A test fails when the file and the package disagree.
+- **Add or change a user-visible outside request:** list it in the README section "What leaves your Mac" and in `SECURITY.md`. The IP lookup (`ipwho.is`) is opt-in: never turn it on by default (`LOCATION_AUTO_DEFAULT` in `geo-detect.ts` is `false`). Round stored coordinates to 2 decimals.
+- **Text fields have a cap:** names, categories, groups, labels and the display name allow 200 characters (`TEXT_MAX`).
+- **Live edits of `config.json`** are validated with the import rules (`validateLiveConfig`). A new setting needs its check in `validateSettingsPatch` and its key in `SETTINGS_KEYS`, or a live edit and an import drop it.
+- **Install script check:** `bash ops/install.sh --dry-run` shows what the installer would do and changes nothing. `bash ops/uninstall.sh --dry-run` does the same for removal.
+

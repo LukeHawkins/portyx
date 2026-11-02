@@ -11,7 +11,7 @@ You can change portyx in 4 ways. Each one needs less code than the next.
 
 Settings (the gear icon on the dashboard) covers the common cases with no file or code.
 
-This file describes what exists now. The names of a few settings may change before the first release.
+This file describes portyx 0.1.0.
 
 ## 1. Edit files
 
@@ -19,10 +19,10 @@ This file describes what exists now. The names of a few settings may change befo
 
 | Folder | Default | Env override | Holds |
 |---|---|---|---|
-| Data folder | `~/Library/Application Support/portyx/` | `PORTYX_CONFIG_DIR` | `config.json` (shortcuts, pinned services, settings), `todos.json`, `history.json`, `ai-token` |
+| Data folder | `~/Library/Application Support/portyx/` | `PORTYX_CONFIG_DIR` | `config.json` (shortcuts, pinned services, settings), `todos.json`, `history.json`, `ai-token`. A file that portyx could not read is kept here as `config.json.corrupt-<time>`. |
 | Rice folder | `~/.config/portyx/` | `PORTYX_RICE_DIR` | `theme.css` (see [Theming](#3-theming)) |
 
-- `config.json` does not exist until portyx first saves something. Until then portyx uses its defaults. To get a starting file, run this once. Run it only if the file does not exist, because it replaces the file:
+- `config.json` does not exist until portyx first saves something (the welcome card or any change in Settings saves it). Until then portyx uses its defaults. To get a starting file, run this once. Run it only if the file does not exist, because it replaces the file:
   `mkdir -p ~/Library/Application\ Support/portyx && curl -s http://127.0.0.1:5050/api/config > ~/Library/Application\ Support/portyx/config.json`
 - portyx never creates the rice folder. Run `mkdir -p ~/.config/portyx` to make it.
 - To open the data folder, run `open ~/Library/Application\ Support/portyx`.
@@ -77,15 +77,16 @@ JSON has no comments. The table after the example explains every field.
     "accentColor": { "accent": "oklch(0.8 0.15 160)", "fg": "oklch(0.15 0.012 265)" },
     "backupDir": "/Users/you/Library/Mobile Documents/com~apple~CloudDocs/portyx-backup",
     "displayName": "Sam",
-    "background": { "mode": "gradient", "gradient": "aurora", "color": "#0b0d12" },
+    "background": { "mode": "gradient", "gradient": "aurora", "color": "#0b0d12", "lightGradient": null },
     "wallpapersDir": null,
     "wallpaper": null,
-    "location": { "lat": 51.5074, "lon": -0.1278, "label": "London", "auto": false },
+    "location": { "lat": 51.51, "lon": -0.13, "label": "London", "auto": false },
     "intervals": { "services": 5000, "nowPlaying": 2000, "weather": 900000 },
     "gateway": { "baseUrl": "" },
     "overlayOpacity": 1,
     "searchHistory": true,
-    "tabPriority": ["search", "quick-launch", "shortcuts", "controls"]
+    "tabPriority": ["search", "quick-launch", "shortcuts", "controls"],
+    "onboarded": true
   }
 }
 ```
@@ -97,8 +98,8 @@ JSON has no comments. The table after the example explains every field.
 | `id` | yes | Any non-empty text. Unique in the list. |
 | `port` | yes | A whole number from 1 to 65535. Unique in the list. |
 | `autoDiscovered` | yes | `true` or `false`. Use `false` for a pin you made. |
-| `name` | no | Text. It replaces the title portyx finds. |
-| `group` | no | Text. Services with the same group show in one fold-out. |
+| `name` | no | Text of at most 200 characters. It replaces the title portyx finds. |
+| `group` | no | Text of at most 200 characters. Services with the same group show in one fold-out. |
 | `icon` | no | Text. |
 
 **`shortcuts[]`**
@@ -108,13 +109,13 @@ JSON has no comments. The table after the example explains every field.
 | `id` | yes | Any non-empty text. Unique in the list. |
 | `kind` | yes | `"url"`, `"app"` or `"utility"` (the Tool kind in the form). |
 | `target` | yes | `url`: an `http` or `https` address. `app`: an app name (`Notes`) or path, not starting with `-`. `utility`: a tool id, `assistant` or `meeting-notes`. |
-| `category` | yes | Text. Shortcuts with the same category show together. |
+| `category` | yes | Text of at most 200 characters. Shortcuts with the same category show together. |
 | `pinned` | yes | `true` puts the shortcut in the Quick Launch row. |
-| `name` | no | Text. It replaces the title portyx finds. |
+| `name` | no | Text of at most 200 characters. It replaces the title portyx finds. |
 | `iconUrl` | no | An `http` or `https` address of an image. |
 | `icon` | no | `si:<slug>` (Simple Icons) or `lucide:<Name>` (Lucide). Letters, digits and `-` only. It beats `iconUrl`. |
 
-A website shortcut to a local address, such as `http://localhost:3000`, gets no automatic title or icon when you add it in the file. Set `name` and `icon` yourself.
+**Local addresses.** portyx fetches the title and icon of a website shortcut itself. It does this for a local or private address (such as `http://localhost:3000`) only when you created or edited that shortcut in the dashboard, or through `POST` or `PATCH /api/shortcuts`, during the current daemon run. A shortcut from your file, an import, a restore or an earlier run is fetched only when its host is public. Then set `name` and `icon` yourself. An icon already in the cache survives a restart.
 
 **`settings`**
 
@@ -125,36 +126,50 @@ A website shortcut to a local address, such as `http://localhost:3000`, gets no 
 | `showClockSweep` | `true` or `false` | `true` |
 | `accentColor` | `null`, or `{ "accent", "fg" }`. Each is a CSS colour of at most 64 characters: hex (`#fff`, `#rrggbb`, `#rrggbbaa`), `rgb()`, `rgba()`, `hsl()`, `hsla()` or `oklch()` with plain numbers. `var()`, `url()` and `calc()` are refused. | `null` (black and white) |
 | `backupDir` | `null`, or an absolute folder path of 1 to 1024 characters with no `..` | `null` (backup off) |
-| `displayName` | Text. The name in the clock greeting. | your Mac login name |
+| `displayName` | Text of at most 200 characters. The name in the clock greeting. | your Mac login name |
 | `background.mode` | `"gradient"`, `"color"` or `"image"` | `"gradient"` |
 | `background.gradient` | `midnight`, `dusk`, `aurora`, `ember`, `slate` or `mist` | `"midnight"` |
+| `background.lightGradient` | `null`, or one of the same 6 names. The gradient to use in the light theme instead of `gradient`. A fresh install sets `"mist"`. Picking a gradient in Settings sets it to `null`. | `"mist"` (fresh install only), else absent |
 | `background.color` | `"#rrggbb"` | `"#0b0d12"` |
 | `wallpapersDir` | `null`, or an absolute folder path (same rule as `backupDir`) | `null` |
 | `wallpaper` | `null`, or a file name inside `wallpapersDir`. It shows only when `background.mode` is `"image"`. | `null` |
-| `location` | `lat` from -90 to 90, `lon` from -180 to 180, `label` (non-empty text), `auto` | London, `auto: true` |
-| `location.auto` | `true` looks up your place from your IP address at each daemon start. `false` keeps `lat` and `lon`. | `true` for a new config |
+| `location` | `lat` from -90 to 90, `lon` from -180 to 180, `label` (non-empty text of at most 200 characters), `auto` | London |
+| `location.auto` | `true` looks up your place from your IP address (`ipwho.is`) at each daemon start. `false` keeps `lat` and `lon`. A `location` in the file with no `auto` counts as `false`. | `false` (opt-in) |
 | `intervals.services` | 1000 to 300000 (milliseconds) | 5000 |
 | `intervals.nowPlaying` | 1000 to 300000 (milliseconds) | 2000 |
 | `intervals.weather` | 60000 to 21600000 (milliseconds) | 900000 (15 minutes) |
-| `gateway.baseUrl` | `""`, or an `http` or `https` address **without** `/v1`. `""` means `http://127.0.0.1:8787`. | `""` |
+| `gateway.baseUrl` | `""`, or an `http` or `https` address **without** `/v1`. `""` means `http://127.0.0.1:8787`. Import and restore never change it: they keep the value on this Mac. | `""` |
 | `overlayOpacity` | A number from 0 to 2. It sets how dark the cover over the background is. | 1 |
 | `searchHistory` | `true` or `false`. `false` also deletes `history.json`. | `true` |
+| `onboarded` | `true` or `false`. `false` shows the first-run welcome card once. A file with no `onboarded` counts as `true`. | `false` on a fresh install |
 | `tabPriority` | A list of different names from: `search`, `quick-launch`, `shortcuts`, `services`, `todos`, `now-playing`, `controls`. They take the first Tab stops, in this order. The rest follow in page order. `[]` is valid. | `["search", "quick-launch", "shortcuts", "controls"]` |
 
 ### Edits apply live
 
 portyx watches the data folder. After you save `config.json`, every open dashboard tab updates in about 0.2 s. You do not restart anything. portyx also re-scans pinned services and shortcuts.
 
+portyx checks your edit with the same rules as an import. A few old values are fixed for you: an interval outside its range moves to the nearest allowed value, a bad `accentColor` becomes `null`, and unknown names in `tabPriority` are dropped. A missing field takes its default. portyx keeps your own `backupDir`, `wallpapersDir` and `gateway` after the same checks as a PATCH. A value that is wrong or unsafe is refused.
+
 ### A bad edit
 
-If the file is not valid JSON, has the wrong top-level shape, or is larger than 1 MB, portyx does the following:
+If the file fails the check, portyx does the following:
 1. It keeps the settings it already has in memory.
 2. It does not overwrite your file.
-3. It writes one line to the log (`~/Library/Logs/portyx/daemon.log` for the launchd install): `config.json changed outside the daemon but was ignored (...)`. The line never holds the file content.
+3. It writes one line to the log (`~/Library/Logs/portyx/daemon.log` for the launchd install): `config.json changed outside the daemon but was ignored (<first problem>)`. The line never holds the file content.
 
-Fix the file and save again. portyx tries again at the next save. A single wrong entry inside `services` or `shortcuts` is dropped and the rest loads. Your file keeps the dropped entry until portyx next writes the file.
+A file fails the check when any of these is true:
+- It is not valid JSON, or it is not a JSON object.
+- It is larger than 1 MB.
+- `services`, `shortcuts` or `settings` has the wrong type.
+- Any single value breaks a rule in the tables above. One bad shortcut refuses the whole file.
 
-Warning: the next change that you make in Settings writes the settings in memory to the file. That replaces a file that is still broken on disk. Check the file first with `python3 -m json.tool config.json > /dev/null`.
+A deleted file is ignored.
+
+Fix the file and save again. portyx tries again at the next save. Check the file first with `python3 -m json.tool ~/Library/Application\ Support/portyx/config.json > /dev/null`.
+
+Warning: the next change that you make in Settings writes the settings in memory to the file. That replaces a file that is still broken on disk.
+
+**A broken file at start.** If `config.json` is unreadable when the daemon starts, portyx does not delete it. It renames the file to `config.json.corrupt-<time>` in the same folder, starts with defaults, and shows a banner on the dashboard. Copy what you need back from the renamed file. If the data folder cannot be written, the banner says changes are not saved, and a change returns status 503 with `"code": "read_only"`.
 
 Backups hold older copies. See [`CONFIG-BACKUP.md`](../CONFIG-BACKUP.md).
 
@@ -165,7 +180,8 @@ The daemon listens on `http://127.0.0.1:5050` for the launchd install and the Ho
 Rules for every request:
 - A request that changes data must send `Content-Type: application/json`.
 - Send only the keys you want to change. Nested objects (`background`, `location`, `intervals`, `gateway`) merge field by field.
-- A bad value returns status 400 with `{ "error": "...", "code": "validation_failed" }`, and nothing changes.
+- Import (`POST /api/config/import`) and restore keep your current `gateway`, `backupDir` and `wallpapersDir`. A file cannot change them. Only a PATCH or an edit of `config.json` on this Mac can.
+- A bad value returns status 400 with `{ "error": "...", "code": "validation_failed" }`, and nothing changes. Text fields (names, categories, groups, labels, `displayName`) allow at most 200 characters.
 - The change shows in every open tab at once.
 
 Read the whole config:
@@ -234,6 +250,18 @@ Turn off the IP lookup and set the place by hand:
 curl -s -X PATCH http://127.0.0.1:5050/api/config \
   -H 'Content-Type: application/json' \
   -d '{"location":{"label":"Prague","lat":50.0755,"lon":14.4378,"auto":false}}'
+```
+
+Setting `lat` or `lon` without `auto` also sets `auto` to `false`. The IP lookup is off in a fresh install, so you only need this to turn it off again. To search for a place (this asks the Open-Meteo geocoding service; `q` needs 2 to 100 characters, and the coordinates in the answer are rounded to 2 decimals):
+
+```bash
+curl -s 'http://127.0.0.1:5050/api/location/search?q=Prague'
+```
+
+To check for problems with the data folder, read `warnings` in the health answer. A `config_recovered` warning means portyx moved an unreadable `config.json` aside. A `config_read_only` warning means it cannot save.
+
+```bash
+curl -s http://127.0.0.1:5050/api/health
 ```
 
 Other examples:

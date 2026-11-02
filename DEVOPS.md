@@ -6,7 +6,7 @@ How Portyx is hosted and kept always-on. The target is **this Mac**, with the da
 
 | Process | What | How it runs | Binds |
 |---|---|---|---|
-| **daemon** | `apps/daemon` (Bun/Hono) — native I/O, config, weather, serves the built SPA | launchd user agent | `http://localhost:5050` |
+| **daemon** | `apps/daemon` (Bun/Hono), native I/O, config, weather, serves the built SPA | launchd user agent | `http://localhost:5050` |
 | **claude-code-proxy** | Rust OpenAI-compatible gateway over Claude Code | launchd user agent | `http://localhost:8787` (localhost only) |
 | **Caddy** (optional) | TLS + reverse proxy in front of the gateway, only for access from other devices | `brew services` | `:443` → proxy |
 
@@ -23,22 +23,25 @@ brew install media-control                  # media state/control (MediaRemote-e
 
 ## launchd agents
 
-Agents live in `~/Library/LaunchAgents/` as `eu.lukehawkins.portyx.*.plist` (`daemon` + `gateway`). The repo keeps **templates** under `ops/launchd/` and one installer at `ops/install.sh`. Templates carry placeholders the installer substitutes with this machine's values, so they stay machine-agnostic and committable: the daemon uses `__BUN__`, `__BUN_DIR__`, `__WORKDIR__`, `__HOME__`, `__WALLPAPERS_DIR__` and `__PORTYX_BACKUP_DIR__`; the gateway uses `__WORKDIR__`, `__HOME__`, `__CLAUDE_DIR__`, `__CLAUDE_MODEL__`, and `__LLM_GATEWAY_TOKEN__` (the bearer token, read from `.env.local` and written only into the installed copy — `chmod 600`, never committed).
+Agents live in `~/Library/LaunchAgents/` as `eu.lukehawkins.portyx.*.plist` (`daemon` + `gateway`). The repo keeps **templates** under `ops/launchd/` and one installer at `ops/install.sh`. Templates carry placeholders the installer substitutes with this machine's values, so they stay machine-agnostic and committable: the daemon uses `__BUN__`, `__BUN_DIR__`, `__WORKDIR__`, `__HOME__`, `__WALLPAPERS_DIR__` and `__PORTYX_BACKUP_DIR__`; the gateway uses `__WORKDIR__`, `__HOME__`, `__CLAUDE_DIR__`, `__CLAUDE_MODEL__`, and `__LLM_GATEWAY_TOKEN__` (the bearer token, read from `.env.local` and written only into the installed copy, `chmod 600`, never committed).
 
 ```bash
 # Install / reload the daemon agent (build SPA → render plist → (re)load)
 bash ops/install.sh
+
+# Show what it would do, change nothing
+bash ops/install.sh --dry-run
 
 # Status / logs
 launchctl list | grep portyx
 tail -f ~/Library/Logs/portyx/daemon.log
 ```
 
-`ops/install.sh` builds the SPA, renders both plists into `~/Library/LaunchAgents/`, and (re)loads the agents — idempotent, safe to re-run after `git pull`. Both set `RunAtLoad` + `KeepAlive` (restart on crash) and log to `~/Library/Logs/portyx/`. The **daemon** plist sets `NODE_ENV=production`, `DAEMON_PORT=5050`, `PORTYX_WEB_DIST` (the built SPA), `WALLPAPERS_DIR`, `PORTYX_BACKUP_DIR`, and `WorkingDirectory` = `apps/daemon` (so Bun resolves its tsconfig aliases). The **gateway** plist runs `ops/bin/claude-code-proxy` with `HOST=127.0.0.1`, `PORT=8787`, `CLAUDE_MODEL`, and `PROXY_API_KEY`; it is **skipped with a hint** (the daemon still installs) if the binary is unbuilt, `claude` isn't on `PATH`, or `LLM_GATEWAY_TOKEN` is unset.
+`ops/install.sh` builds the SPA, renders both plists into `~/Library/LaunchAgents/`, and (re)loads the agents, idempotent, safe to re-run after `git pull`. Both set `RunAtLoad` + `KeepAlive` (restart on crash) and log to `~/Library/Logs/portyx/`. The **daemon** plist sets `NODE_ENV=production`, `DAEMON_PORT=5050`, `PORTYX_WEB_DIST` (the built SPA), `WALLPAPERS_DIR`, `PORTYX_BACKUP_DIR`, and `WorkingDirectory` = `apps/daemon` (so Bun resolves its tsconfig aliases). The **gateway** plist runs `ops/bin/claude-code-proxy` with `HOST=127.0.0.1`, `PORT=8787`, `CLAUDE_MODEL`, and `PROXY_API_KEY`; it is **skipped with a hint** (the daemon still installs) if the binary is unbuilt, `claude` isn't on `PATH`, or `LLM_GATEWAY_TOKEN` is unset.
 
 ### Uninstall
 
-`bash ops/uninstall.sh` stops and removes the portyx launchd agents and plists. It removes `ops/bin`, `ops/.gateway-src`, `~/Library/Logs/portyx` and `~/Library/Caches/portyx`. It lists every path first. `--dry-run` changes nothing. `--purge` also deletes the data folders (`~/Library/Application Support/portyx`, `~/.config/portyx`), but only after you type `yes`. It never touches the backup folder.
+`bash ops/uninstall.sh` stops and removes the 2 portyx launchd agents, by their exact labels (`eu.lukehawkins.portyx.daemon` and `eu.lukehawkins.portyx.gateway`), and their plists. No other agent is touched. It removes `ops/bin`, `ops/.gateway-src`, `~/Library/Logs/portyx` and `~/Library/Caches/portyx`. It lists every path first. `--dry-run` changes nothing. `--purge` also deletes the data folders (`~/Library/Application Support/portyx`, `~/.config/portyx`), but only after you type `yes`. It never touches the backup folder.
 
 ## Reminders permission (to-do sync)
 
@@ -65,7 +68,7 @@ The to-do list syncs through the macOS **Reminders** app — the daemon shells o
 
 > Safari restricts true new-tab overrides, so the Homepage route is intentional — "New tabs open with → Homepage" is the closest supported behaviour. (Safari has no real new-tab API without an extension; this is the zero-extension path.) If the daemon is down, Safari shows its error page — `launchd` `KeepAlive` keeps that rare.
 
-> **Point the always-on tab at the prod launchd daemon, not the Vite dev server.** The new-tab page is open all day, so it must be the production build (minified, React *production* mode, no HMR socket, no file-watch). Running the dev stack (`bun dev`: Vite on 37293 + `bun --watch` daemon on 37291) as your daily dashboard is a perf anti-pattern — React dev mode alone roughly doubles render cost, on top of HMR + watch overhead. Dev is for development; the launchd agent (5050) is what your new tab should load. (Diagnosing: the daemon shows as a `bun` process and the tab as a WebKit *content* process named by its URL — both should be near-idle; if "slow laptop" symptoms appear, check for unrelated fleet/MDM agents first.)
+> **Point the always-on tab at the prod launchd daemon, not the Vite dev server.** The new-tab page is open all day, so it must be the production build (minified, React *production* mode, no HMR socket, no file-watch). Running the dev stack (`bun dev`: Vite on 37293 + `bun --watch` daemon on 37291) as your daily dashboard is a perf anti-pattern, React dev mode alone roughly doubles render cost, on top of HMR + watch overhead. Dev is for development; the launchd agent (5050) is what your new tab should load. (Diagnosing: the daemon shows as a `bun` process and the tab as a WebKit *content* process named by its URL, both should be near-idle; if "slow laptop" symptoms appear, check for unrelated fleet/MDM agents first.)
 
 ## LLM gateway (claude-code-proxy + Caddy)
 
@@ -162,7 +165,7 @@ Code: `apps/daemon/src/cli/` (one file per command, co-located tests). `serve` i
 ### Formula and release
 
 - Formula: `packaging/homebrew/portyx.rb`. It installs `bin/portyx`, depends on `media-control` and `arch: :arm64`, and has a `service do` block (`portyx serve`, `keep_alive`, logs in `$(brew --prefix)/var/log/portyx.log`, `PATH` from `std_service_path_env`). The `url` points to the GitHub release tarball. The `sha256` is a placeholder. The formula goes in the tap repo `LukeHawkins/homebrew-tap` (`Formula/portyx.rb`).
-- Release: `.github/workflows/release.yml` runs on a `v*` tag on `macos-14`. It runs typecheck and tests, builds with `PORTYX_VERSION` from the tag, and signs. With the secrets `MACOS_CERT_P12_BASE64`, `MACOS_CERT_PASSWORD` and `MACOS_SIGN_IDENTITY` it signs with that identity (hardened runtime, `packaging/macos/entitlements.plist`). Without them it signs ad-hoc. Then it smoke-tests the binary, creates `portyx-<version>-darwin-arm64.tar.gz`, prints the `url` and `sha256` for the formula in the job summary, and attaches the tarball to the release.
+- Release: `.github/workflows/release.yml` runs only on a `v*` tag. It has 2 jobs. Every action is pinned to a commit SHA, and the workflow default permission is none. Job `build` runs on `macos-14` with read-only permission. It runs typecheck and tests, builds with `PORTYX_VERSION` from the tag, and signs. With the secrets `MACOS_CERT_P12_BASE64`, `MACOS_CERT_PASSWORD` and `MACOS_SIGN_IDENTITY` it signs with that identity (hardened runtime, `packaging/macos/entitlements.plist`). Without them it signs ad-hoc. Then it smoke-tests the binary, creates `portyx-<version>-darwin-arm64.tar.gz`, prints the `url` and `sha256` for the formula in the job summary, and uploads the tarball as an artifact. Job `release` runs on `ubuntu-latest` with `contents: write`, downloads that artifact and attaches it to the GitHub release. The version is 0.1.0 in the root `package.json`.
 - Release steps: tag `vX.Y.Z` and push the tag. Copy the `url` and `sha256` from the job summary into the tap formula. Push the tap.
 - Brew service port or data folder for a preview (for example the cutover test on `:5051`): set `DAEMON_PORT` and `PORTYX_CONFIG_DIR` in the service environment. Do not edit the formula.
 

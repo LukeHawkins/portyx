@@ -19,11 +19,11 @@ portyx turns the Safari new tab into a frosted-glass dashboard: shortcuts and ap
 
 - **Shortcuts.** Open a website or launch a Mac app with one click. Website shortcuts get their icon and title on their own.
 - **Quick Launch.** Pin your most-used shortcuts to a row of icons.
-- **Search.** Type to find a shortcut, even with typos. Press Enter to open it, a web address, or a Google search. portyx can remember what you open through it. That history stays on your Mac, and you can turn it off.
+- **Search.** Type to find a shortcut or a running web service, even with typos or just the initials. Press Enter to open it, a web address, or a Google search. portyx can remember what you open through it. That history stays on your Mac, and you can turn it off.
 - **Now Playing.** The song that plays on your Mac, with artwork, and play, pause and skip.
 - **To-dos.** A short list that syncs with Apple Reminders, so it also shows on your iPhone.
 - **Weather and clock.** Weather from Open-Meteo. No API key needed.
-- **Service monitor (for developers).** See every web server that runs on your Mac (`localhost:3000`, `:5173` and so on), and whether it is up or down. Pin the ones you care about.
+- **Service monitor (for developers).** See every web server that runs on your Mac (`localhost:3000`, `:5173` and so on), and whether it is up or down. Web servers show first. "Show all ports" lists the rest. Pin the ones you care about.
 - **Your look.** 6 gradients (midnight, dusk, aurora, ember, slate, mist), any plain colour, or a folder of your own images. Light or dark theme and an accent colour. All in Settings, no code.
 - **Automatic backup.** Pick a folder, for example in iCloud Drive. portyx saves a copy of your setup after each change.
 - **Optional AI.** An AI assistant and a meeting-notes tool, if you connect an AI endpoint. See [AI features](#ai-features-optional).
@@ -64,7 +64,7 @@ sleep 3 && curl -s -o /dev/null -w '%{http_code}\n' http://localhost:5050/   # p
 ```
 
 - If macOS asks to install developer tools when you run `git`, click **Install**, wait, then paste the block again.
-- `ops/install.sh` asks no questions, and you can run it again at any time. When it works, it prints a line with a check mark and `serving http://localhost:5050`. It is about 190 lines of shell, so you can read it first.
+- `ops/install.sh` asks no questions, and you can run it again at any time. When it works, it prints a line with a check mark and `serving http://localhost:5050`. It is about 190 lines of shell, so you can read it first. To see what it would do without a change, run `bash ops/install.sh --dry-run`.
 - `oven-sh/bun` is the official Homebrew tap from the Bun team. Bun is also available from https://bun.sh.
 - The block downloads from Homebrew, GitHub and the npm registry (`bun install`). The build itself runs on your Mac. There are no tagged releases yet. To pin a version, run `git checkout <commit>` before `bun install`.
 
@@ -79,13 +79,13 @@ What the script writes on your Mac:
 2. Set **Homepage** to `http://localhost:5050`.
 3. Set **New windows open with** to **Homepage**.
 4. Set **New tabs open with** to **Homepage**.
-5. Press ⌘T. You see portyx.
+5. Press ⌘T. You see portyx. On the first visit, a welcome card asks for your name and your city. You can skip it.
 
 Other browsers (Chrome, Arc, Firefox): set `http://localhost:5050` as the start page. To use it as the new tab, most of them need an extension. Those steps are not written yet.
 
 ### 3. Allow Reminders (once, by hand)
 
-The first time portyx syncs your to-dos, macOS asks if it can control Reminders. Click **OK**. If you say no, the to-do list still works on your Mac. It only does not sync to Reminders.
+The first time portyx syncs your to-dos, macOS asks if it can control Reminders. Click **OK**. If you say no, the to-do list still works on your Mac. It only does not sync to Reminders. The list also stays local when Reminders is turned off.
 
 ### Ask someone to install it
 
@@ -143,7 +143,8 @@ The optional Claude Code gateway (a local program that answers through your Clau
 ### What leaves your Mac
 
 - **Weather:** requests to Open-Meteo. They carry your coordinates rounded to 2 decimals. They run every 15 minutes by default (Settings > Advanced > Intervals, minimum 60 s) while the daemon runs.
-- **IP auto-detect:** a request over HTTPS to `ipwho.is`. That service sees your public IP address. It is on by default. It runs one lookup each time the daemon starts, and each time you switch the toggle on. To turn it off, open Settings > Weather Location, switch off "Auto-detect from IP", and enter your place and coordinates by hand. The terminal route is in [`docs/customise.md`](docs/customise.md).
+- **Place search:** when you type a city in Settings (or in the welcome card), the text you type goes over HTTPS to the Open-Meteo geocoding service (`geocoding-api.open-meteo.com`) when you press Search. The query needs 2 to 100 characters. The result coordinates are rounded to 2 decimals. Nothing is sent until you press Search.
+- **IP auto-detect:** a request over HTTPS to `ipwho.is`. That service sees your public IP address. It is **off** by default. A fresh install makes no IP lookup. It runs only after you click "Detect my location" in the welcome card, or switch on "Keep my location up to date from my IP address" in Settings > Weather Location. When it is on, it also runs once each time the daemon starts. To turn it off, switch the toggle off and choose a city. The detected coordinates are rounded to 2 decimals. The terminal route is in [`docs/customise.md`](docs/customise.md).
 - **Shortcut titles and icons:** the daemon fetches the shortcut URL and its favicon. It follows up to 3 redirects. It never follows a redirect to a private address on another origin. The browser loads no remote images.
 - **AI requests:** only when you connect a backend. They go through the daemon proxy to the endpoint you chose. The opt-in Claude Code gateway passes your prompts to Anthropic.
 
@@ -152,9 +153,9 @@ Nothing else. portyx has no account, no analytics and no telemetry. It makes no 
 ### How the daemon protects itself
 
 - It listens on `127.0.0.1` only. Other devices on your network cannot reach it.
-- **Host check (every `/api` request, reads too):** the `Host` header must be `localhost`, `127.0.0.1` or `[::1]`. This blocks DNS-rebinding attacks.
+- **Host check (every request, pages and reads too):** the `Host` header must be `localhost`, `127.0.0.1` or `[::1]`. This blocks DNS-rebinding attacks.
 - **Origin check (POST, PUT, PATCH, DELETE):** when a request carries an `Origin` header, it must be the daemon's own address. So a website you visit cannot change your setup or launch apps. A request with no `Origin` header (curl, your own scripts) passes. Reads (GET) have no Origin check: the Host check and the browser's CORS rules stop other websites from reading the replies.
-- **One guard for everything:** the Host, Origin and JSON checks run on every `/api` route, including the live event stream.
+- **One guard for everything:** the Host check runs on every request. The Origin and JSON checks run on every write, including the live event stream route. Every response also carries `X-Frame-Options: DENY`, so no other page can embed the dashboard.
 - **Wallpaper files:** the daemon serves only image files directly inside the folder you chose. A name with a path in it is refused, and a symlink must point inside that folder.
 - **JSON only:** every change must be `application/json`. A plain web form cannot send that.
 - **Input checks:** a shortcut opens only `http` and `https` addresses or an app name, through `open` with a fixed argument list and no shell. Reminders text goes to `osascript` as data, never as code.
@@ -175,6 +176,7 @@ It needs no Full Disk Access, no Accessibility access and no admin password. To 
 | Shortcuts, pinned services, settings | `~/Library/Application Support/portyx/config.json` (or `PORTYX_CONFIG_DIR`) |
 | To-dos | `todos.json` in the same folder (also synced to Apple Reminders) |
 | Search history | `history.json` in the same folder (deleted when you turn history off) |
+| An unreadable config | If `config.json` cannot be read, portyx moves it to `config.json.corrupt-<time>` in the same folder, starts with defaults and shows a banner. It never deletes the file. |
 | Your theme file (optional) | `~/.config/portyx/theme.css` (or `PORTYX_RICE_DIR`) |
 | Icon and title cache | `~/Library/Caches/portyx/` (rebuilt on its own) |
 
@@ -190,7 +192,7 @@ A general Mac backup often skips `Application Support`, so portyx has its own ba
 - **Homebrew, git and Bun** to install and run it.
 - **`media-control`** (Homebrew) powers Now Playing. Without it, the rest still works.
 - **Safari** is the documented browser.
-- **Early developer preview.** About 95 test files cover the daemon and the dashboard (`bun run test`). A release workflow runs only when a version tag is pushed. There is no CI on normal pushes and no release yet. Expect rough edges.
+- **Early developer preview.** About 110 test files cover the daemon and the dashboard (`bun run test`). A release workflow runs only when a version tag is pushed. There is no CI on normal pushes and no release yet. Expect rough edges.
 
 ## Troubleshooting
 
@@ -207,6 +209,8 @@ A general Mac backup often skips `Application Support`, so portyx has its own ba
 | You want to see what went wrong | Read the log: `tail -f ~/Library/Logs/portyx/daemon.log` |
 | To-dos do not reach Reminders | System Settings, then Privacy & Security, then Automation: allow Reminders for `bun`. |
 | Now Playing is empty | Run `brew install media-control`. |
+| A "Reconnecting…" pill shows | The browser lost the daemon. Check that portyx runs (see the first row). The pill goes away when it returns. |
+| A banner says the config was recovered, or cannot be saved | Recovered: your old file is kept as `config.json.corrupt-<time>`. Open it, fix it and copy what you need. Cannot be saved: the data folder is read-only. Fix its permissions, then reload. |
 | The AI tools say "unauthorised" | Paste the key again in **Settings > Advanced > AI backend**. |
 | You set `WALLPAPERS_DIR` and see no images | The folder does not exist. Remove the line from `.env.local`, or pick a folder in Settings > Background. |
 
