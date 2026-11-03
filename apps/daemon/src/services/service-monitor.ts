@@ -18,6 +18,17 @@ const DEFAULT_INTERVAL_MS = 5_000;
  */
 const DEFAULT_DISCOVER_MS = 15_000;
 
+/**
+ * How many scans re-try a port whose HTTP probe came back empty (a dev server can bind
+ * before it answers). After this many empty results the port counts as non-HTTP.
+ */
+const META_MAX_ATTEMPTS = 6;
+
+/** The port this daemon listens on (same rule as `index.ts`). */
+function daemonPort(): number {
+  return Number(process.env.DAEMON_PORT) || (process.env.NODE_ENV === "production" ? 37292 : 37291);
+}
+
 export interface ServiceMonitorOptions {
   /** Probing surface — defaulted to the real macOS one; tests inject fakes. */
   probes?: ServiceProbes;
@@ -25,6 +36,8 @@ export interface ServiceMonitorOptions {
   intervalMs?: number;
   /** Minimum time between `discover()` (`lsof`) runs. Default 15 s; `0` discovers on every scan. */
   discoverIntervalMs?: number;
+  /** The daemon's own listening port, left out of the list. Default: this process's `DAEMON_PORT`. */
+  ownPort?: () => number;
 }
 
 /**
@@ -33,7 +46,9 @@ export interface ServiceMonitorOptions {
  * with the user's pins into a `ServiceStatus[]` snapshot. It only publishes on
  * the event bus when the snapshot actually changes (the debounce), so idle tabs
  * get nothing and a flipping service pushes exactly one update. HTTP title/favicon
- * are fetched once per port and cached until the port drops, to keep scans light.
+ * are cached per port until the port drops, to keep scans light. An empty result (the
+ * server did not answer yet) is not cached: it is retried on later scans, up to a limit.
+ * The daemon's own port is never listed.
  */
 export class ServiceMonitor {
   private readonly store: ConfigStore;
@@ -50,12 +65,16 @@ export class ServiceMonitor {
   private readonly loop: PollLoop;
   /** Per-port HTTP metadata, fetched once while online and dropped when offline. */
   private readonly metaCache = new Map<number, ServiceMeta>();
+  /** Empty meta results per port, for ports that are still being retried. */
+  private readonly metaMisses = new Map<number, number>();
+  private readonly ownPort: () => number;
 
   constructor(store: ConfigStore, bus: EventBus, options: ServiceMonitorOptions = {}) {
     this.store = store;
     this.bus = bus;
     this.probes = options.probes ?? defaultProbes;
     this.fixedInterval = options.intervalMs;
+    this.ownPort = options.ownPort ?? daemonPort;
     this.discoverMs = options.discoverIntervalMs ?? DEFAULT_DISCOVER_MS;
     this.loop = new PollLoop({ tick: () => this.refresh(), intervalMs: () => this.intervalMs });
   }
@@ -92,9 +111,12 @@ export class ServiceMonitor {
       this.known = await this.probes.discover();
       this.lastDiscoverAt = now;
     }
-    const discovered = this.known;
+    const own = this.ownPort();
+    const discovered = this.known.filter((d) => d.port !== own);
     const byPort = new Map<number, ListeningPort>(discovered.map((d) => [d.port, d]));
-    const pinByPort = new Map(config.services.map((p) => [p.port, p]));
+    const pinByPort = new Map(
+      config.services.filter((p) => p.port !== own).map((p) => [p.port, p]),
+    );
 
     // Probe everything we'd display: every listening port plus every pin (a pin
     // on a port that isn't listening is shown offline rather than vanishing).
@@ -143,17 +165,30 @@ export class ServiceMonitor {
   }
 
   /**
-   * Fetch HTTP metadata for newly-online ports (cached), and drop entries for
-   * ports that went offline so a restarted service re-fetches its title/icon.
+   * Fetch HTTP metadata for online ports that have none cached, and drop entries for
+   * ports that went offline so a restarted service re-fetches its title/icon. An empty
+   * result is not cached (the server may not answer HTTP yet) until it repeats
+   * `META_MAX_ATTEMPTS` times.
    */
   private async refreshMeta(online: Set<number>): Promise<void> {
-    for (const port of this.metaCache.keys()) {
-      if (!online.has(port)) this.metaCache.delete(port);
+    for (const port of [...this.metaCache.keys(), ...this.metaMisses.keys()]) {
+      if (!online.has(port)) {
+        this.metaCache.delete(port);
+        this.metaMisses.delete(port);
+      }
     }
     const missing = [...online].filter((port) => !this.metaCache.has(port));
     await Promise.all(
       missing.map(async (port) => {
-        this.metaCache.set(port, await this.probes.meta(port));
+        const meta = await this.probes.meta(port);
+        const empty = meta.http !== true && meta.title === undefined && meta.icon === undefined;
+        const misses = (this.metaMisses.get(port) ?? 0) + 1;
+        if (empty && misses < META_MAX_ATTEMPTS) {
+          this.metaMisses.set(port, misses);
+          return;
+        }
+        this.metaMisses.delete(port);
+        this.metaCache.set(port, meta);
       }),
     );
   }

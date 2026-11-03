@@ -109,7 +109,7 @@ export class ShortcutIcons {
   // first-time loads each readFile the (still-absent) file and one would later
   // overwrite the other's already-persisted entries with a fresh `{}`.
   private indexLoad: Promise<Record<string, IndexEntry>> | null = null;
-  // Serializes index commits so two concurrent `ensure()` calls can't lost-update
+  // Serializes index commits so two concurrent calls can't lost-update
   // each other's entry (mirrors ConfigStore's write serialization).
   private readonly mutate: Mutex = createMutex();
   // Serializes whole `warmBatch` runs: an older batch (stale `live` set) must never prune
@@ -206,25 +206,6 @@ export class ShortcutIcons {
     const index = await this.loadIndex();
     const hash = this.overrideHash(iconUrl);
     return index[hash]?.icon ? hash : undefined;
-  }
-
-  /**
-   * Return cached metadata for `url`, fetching + caching it on a miss. A failed or
-   * empty fetch still records an entry, so a dead URL is fetched at most once.
-   */
-  async ensure(url: string): Promise<ResolvedMeta> {
-    const hash = this.hashOf(url);
-    const index = await this.loadIndex();
-    if (hash in index) return this.metaFrom(url, index[hash]);
-    // Fetch outside the lock (network is slow); commit the index write under it so
-    // two concurrent ensures can't read-modify-write away each other's entry.
-    const entry = await this.fetchAndCache(url, hash);
-    return this.mutate(async () => {
-      const idx = await this.loadIndex();
-      idx[hash] = entry;
-      await this.persist(idx);
-      return this.metaFrom(url, idx[hash]);
-    });
   }
 
   /**

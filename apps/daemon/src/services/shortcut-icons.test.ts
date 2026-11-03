@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { mkdtemp, readdir, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { ShortcutIcons } from "./shortcut-icons";
+import { type ResolvedMeta, ShortcutIcons } from "./shortcut-icons";
 
 let dir: string;
 
@@ -23,11 +23,17 @@ function fetchFrom(routes: Record<string, () => Response>): typeof fetch {
   }) as typeof fetch;
 }
 
+/** Cache one page URL through the production path (`warmBatch`), then read it back. */
+async function ensure(icons: ShortcutIcons, url: string): Promise<ResolvedMeta> {
+  await icons.warmBatch({ pageUrls: [url], overrides: [] });
+  return icons.resolve(url);
+}
+
 const html = (body: string) => new Response(body, { headers: { "content-type": "text/html" } });
 const png = () =>
   new Response(new Uint8Array([1, 2, 3]), { headers: { "content-type": "image/png" } });
 
-test("ensure() fetches title + linked favicon, then resolve() returns them cached", async () => {
+test("warmBatch fetches title + linked favicon, then resolve() returns them cached", async () => {
   const icons = new ShortcutIcons(
     dir,
     fetchFrom({
@@ -37,7 +43,7 @@ test("ensure() fetches title + linked favicon, then resolve() returns them cache
     }),
   );
 
-  const meta = await icons.ensure("https://site.com");
+  const meta = await ensure(icons, "https://site.com");
   expect(meta.title).toBe("My Site");
   expect(meta.iconHash).toMatch(/^[0-9a-f]+$/);
 
@@ -59,7 +65,7 @@ test("falls back to /favicon.ico when the page links no icon", async () => {
     }),
   );
 
-  const meta = await icons.ensure("https://site.com");
+  const meta = await ensure(icons, "https://site.com");
   expect(meta.title).toBe("No Link");
   expect(meta.iconHash).toBeTruthy();
 });
@@ -75,14 +81,14 @@ test("a missing favicon yields a title but no icon (and isn't refetched)", async
     return Promise.resolve(new Response("nope", { status: 404 })); // /favicon.ico 404s
   }) as typeof fetch);
 
-  const meta = await icons.ensure("https://site.com");
+  const meta = await ensure(icons, "https://site.com");
   expect(meta.title).toBe("Only Title");
   expect(meta.iconHash).toBeUndefined();
   expect(await icons.has("https://site.com")).toBe(true);
 
   // A second ensure is served from cache — no new fetches.
   const before = calls;
-  await icons.ensure("https://site.com");
+  await ensure(icons, "https://site.com");
   expect(calls).toBe(before);
 });
 
@@ -94,7 +100,7 @@ test("a non-HTML response caches empty metadata", async () => {
         new Response("{}", { headers: { "content-type": "application/json" } }),
     }),
   );
-  expect(await icons.ensure("https://api.site.com")).toEqual({});
+  expect(await ensure(icons, "https://api.site.com")).toEqual({});
   expect(await icons.has("https://api.site.com")).toBe(true);
 });
 
@@ -104,7 +110,7 @@ test("the index persists to disk: a fresh instance resolves without refetching",
       html('<head><title>Persisted</title><link rel="icon" href="/i.png"></head>'),
     "https://site.com/i.png": png,
   });
-  await new ShortcutIcons(dir, fetcher).ensure("https://site.com");
+  await ensure(new ShortcutIcons(dir, fetcher), "https://site.com");
 
   // A second instance over the same dir reads the cached index from disk.
   const reread = new ShortcutIcons(dir, fetchFrom({})); // empty router → would 404 any fetch
@@ -113,7 +119,7 @@ test("the index persists to disk: a fresh instance resolves without refetching",
   expect((await reread.iconFile(meta.iconHash ?? ""))?.contentType).toBe("image/png");
 });
 
-test("concurrent ensure() of different URLs both land in the index", async () => {
+test("concurrent warmBatch runs of different URLs both land in the index", async () => {
   const icons = new ShortcutIcons(
     dir,
     fetchFrom({
@@ -124,7 +130,10 @@ test("concurrent ensure() of different URLs both land in the index", async () =>
 
   // Without serialized index commits, these read-modify-write the shared index
   // concurrently and one entry can be lost.
-  await Promise.all([icons.ensure("https://a.test"), icons.ensure("https://b.test")]);
+  await Promise.all([
+    icons.warmBatch({ pageUrls: ["https://a.test", "https://b.test"], overrides: [] }),
+    icons.warmBatch({ pageUrls: ["https://a.test", "https://b.test"], overrides: [] }),
+  ]);
 
   // A fresh instance reads the persisted index from disk (no in-memory cache).
   const reread = new ShortcutIcons(dir, fetchFrom({}));
@@ -146,7 +155,7 @@ test("never caches an SVG favicon", async () => {
     }),
     publicDns,
   );
-  const meta = await icons.ensure("https://site.com");
+  const meta = await ensure(icons, "https://site.com");
   expect(meta.title).toBe("T");
   expect(meta.iconHash).toBeUndefined();
   expect((await readdir(dir)).filter((f) => f.endsWith(".svg"))).toEqual([]);
@@ -161,7 +170,7 @@ test("a favicon with an unlisted content-type is not cached", async () => {
         new Response("<html>", { headers: { "content-type": "image/unknown" } }),
     }),
   );
-  expect((await icons.ensure("https://site.com")).iconHash).toBeUndefined();
+  expect((await ensure(icons, "https://site.com")).iconHash).toBeUndefined();
 });
 
 test("an already-cached SVG is treated as missing", async () => {
@@ -186,9 +195,9 @@ test("a favicon body over 512 KB is not cached; one under is", async () => {
           new Response(body, { headers: { "content-type": "image/png" } }),
       }),
     );
-  expect((await mk(big).ensure("https://site.com")).iconHash).toBeUndefined();
+  expect((await ensure(mk(big), "https://site.com")).iconHash).toBeUndefined();
   await rm(dir, { recursive: true, force: true });
-  expect((await mk(ok).ensure("https://site.com")).iconHash).toBeDefined();
+  expect((await ensure(mk(ok), "https://site.com")).iconHash).toBeDefined();
 });
 
 test("an icon on another origin that resolves to a private address is never fetched", async () => {
@@ -199,7 +208,7 @@ test("an icon on another origin that resolves to a private address is never fetc
     return url === "https://site.com" ? pageWithIcon("http://169.254.169.254/icon.png")() : png();
   }) as typeof fetch;
   const icons = new ShortcutIcons(dir, fetcher, publicDns);
-  expect((await icons.ensure("https://site.com")).iconHash).toBeUndefined();
+  expect((await ensure(icons, "https://site.com")).iconHash).toBeUndefined();
   expect(fetched).toEqual(["https://site.com"]);
 
   // Same for a public name that resolves to loopback.
@@ -213,7 +222,7 @@ test("an icon on another origin that resolves to a private address is never fetc
     }) as typeof fetch,
     dns,
   );
-  expect((await icons2.ensure("https://site2.com")).iconHash).toBeUndefined();
+  expect((await ensure(icons2, "https://site2.com")).iconHash).toBeUndefined();
   expect(fetched).toEqual(["https://site2.com"]);
 });
 
@@ -225,7 +234,7 @@ test("the user's own local shortcut and its same-origin icon may be loopback", a
       "http://localhost:3000/i.png": png,
     }),
   );
-  expect((await icons.ensure("http://localhost:3000")).iconHash).toBeDefined();
+  expect((await ensure(icons, "http://localhost:3000")).iconHash).toBeDefined();
 });
 
 test("a redirected page whose icon sits on a private origin is refused", async () => {
@@ -237,7 +246,7 @@ test("a redirected page whose icon sits on a private origin is refused", async (
     }),
     publicDns,
   );
-  expect((await icons.ensure("https://site.com")).iconHash).toBeUndefined();
+  expect((await ensure(icons, "https://site.com")).iconHash).toBeUndefined();
 });
 
 test("warmBatch fetches an iconUrl override, prunes dead entries and writes the index once", async () => {
@@ -282,7 +291,7 @@ test("the cache folder is 0700 and cached files are 0600", async () => {
     sub,
     fetchFrom({ "https://site.com": pageWithIcon("/i.png"), "https://site.com/i.png": png }),
   );
-  await icons.ensure("https://site.com");
+  await ensure(icons, "https://site.com");
   expect((await stat(sub)).mode & 0o777).toBe(0o700);
   for (const f of await readdir(sub)) expect((await stat(join(sub, f))).mode & 0o777).toBe(0o600);
 });

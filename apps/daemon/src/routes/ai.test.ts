@@ -12,6 +12,10 @@ let config: ConfigStore;
 let tokens: AiTokenStore;
 let app: Hono;
 let upstream: ReturnType<typeof Bun.serve>;
+/** Only the AI calls count: a live portyx daemon on this Mac probes every local port with `GET /`. */
+const chatCalls = () => seen.filter((r) => r.path === "/v1/chat/completions");
+const failMsg = () => `upstream paths: ${JSON.stringify(seen.map((r) => `${r.method} ${r.path}`))}`;
+
 let seen: { path: string; method: string; headers: Headers; body: string }[];
 let upstreamAborted: boolean;
 const savedEnv = process.env.PORTYX_AI_TOKEN;
@@ -179,7 +183,7 @@ test("proxy returns 503 ai_unavailable without a token and does not call upstrea
   const res = await chat();
   expect(res.status).toBe(503);
   expect(((await res.json()) as { code: string }).code).toBe("ai_unavailable");
-  expect(seen).toHaveLength(0);
+  expect(chatCalls().length, failMsg()).toBe(0);
 });
 
 test("the proxy adds the bearer token and strips incoming auth, cookie and hop headers", async () => {
@@ -193,8 +197,8 @@ test("the proxy adds the bearer token and strips incoming auth, cookie and hop h
   });
   expect(res.status).toBe(200);
   await res.text();
-  expect(seen).toHaveLength(1);
-  const got = seen[0];
+  expect(chatCalls().length, failMsg()).toBe(1);
+  const got = chatCalls()[0];
   expect(got?.headers.get("authorization")).toBe(`Bearer ${TOKEN}`);
   expect(got?.headers.get("cookie")).toBeNull();
   expect(got?.headers.get("x-keep")).toBeNull();
@@ -207,7 +211,7 @@ test("the env token works when no file exists", async () => {
   process.env.PORTYX_AI_TOKEN = "env-token-1";
   const res = await chat();
   await res.text();
-  expect(seen[0]?.headers.get("authorization")).toBe("Bearer env-token-1");
+  expect(chatCalls()[0]?.headers.get("authorization")).toBe("Bearer env-token-1");
 });
 
 test("the proxy streams: the first frame arrives before upstream finishes", async () => {
@@ -251,14 +255,14 @@ test("only chat/completions is proxied; other paths and methods are refused", as
   expect(other.status).toBe(404);
   const wrongMethod = await app.request("/api/ai/v1/chat/completions");
   expect(wrongMethod.status).toBe(405);
-  expect(seen).toHaveLength(0);
+  expect(chatCalls().length, failMsg()).toBe(0);
 });
 
 test("a body over 1 MB is refused with 413", async () => {
   await putToken({ token: TOKEN });
   const res = await chat({}, JSON.stringify({ pad: "a".repeat(1024 * 1024 + 10) }));
   expect(res.status).toBe(413);
-  expect(seen).toHaveLength(0);
+  expect(chatCalls().length, failMsg()).toBe(0);
 });
 
 test("a non-http upstream URL is refused with 502", async () => {
@@ -344,7 +348,7 @@ test("a bad token in the file or the env is not used and never reaches a header 
     process.env.PORTYX_AI_TOKEN = "env\u00a0token";
     const res = await chat();
     expect(res.status).toBe(503);
-    expect(seen).toHaveLength(0);
+    expect(chatCalls().length, failMsg()).toBe(0);
     for (const spy of spies) expect(JSON.stringify(spy.mock.calls)).not.toContain("token");
   } finally {
     for (const spy of spies) spy.mockRestore();
@@ -405,7 +409,7 @@ test("a chunked body with no content-length is refused while streaming", async (
       signal: AbortSignal.timeout(3000),
     } as RequestInit);
     expect(res.status).toBe(413);
-    expect(seen).toHaveLength(0);
+    expect(chatCalls().length, failMsg()).toBe(0);
   } finally {
     server.stop(true);
   }
@@ -431,7 +435,7 @@ test("an upstream redirect is a 502 and the prompt is sent once", async () => {
   const res = await chat({}, '{"mode":"redirect"}');
   expect(res.status).toBe(502);
   expect(((await res.json()) as { code: string }).code).toBe("ai_upstream");
-  expect(seen).toHaveLength(1);
+  expect(chatCalls().length, failMsg()).toBe(1);
 });
 
 test("a plain http upstream to a non-loopback host is refused before any fetch", async () => {

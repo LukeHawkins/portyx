@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
+import { IconCatalog, INSTALLED_ICON_VERSION } from "@daemon/services/icon-catalog";
 import { ICON_CATALOG_VERSION, type IconSearchResponse, iconSvgUrl } from "@shared";
 import { Hono } from "hono";
-import { IconCatalog, INSTALLED_ICON_VERSION } from "@daemon/services/icon-catalog";
 import { iconRoutes } from "./icons";
 
 const V = `/api/icons/v/${ICON_CATALOG_VERSION}`;

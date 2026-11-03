@@ -76,6 +76,8 @@ interface BackupEntry {
   name: string;
   at: number;
   doc: unknown;
+  /** True when the name holds a real, non-future time: only these count toward the keep limit. */
+  counts: boolean;
 }
 
 /** The instant in a backup file name (`config-2026-10-31T12-00-00-123Z.json`), or NaN. */
@@ -223,8 +225,9 @@ export class BackupService {
     }
     this.lastError = null;
 
-    // Rotate: keep the newest N; never the file just written; only our own names.
-    const all = [...entries, { name, at: at.getTime(), doc: null }];
+    // Rotate: keep the newest N; never the file just written; only our own names. A file that
+    // does not parse or is dated in the future is never deleted and does not count toward N.
+    const all = [...entries.filter((e) => e.counts), { name, at: at.getTime(), doc: null }];
     for (const old of all.slice(0, Math.max(0, all.length - this.keep))) {
       if (old.name === name || !isBackupFile(old.name)) continue;
       await unlink(join(dir, old.name)).catch(() => {});
@@ -260,8 +263,9 @@ export class BackupService {
         if (!isObject(doc)) continue;
         const named = nameTime(name);
         let at = named;
-        if (!Number.isFinite(at) || at > now) at = info.mtimeMs <= now ? info.mtimeMs : 0;
-        entries.push({ name, at, doc });
+        const counts = Number.isFinite(at) && at <= now;
+        if (!counts) at = info.mtimeMs <= now ? info.mtimeMs : 0;
+        entries.push({ name, at, doc, counts });
       } catch {
         // vanished meanwhile, or does not parse: not a backup
       }
@@ -287,15 +291,15 @@ export class BackupService {
    * The newest valid backup that holds user data (a backup of an empty config is not
    * worth restoring), with its validated config. Null when none.
    */
-  async restoreCandidate(): Promise<{
+  async restoreCandidate(scanned?: { dir: string; files: string[] }): Promise<{
     file: string;
     exportedAt: string;
     config: PortyxConfig;
   } | null> {
-    const dir = await this.effectiveDir();
+    const dir = scanned?.dir ?? (await this.effectiveDir());
     if (!dir) return null;
-    const files = await this.listFiles(dir);
-    for (const name of files.reverse()) {
+    const files = scanned?.files ?? (await this.listFiles(dir));
+    for (const name of [...files].reverse()) {
       const doc = await this.readBackup(dir, name);
       const result = this.validate(doc);
       if (!result.ok || isFreshConfig(result.config)) continue;
@@ -313,7 +317,7 @@ export class BackupService {
   async readRestorable(
     file: string,
   ): Promise<
-    | { ok: true; config: PortyxConfig }
+    | { ok: true; config: PortyxConfig; gateway: unknown }
     | { ok: false; reason: "bad_name" | "not_found" | "invalid"; issues: string[] }
   > {
     if (!isBackupFile(file)) return { ok: false, reason: "bad_name", issues: [] };
@@ -321,9 +325,17 @@ export class BackupService {
     if (!dir || !(await this.listFiles(dir)).includes(file)) {
       return { ok: false, reason: "not_found", issues: [] };
     }
-    const result = this.validate(await this.readBackup(dir, file));
+    const doc = await this.readBackup(dir, file);
+    const result = this.validate(doc);
     if (!result.ok) return { ok: false, reason: "invalid", issues: result.issues };
-    return { ok: true, config: result.config };
+    // The import rules drop `gateway`; a restore from this daemon's own folder brings it
+    // back. It is returned raw: the route checks it like a PATCH before it is used.
+    const settings = isObject(doc) && isObject(doc.config) ? doc.config.settings : undefined;
+    return {
+      ok: true,
+      config: result.config,
+      gateway: isObject(settings) ? settings.gateway : undefined,
+    };
   }
 
   /** The `GET /api/config/backup` payload. */
@@ -331,8 +343,10 @@ export class BackupService {
     const dir = await this.effectiveDir();
     if (!dir)
       return { dir: null, lastBackupAt: null, count: 0, error: this.lastError, restore: null };
-    const files = await this.listFiles(dir);
-    const newest = (await this.scan(dir)).entries.at(-1);
+    // One scan of the folder serves the count, the newest backup and the restore offer.
+    const scan = await this.scan(dir);
+    const files = scan.files;
+    const newest = scan.entries.at(-1);
     let lastBackupAt: string | null = null;
     if (newest) {
       const doc = newest.doc;
@@ -340,7 +354,7 @@ export class BackupService {
     }
     let restore: BackupStatus["restore"] = null;
     if (isFreshConfig(await this.store.read())) {
-      const candidate = await this.restoreCandidate();
+      const candidate = await this.restoreCandidate({ dir, files });
       if (candidate) restore = { file: candidate.file, exportedAt: candidate.exportedAt };
     }
     return { dir, lastBackupAt, count: files.length, error: this.lastError, restore };

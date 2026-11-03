@@ -1,6 +1,7 @@
 import { ValidationError, validateSettingsPatch } from "@daemon/routes/config-validation";
 import type { BackupService, ConfigStore, EventBus } from "@daemon/services";
 import { detectLocationByIp } from "@daemon/services";
+import { AiTokenStore } from "@daemon/services/ai-token-store";
 import { probeWritableDir } from "@daemon/services/config-store";
 import {
   CONFIG_EXPORT_FORMAT,
@@ -8,12 +9,16 @@ import {
   type ConfigExport,
   type ImportErrorResponse,
   type PortyxConfig,
+  type RestoreNote,
   type RestoreRequest,
 } from "@shared";
 import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
-import { validateConfigExport, validateLiveConfig } from "./config-import-validation";
-import { registerHealthWarnings } from "./health";
+import {
+  validateConfigExport,
+  validateLiveConfig,
+  validateRestoredGateway,
+} from "./config-import-validation";
 
 /** Import bodies above this are refused (a real config is a few KB). */
 const IMPORT_MAX_BYTES = 1024 * 1024;
@@ -34,23 +39,22 @@ export function configRoutes(
   afterReplace: () => Promise<void>,
   wallpaperNames: () => Promise<string[]>,
 ): Hono {
-  // Outside edits of config.json follow the import rules, and health reports the store's warnings.
+  // Outside edits of config.json (live and at start) follow the import rules.
   store.setExternalValidator(validateLiveConfig);
-  registerHealthWarnings(async () => {
-    await store.read();
-    return store.warnings;
-  });
+  const aiToken = new AiTokenStore(store.directory);
 
   /**
    * Replace the whole document through the store mutex and tell every tab. The backup
    * and wallpapers folders and the AI gateway stay this Mac's own (`backupDir`, `wallpapersDir`
-   * and `gateway` are never taken from a file, so a file cannot repoint the AI token; `wallpaper` survives only if it exists in this Mac's folder). `onlyIfFresh`
+   * and `gateway` are never taken from a file, so a file cannot repoint the AI token; `wallpaper` survives only if it exists in this Mac's folder). The one exception
+   * is `gateway` on a restore from this daemon's own backup folder: the caller passes it. `onlyIfFresh`
    * makes the freshness check and the write one atomic step. Resolves to `null` when
    * refused.
    */
   async function applyReplace(
     incoming: PortyxConfig,
     onlyIfFresh: boolean,
+    restoredGateway: PortyxConfig["settings"]["gateway"] | null = null,
   ): Promise<PortyxConfig | null> {
     // Back up the state just before it is replaced (no-op when backup is off or fresh).
     await backup.flush();
@@ -69,7 +73,7 @@ export function configRoutes(
           ...incoming.settings,
           backupDir: current.settings.backupDir,
           wallpapersDir: current.settings.wallpapersDir,
-          gateway: current.settings.gateway,
+          gateway: restoredGateway ?? current.settings.gateway,
           wallpaper,
         },
       };
@@ -145,14 +149,23 @@ export function configRoutes(
         }
         return c.json(invalid(found.issues), 400);
       }
-      const restored = await applyReplace(found.config, true);
+      // The backup is this daemon's own file, so its gateway comes back (an import keeps the current one).
+      const gateway = validateRestoredGateway(found.gateway);
+      const restored = await applyReplace(found.config, true, gateway);
       if (restored === null) {
         return c.json(
           { error: "restore is only offered for a fresh config", code: "not_fresh" },
           409,
         );
       }
-      return c.json(restored);
+      // Response contract: the restored config, plus `restoreNotes` ONLY when non-empty. A note
+      // is a stable code for the web app. `"ai_token_not_restored"`: the restored gateway is
+      // not the default (same-origin) and no AI token is stored, because backups never hold the token.
+      const notes: RestoreNote[] = [];
+      if (restored.settings.gateway.baseUrl !== "" && (await aiToken.get()) === null) {
+        notes.push("ai_token_not_restored");
+      }
+      return c.json(notes.length > 0 ? { ...restored, restoreNotes: notes } : restored);
     })
     .patch("/", async (c) => {
       let body: unknown;

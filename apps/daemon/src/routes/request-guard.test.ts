@@ -340,3 +340,25 @@ test("same-origin, none and a missing header pass in production", async () => {
     expect((await withSite(site)).status).toBe(200);
   }
 });
+
+// The browser rules protect `/api/*` only: a cross-site link to the dashboard must load it.
+
+test("a cross-site or same-site GET of the dashboard document is served, not 403", async () => {
+  const web = await mkdtemp(join(tmpdir(), "portyx-guard-web-"));
+  try {
+    await Bun.write(join(web, "index.html"), "<!doctype html><title>portyx</title>");
+    const spa = createApp(store, new EventBus(), { history: new HistoryStore(dir), webDist: web });
+    process.env.NODE_ENV = "production";
+    for (const site of ["cross-site", "same-site"]) {
+      const res = await spa.request("/", { headers: { host: HOST, "sec-fetch-site": site } });
+      expect(res.status).toBe(200);
+    }
+    // The Host rule still runs on documents.
+    const bad = await spa.request("/", { headers: { host: "evil.tld", "sec-fetch-site": "none" } });
+    await expectCode(bad, 403, "bad_host");
+    // The API keeps the cross-site rule.
+    await expectCode(await withSite("cross-site"), 403, "cross_site");
+  } finally {
+    await rm(web, { recursive: true, force: true });
+  }
+});

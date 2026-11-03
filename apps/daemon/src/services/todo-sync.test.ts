@@ -242,6 +242,28 @@ test("sync mode is unavailable at once on a not-authorised error", async () => {
   expect(snap.sync).toBe("unavailable");
 });
 
+test("a generic 'not allowed' error is not a Reminders access denial", async () => {
+  fake.list = async () => {
+    throw new Error("Operation not allowed here");
+  };
+  expect((await sync.refresh()).sync).toBe("reminders");
+});
+
+test("a local store write error does not count as a Reminders failure", async () => {
+  const spy = spyOn(store, "markSynced").mockRejectedValue(new Error("write not allowed"));
+  try {
+    await sync.add("a");
+    for (let i = 0; i < 5; i++) {
+      await sync.refresh();
+      await Bun.sleep(20);
+    }
+    expect(spy).toHaveBeenCalled();
+  } finally {
+    spy.mockRestore();
+  }
+  expect((await sync.snapshot()).sync).toBe("reminders");
+});
+
 test("sync mode turns unavailable after repeated failures, and recovers", async () => {
   const realList = fake.list.bind(fake);
   fake.list = async () => {

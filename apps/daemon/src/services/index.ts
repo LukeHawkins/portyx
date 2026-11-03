@@ -81,6 +81,7 @@ export {
 export {
   geocodeLocation,
   mapOpenMeteoResponse,
+  searchLocations,
   type WeatherFetchFn,
   WeatherService,
   type WeatherServiceOptions,

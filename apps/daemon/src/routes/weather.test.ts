@@ -77,6 +77,7 @@ test("GET /api/weather returns the cached snapshot after a successful refresh", 
 
 test("GET /api/weather response includes updatedAt", async () => {
   const store = new ConfigStore(dir);
+  await store.patchSettings({ location: { lat: 51.5, lon: -0.12, label: "London" } });
   const bus = new EventBus();
   const service = new WeatherService(store, bus, { fetchFn: okFetch });
   await service.refresh();
@@ -86,4 +87,15 @@ test("GET /api/weather response includes updatedAt", async () => {
   const body = (await res.json()) as WeatherState;
   expect(typeof body.weather?.updatedAt).toBe("number");
   expect(body.weather?.updatedAt).toBeGreaterThan(0);
+});
+
+test("GET /api/weather reports no_location while no place is chosen", async () => {
+  const store = new ConfigStore(dir);
+  await store.patchSettings({ location: { lat: 50.09, lon: 14.42, label: "" } });
+  const bus = new EventBus();
+  const service = new WeatherService(store, bus, { fetchFn: okFetch });
+  await service.refresh();
+  app = createApp(store, bus, { weather: service });
+  const body = (await (await app.request("/api/weather")).json()) as WeatherState;
+  expect(body).toEqual({ weather: null, status: "no_location" });
 });

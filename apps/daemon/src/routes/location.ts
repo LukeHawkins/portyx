@@ -1,4 +1,4 @@
-import { searchLocations } from "@daemon/services/weather-service";
+import { searchLocations } from "@daemon/services";
 import type { LocationSearchResponse, LocationSearchResult } from "@shared";
 import { Hono } from "hono";
 

@@ -280,7 +280,7 @@ test("a corrupt newest backup is not offered for restore", async () => {
   }
 });
 
-test("a future-dated backup name cannot pin a slot: it ranks by its modification time", async () => {
+test("a future-dated backup name cannot pin a slot and is never deleted", async () => {
   await mkdir(bk, { recursive: true });
   const future = "config-2099-01-01T00-00-00-000Z.json";
   await writeFile(join(bk, future), JSON.stringify({ format: "portyx-config", config: {} }));
@@ -290,8 +290,9 @@ test("a future-dated backup name cannot pin a slot: it ranks by its modification
     await s.run();
   }
   const files = await names();
-  expect(files).toHaveLength(3);
-  expect(files).not.toContain(future);
+  // 3 counted backups, and the future-dated file is kept: it is never deleted.
+  expect(files).toHaveLength(4);
+  expect(files).toContain(future);
 });
 
 test("a pattern-matching file that does not parse is not counted, rotated or replaced", async () => {
@@ -308,4 +309,22 @@ test("a pattern-matching file that does not parse is not counted, rotated or rep
   // Two real backups kept, and the unparseable file is left as it was.
   expect(await names()).toHaveLength(3);
   expect(await readFile(join(bk, junk), "utf8")).toBe("not json at all");
+});
+
+test("a backup file holding valid non-object JSON is not counted, rotated or replaced", async () => {
+  await mkdir(bk, { recursive: true });
+  const names0 = ["config-2020-01-01T00-00-00-000Z.json", "config-2020-01-02T00-00-00-000Z.json"];
+  await writeFile(join(bk, names0[0] as string), "[1, 2]");
+  await writeFile(join(bk, names0[1] as string), "null");
+  const s = service(2);
+  for (let n = 1; n <= 4; n++) {
+    await addShortcut(n);
+    await s.run();
+  }
+  const files = await names();
+  for (const name of names0) expect(files).toContain(name);
+  // Only the 2 real backups are kept besides the 2 uncounted files.
+  expect(files).toHaveLength(4);
+  const status = await s.status();
+  expect(status.count).toBe(2);
 });

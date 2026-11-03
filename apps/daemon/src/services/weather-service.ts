@@ -12,6 +12,12 @@ export const FETCH_TIMEOUT_MS = 10_000;
 /** Floor for a config-supplied interval, so an old stored value cannot hammer the API. */
 const MIN_INTERVAL_MS = 60_000;
 
+/** Largest response body (bytes) read from a weather or geocoding API. */
+export const MAX_BODY_BYTES = 256 * 1024;
+
+/** First retry delay after a failed fetch; it doubles per failure, up to the interval. */
+const RETRY_BASE_MS = 30_000;
+
 const OPEN_METEO_BASE = "https://api.open-meteo.com/v1/forecast";
 
 /** WMO weather interpretation code → human-readable condition string. */
@@ -45,6 +51,35 @@ const WMO_CONDITIONS: Readonly<Record<number, string>> = {
   96: "Thunderstorm with hail",
   99: "Thunderstorm with heavy hail",
 };
+
+/** Read a JSON body but give up past `MAX_BODY_BYTES`, so a bad server cannot fill memory. */
+async function readJsonCapped(res: Response): Promise<unknown> {
+  const declared = Number(res.headers.get("content-length"));
+  if (Number.isFinite(declared) && declared > MAX_BODY_BYTES) {
+    throw new Error("Response body too large");
+  }
+  const reader = res.body?.getReader();
+  if (!reader) return JSON.parse(await res.text());
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.byteLength;
+    if (total > MAX_BODY_BYTES) {
+      void reader.cancel().catch(() => {});
+      throw new Error("Response body too large");
+    }
+    chunks.push(value);
+  }
+  const all = new Uint8Array(total);
+  let at = 0;
+  for (const c of chunks) {
+    all.set(c, at);
+    at += c.byteLength;
+  }
+  return JSON.parse(new TextDecoder().decode(all));
+}
 
 export function wmoCondition(code: number): string {
   return WMO_CONDITIONS[code] ?? "Unknown";
@@ -118,7 +153,7 @@ export async function defaultFetchWeather(
   // A hung request must never stall the refresh loop (cycles do not overlap).
   const res = await fetch(url.toString(), { signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
   if (!res.ok) throw new Error(`Open-Meteo responded ${res.status}`);
-  return mapOpenMeteoResponse((await res.json()) as OpenMeteoResponse);
+  return mapOpenMeteoResponse((await readJsonCapped(res)) as OpenMeteoResponse);
 }
 
 export interface WeatherServiceOptions {
@@ -126,14 +161,18 @@ export interface WeatherServiceOptions {
   fetchFn?: WeatherFetchFn;
   /** Fixed refresh interval (ms). When unset, each cycle reads it from the config. */
   intervalMs?: number;
+  /** First retry delay (ms) after a failed fetch. Default 30 s; it doubles per failure. */
+  retryBaseMs?: number;
 }
 
 /**
  * The weather engine — the data-fetch analogue of `ServiceMonitor` (interval
  * poll → SSE push). On a configurable interval (default 15 min) it fetches current conditions + a 7-day
  * forecast from Open-Meteo (no API key) and pushes the result over SSE. Location
- * and interval come from `ConfigStore`; if the location changes between cycles the
- * stale snapshot is cleared immediately. An injectable `fetchFn` makes the service
+ * and interval come from `ConfigStore`. An empty location label means no place is
+ * chosen: nothing is fetched. After a failed fetch it retries at 30 s, 60 s, 120 s
+ * and so on, up to the interval. Fetches never run at the same time. If the
+ * location changes and the new fetch fails, the stale snapshot is cleared. An injectable `fetchFn` makes the service
  * fully testable without network calls. Constructed inert; `start()` begins the loop.
  */
 export class WeatherService {
@@ -147,26 +186,43 @@ export class WeatherService {
   private intervalMs = DEFAULT_INTERVAL_MS;
   private readonly loop: PollLoop;
   private started = false;
+  private readonly retryBase: number;
+  private failures = 0;
+  private retryTimer: ReturnType<typeof setTimeout> | null = null;
+  private noLocation = false;
+  /** Tail of the refresh queue: the next refresh runs after this one settles. */
+  private queue: Promise<unknown> = Promise.resolve();
 
   constructor(store: ConfigStore, bus: EventBus, options: WeatherServiceOptions = {}) {
     this.store = store;
     this.bus = bus;
     this.fetchFn = options.fetchFn ?? defaultFetchWeather;
     this.fixedInterval = options.intervalMs;
+    this.retryBase = options.retryBaseMs ?? RETRY_BASE_MS;
     this.loop = new PollLoop({ tick: () => this.refresh(), intervalMs: () => this.intervalMs });
     // Any location change (startup auto-detect, PATCH, import, restore, live config.json
     // edit) goes through the settings-change path: refetch now, not at the next interval.
     store.onSettingsChange((prev, next) => {
       const a = prev.location;
       const b = next.location;
-      if (!this.started || (a.lat === b.lat && a.lon === b.lon)) return;
+      if (!this.started) return;
+      if (a.lat === b.lat && a.lon === b.lon) {
+        if (a.label === b.label) return;
+        // An empty label is "no place chosen": that change needs a real refresh.
+        if (a.label !== "" && b.label !== "" && this.snapshot) {
+          // A label-only change: rename the snapshot, no refetch.
+          this.snapshot = { ...this.snapshot, location: b.label };
+          this.bus.publish({ type: "weather", data: { weather: this.snapshot } });
+          return;
+        }
+      }
       void this.refresh().catch(() => {});
     });
   }
 
   /** The latest snapshot — what a freshly-connected SSE client / GET is given. */
   get state(): WeatherState {
-    return { weather: this.snapshot };
+    return this.noLocation ? { weather: null, status: "no_location" } : { weather: this.snapshot };
   }
 
   /** Begin the refresh loop (immediate first fetch). Idempotent; cycles never overlap. */
@@ -179,18 +235,59 @@ export class WeatherService {
   stop(): void {
     this.started = false;
     this.loop.stop();
+    this.clearRetry();
+  }
+
+  private clearRetry(): void {
+    if (this.retryTimer) {
+      clearTimeout(this.retryTimer);
+      this.retryTimer = null;
+    }
+  }
+
+  /** After a failure, retry sooner than the interval: base, 2x base, 4x base, up to the interval. */
+  private scheduleRetry(): void {
+    this.clearRetry();
+    if (!this.started) return;
+    const delay = this.retryBase * 2 ** Math.min(this.failures - 1, 20);
+    if (delay >= this.intervalMs) return; // the poll loop covers it
+    this.retryTimer = setTimeout(() => {
+      this.retryTimer = null;
+      void this.refresh().catch(() => {});
+    }, delay);
   }
 
   /**
-   * Run one fetch cycle. On success: updates the snapshot and publishes a `weather`
-   * SSE event. On failure: keeps stale data (if any), but clears it when the
-   * location has changed (stale data for the wrong location is worse than null).
+   * Run one fetch cycle. Cycles are queued, so two callers never fetch at once.
+   * With an empty location label nothing is fetched and the state reads `no_location`.
+   * On success: updates the snapshot and publishes a `weather` SSE event. On failure:
+   * keeps stale data (if any), but clears it when the location has changed (stale data
+   * for the wrong location is worse than null), and schedules a retry.
    */
-  async refresh(): Promise<WeatherState> {
+  refresh(): Promise<WeatherState> {
+    const run = this.queue.then(() => this.refreshOnce());
+    this.queue = run.catch(() => {});
+    return run;
+  }
+
+  private async refreshOnce(): Promise<WeatherState> {
+    this.clearRetry();
     const config = await this.store.read();
     this.intervalMs =
       this.fixedInterval ?? Math.max(MIN_INTERVAL_MS, config.settings.intervals.weather);
     const { lat, lon, label } = config.settings.location;
+
+    if (label === "") {
+      const hadData = this.snapshot !== null || !this.noLocation;
+      this.snapshot = null;
+      this.lastLocationKey = "";
+      this.failures = 0;
+      this.noLocation = true;
+      if (hadData) this.bus.publish({ type: "weather", data: this.state });
+      return this.state;
+    }
+    this.noLocation = false;
+
     const locationKey = `${lat},${lon}`;
     const locationChanged = locationKey !== this.lastLocationKey;
 
@@ -200,17 +297,20 @@ export class WeatherService {
       // The change already queued its own refresh, so drop this one.
       const now = (await this.store.read()).settings.location;
       if (`${now.lat},${now.lon}` !== locationKey) return { weather: this.snapshot };
-      const next: WeatherResponse = { ...data, location: label, updatedAt: Date.now() };
+      const next: WeatherResponse = { ...data, location: now.label, updatedAt: Date.now() };
       this.snapshot = next;
       this.lastLocationKey = locationKey;
+      this.failures = 0;
       this.bus.publish({ type: "weather", data: { weather: next } });
       return { weather: next };
     } catch {
       if (locationChanged) {
-        // Don't serve data for the old location — clear and retry next cycle.
+        // Don't serve data for the old location: clear it, the retry fetches the new one.
         this.snapshot = null;
         this.lastLocationKey = locationKey;
       }
+      this.failures++;
+      this.scheduleRetry();
       return { weather: this.snapshot };
     }
   }
@@ -265,7 +365,7 @@ export async function searchLocations(query: string): Promise<LocationSearchResu
   url.searchParams.set("format", "json");
   const res = await fetch(url.toString(), { signal: AbortSignal.timeout(GEOCODE_TIMEOUT_MS) });
   if (!res.ok) throw new Error(`Geocoding responded ${res.status}`);
-  const data = (await res.json()) as GeocodingResult;
+  const data = (await readJsonCapped(res)) as GeocodingResult;
   const results: LocationSearchResult[] = [];
   for (const r of data.results ?? []) {
     if (typeof r.latitude !== "number" || typeof r.longitude !== "number" || !r.name) continue;

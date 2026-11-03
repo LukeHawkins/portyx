@@ -39,10 +39,17 @@ for d in "$REPO_ROOT/ops/bin" "$REPO_ROOT/ops/.gateway-src" "$HOME/Library/Logs/
 done
 
 DATA=()
+SKIPPED=()
 add_data() {
-  local d="$1" x
+  local d="$1" x base
   [[ -n "$d" && -e "$d" ]] || return 0
-  [[ "$d" == "/" || "$d" == "$HOME" || "$d" == "$HOME/" ]] && return 0
+  base="${d%/}"
+  base="${base##*/}"
+  # Only a path that is absolute, not / or $HOME, and named for portyx may be purged.
+  if [[ "$d" != /* || "${d%/}" == "" || "${d%/}" == "${HOME%/}" || "$base" != *portyx* ]]; then
+    SKIPPED+=("$d")
+    return 0
+  fi
   for x in "${DATA[@]+"${DATA[@]}"}"; do [[ "$x" == "$d" ]] && return 0; done
   DATA+=("$d")
 }
@@ -67,6 +74,9 @@ else
   echo "Your data is kept (pass --purge to delete it):"
   for p in "${DATA[@]+"${DATA[@]}"}"; do echo "  $p"; done
 fi
+for p in "${SKIPPED[@]+"${SKIPPED[@]}"}"; do
+  echo "Skipped (not an absolute path named portyx, so it is never deleted): $p"
+done
 echo "Your backup folder is never touched. The repo folder itself stays: delete it by hand."
 echo
 

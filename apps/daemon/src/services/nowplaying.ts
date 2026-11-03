@@ -52,9 +52,14 @@ export interface NowPlayingProbes {
    * Subscribe to live media state. `onState` is called with the current track
    * (or `null` when nothing is playing) on every change `media-control` reports.
    * Returns a stop function that ends the subscription. Resilient: the underlying
-   * stream is respawned if it exits while still subscribed.
+   * stream is respawned if it exits while still subscribed. `onAvailable` (optional)
+   * is called with `false` when `media-control` is missing or keeps failing to start,
+   * and with `true` once it runs again.
    */
-  stream(onState: (state: NowPlayingRaw | null) => void): () => void;
+  stream(
+    onState: (state: NowPlayingRaw | null) => void,
+    onAvailable?: (available: boolean) => void,
+  ): () => void;
   /** One-shot current media state, or `null` when nothing is playing (used to seed). */
   read(): Promise<NowPlayingRaw | null>;
   /** Current artwork bytes, or `null` when none is available. */
@@ -214,6 +219,8 @@ const STREAM_RESPAWN_MS = 1_000;
 export const STREAM_RESPAWN_MAX_MS = 60_000;
 /** A run that stayed up this long counts as healthy and resets the backoff. */
 const STREAM_HEALTHY_MS = 30_000;
+/** Consecutive short-lived runs after which `media-control` counts as unavailable. */
+export const UNAVAILABLE_AFTER_FAILURES = 3;
 /** Longest unterminated line kept in the stream buffer (bytes of text). */
 export const MAX_LINE_BUFFER = 1_048_576;
 /** Timeout for `media-control get` (with artwork it prints a large base64 blob). */
@@ -350,7 +357,7 @@ function runGet(extraArgs: readonly string[] = []): Promise<string | null> {
 
 /** The real `media-control`-backed surface used by the running daemon. */
 export const defaultProbes: NowPlayingProbes = {
-  stream(onState) {
+  stream(onState, onAvailable) {
     let stopped = false;
     let child: ReturnType<typeof spawn> | null = null;
     let readStream: ReturnType<typeof createReadStream> | null = null;
@@ -365,7 +372,9 @@ export const defaultProbes: NowPlayingProbes = {
       const startedAt = Date.now();
       const scheduleRespawn = () => {
         if (stopped) return;
-        failures = Date.now() - startedAt >= STREAM_HEALTHY_MS ? 1 : failures + 1;
+        const healthy = Date.now() - startedAt >= STREAM_HEALTHY_MS;
+        failures = healthy ? 1 : failures + 1;
+        if (!healthy && failures >= UNAVAILABLE_AFTER_FAILURES) onAvailable?.(false);
         setTimeout(run, respawnDelay(failures));
       };
 
@@ -388,7 +397,9 @@ export const defaultProbes: NowPlayingProbes = {
       child = spawn("media-control", ["stream", "--no-artwork"], {
         stdio: ["ignore", slaveFd, "ignore"],
       });
-      child.on("error", () => {
+      child.on("error", (err: NodeJS.ErrnoException) => {
+        // ENOENT: `media-control` is not installed, so the tile shows a setup hint.
+        if (err.code === "ENOENT") onAvailable?.(false);
         onState(null);
         readStream?.destroy(); // unblock the read loop so it respawns
       });
@@ -406,6 +417,7 @@ export const defaultProbes: NowPlayingProbes = {
           const split = splitLines(buffer, decoder.decode(chunk as Uint8Array, { stream: true }));
           buffer = split.rest;
           for (const line of split.lines) {
+            if (line.trim() !== "") onAvailable?.(true);
             const next = applyStreamLine(acc, line);
             if (next !== acc) {
               acc = next;

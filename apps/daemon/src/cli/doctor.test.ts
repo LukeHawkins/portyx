@@ -12,6 +12,7 @@ function deps(overrides: Partial<DoctorDeps> & { paths?: Record<string, "dir" | 
     which: () => "/opt/homebrew/bin/media-control",
     pathKind: async (path: string) => paths[path] ?? null,
     probePort: async () => "portyx" as const,
+    spawn: async () => ({ code: 0, stdout: "http://localhost:5050\n" }),
     ...overrides,
   } satisfies DoctorDeps;
 }
@@ -89,4 +90,43 @@ test("formatChecks prints one aligned line per check plus its hint", () => {
     "                 → start it",
     "✓ media-control  /bin/mc",
   ]);
+});
+
+test("Safari is ok only when the HomePage preference equals the portyx URL", async () => {
+  const seen: string[][] = [];
+  const checks = await runDoctor(
+    5050,
+    deps({
+      spawn: async (command) => {
+        seen.push(command);
+        return { code: 0, stdout: "http://localhost:5050\n" };
+      },
+    }),
+  );
+  expect(seen[0]).toEqual(["/usr/bin/defaults", "read", "com.apple.Safari", "HomePage"]);
+  expect(byName(checks, "Safari")?.status).toBe("ok");
+});
+
+test("Safari warns, never ok, when the preference is another URL, unset or unreadable", async () => {
+  const cases = [
+    { code: 0, stdout: "https://example.com\n", detail: "https://example.com" },
+    { code: 1, stdout: "", detail: "not set" },
+    { code: null, stdout: "", detail: "could not check" },
+    { code: 255, stdout: "", detail: "could not check" },
+  ];
+  for (const c of cases) {
+    const checks = await runDoctor(
+      5050,
+      deps({ spawn: async () => ({ code: c.code, stdout: c.stdout }) }),
+    );
+    const safari = byName(checks, "Safari");
+    expect(safari?.status).toBe("warn");
+    expect(safari?.detail).toContain(c.detail);
+    expect(safari?.hint).toContain("Safari > Settings");
+  }
+  const thrown = await runDoctor(
+    5050,
+    deps({ spawn: async () => Promise.reject(new Error("sandbox")) }),
+  );
+  expect(byName(thrown, "Safari")?.detail).toContain("could not check");
 });

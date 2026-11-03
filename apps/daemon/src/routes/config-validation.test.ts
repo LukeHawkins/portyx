@@ -34,8 +34,9 @@ test("rejects out-of-range coordinates", () => {
   expect(() => validateSettingsPatch({ location: { lon: -181 } })).toThrow(/lon must be/);
 });
 
-test("rejects a blank location label", () => {
-  expect(() => validateSettingsPatch({ location: { label: "  " } })).toThrow(/label must be/);
+test("a blank location label means no location chosen yet; a non-string is rejected", () => {
+  expect(validateSettingsPatch({ location: { label: "  " } }).location?.label).toBe("");
+  expect(() => validateSettingsPatch({ location: { label: 5 } })).toThrow(/label must be/);
 });
 
 test("rejects below-floor, above-ceiling, and non-finite intervals", () => {

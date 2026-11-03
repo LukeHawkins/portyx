@@ -53,10 +53,11 @@ function validateLocation(value: unknown): SettingsPatch["location"] {
       if (lon < -180 || lon > 180) throw new ValidationError("location.lon must be in [-180, 180]");
       out.lon = lon;
     } else if (key === "label") {
-      if (typeof value.label !== "string" || value.label.trim() === "") {
-        throw new ValidationError("location.label must be a non-empty string");
+      // An empty label means no location chosen yet (the fresh-install default).
+      if (typeof value.label !== "string") {
+        throw new ValidationError("location.label must be a string");
       }
-      out.label = assertTextLength(value.label, "location.label");
+      out.label = value.label.trim() === "" ? "" : assertTextLength(value.label, "location.label");
     } else if (key === "auto") {
       if (typeof value.auto !== "boolean") {
         throw new ValidationError("location.auto must be a boolean");

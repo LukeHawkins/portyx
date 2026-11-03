@@ -1,4 +1,5 @@
-import { defaultConfig, mergeSettings } from "@daemon/services";
+import { mergeSettings } from "@daemon/services";
+import { legacySettingsBase } from "@daemon/services/config-store";
 import {
   CONFIG_EXPORT_FORMAT,
   CONFIG_EXPORT_VERSION,
@@ -94,14 +95,21 @@ function applyCompatibility(known: Record<string, unknown>): void {
   const location = known.location;
   if (isObject(location) && !("auto" in location)) location.auto = false;
   const tabs = normalizeTabPriority(known.tabPriority);
-  if (tabs !== null) known.tabPriority = tabs;
+  // A non-empty list of only unknown targets falls back to the default (an empty list is kept).
+  if (tabs !== null) {
+    if (tabs.length === 0 && Array.isArray(known.tabPriority) && known.tabPriority.length > 0) {
+      delete known.tabPriority;
+    } else {
+      known.tabPriority = tabs;
+    }
+  }
 }
 
 function validateSettings(value: unknown, issues: string[], live: boolean): Settings {
   // A file without these fields comes from an earlier version or an existing user: it keeps
   // one gradient in both themes and never sees the welcome card.
   const base: Settings = {
-    ...defaultConfig().settings,
+    ...legacySettingsBase(),
     background: { ...DEFAULT_BACKGROUND },
     onboarded: true,
   };
@@ -220,6 +228,21 @@ function validateServices(value: unknown, issues: string[]): ServicePin[] {
     }
   });
   return out;
+}
+
+/**
+ * The gateway of a backup this daemon wrote, checked like a PATCH (an http(s) URL or empty).
+ * Null when absent or invalid: the restore then keeps the current gateway.
+ */
+export function validateRestoredGateway(raw: unknown): Settings["gateway"] | null {
+  if (!isObject(raw)) return null;
+  try {
+    const patch = validateSettingsPatch({ gateway: pick(raw, NESTED_KEYS.gateway ?? []) });
+    return typeof patch.gateway?.baseUrl === "string" ? { baseUrl: patch.gateway.baseUrl } : null;
+  } catch (err) {
+    message(err);
+    return null;
+  }
 }
 
 export type ImportResult = { ok: true; config: PortyxConfig } | { ok: false; issues: string[] };

@@ -9,10 +9,7 @@ const APP_DIRS = [
   join(process.env.HOME ?? "/", "Applications"),
 ];
 
-async function listAppsIn(
-  dir: string,
-  depth = 1,
-): Promise<{ name: string; path: string }[]> {
+async function listAppsIn(dir: string, depth = 1): Promise<{ name: string; path: string }[]> {
   try {
     const entries = await readdir(dir, { withFileTypes: true });
     const apps: { name: string; path: string }[] = [];

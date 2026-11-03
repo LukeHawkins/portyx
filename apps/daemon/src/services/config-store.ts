@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
 import { constants } from "node:fs";
 import { lstat, mkdir, open, rename, rm, writeFile } from "node:fs/promises";
@@ -66,12 +67,67 @@ export type ShortcutPatch = Partial<{
  * Sensible defaults for a fresh install. Location bootstraps from the optional
  * DEFAULT_* env vars (see `.env.example`), falling back to London.
  */
-function defaultDisplayName(): string {
+function loginName(): string {
   try {
     return userInfo().username;
   } catch {
     return "";
   }
+}
+
+/**
+ * The first word of the macOS full name (`id -F`), else the login name. `runFullName` is
+ * injectable for tests; the default runs `/usr/bin/id -F` with a short timeout.
+ */
+export function resolveDisplayName(
+  runFullName: () => string = () =>
+    execFileSync("/usr/bin/id", ["-F"], {
+      encoding: "utf8",
+      timeout: 500,
+      stdio: ["ignore", "pipe", "ignore"],
+    }),
+): string {
+  try {
+    const first = runFullName().trim().split(/\s+/)[0];
+    if (first) return first;
+  } catch {
+    // No full name, no `id -F` (not macOS), or it timed out: use the login name.
+  }
+  return loginName();
+}
+
+let cachedDisplayName: string | null = null;
+
+/** The fresh-install display name, resolved once per process. */
+function defaultDisplayName(): string {
+  cachedDisplayName ??= resolveDisplayName();
+  return cachedDisplayName;
+}
+
+/** Placeholder coordinates for a fresh install (env override, else London). */
+function placeholderLocation(label: string): Settings["location"] {
+  return {
+    lat: Number(process.env.DEFAULT_LAT) || 51.5074,
+    lon: Number(process.env.DEFAULT_LON) || -0.1278,
+    label,
+    // Opt-in: a fresh install makes no IP lookup until the user clicks "Detect my
+    // location". Auto-detect runs only when this flag is true, never by coordinates.
+    auto: LOCATION_AUTO_DEFAULT,
+  };
+}
+
+/**
+ * Settings for a config that already exists (an older stored file or export that lacks a
+ * field): the fresh-install defaults, except the two that were once different. A stored
+ * file keeps the login name and the "London" place name, so an upgrade changes nothing.
+ */
+export function legacySettingsBase(): Settings {
+  const d = defaultConfig().settings;
+  return {
+    ...d,
+    displayName: loginName(),
+    location: placeholderLocation(process.env.DEFAULT_LOCATION_LABEL || "London"),
+  };
 }
 
 export function defaultConfig(): PortyxConfig {
@@ -90,14 +146,8 @@ export function defaultConfig(): PortyxConfig {
       background: { ...DEFAULT_BACKGROUND, lightGradient: DEFAULT_LIGHT_GRADIENT },
       wallpapersDir: null,
       wallpaper: null,
-      location: {
-        lat: Number(process.env.DEFAULT_LAT) || 51.5074,
-        lon: Number(process.env.DEFAULT_LON) || -0.1278,
-        label: process.env.DEFAULT_LOCATION_LABEL || "London",
-        // Opt-in: a fresh install makes no IP lookup until the user clicks "Detect my
-        // location". Auto-detect runs only when this flag is true, never by coordinates.
-        auto: LOCATION_AUTO_DEFAULT,
-      },
+      // No location chosen yet: an empty label (the lat/lon are only a placeholder).
+      location: placeholderLocation(process.env.DEFAULT_LOCATION_LABEL || ""),
       intervals: {
         services: 5_000,
         nowPlaying: 2_000,
@@ -183,32 +233,53 @@ export async function probeWritableDir(dir: string): Promise<void> {
   }
 }
 
-/** What reading `config.json` gave: nothing there, text, or a file that cannot be used. */
+/**
+ * What reading `config.json` gave: nothing there, text, a file that cannot be used (it may be
+ * moved aside), or a read error that may pass (`retry`: EMFILE, EIO...). A `retry` never moves
+ * a healthy file aside and never loads defaults over it.
+ */
 type FileRead =
   | { kind: "missing" }
   | { kind: "text"; text: string }
+  | { kind: "retry" }
   | { kind: "unusable"; why: "not a regular file" | "file too large" | "cannot be read" };
+
+function errorCode(err: unknown): unknown {
+  return (err as { code?: unknown } | null)?.code;
+}
 
 /**
  * Read `config.json` through ONE open handle: `O_NONBLOCK` so a FIFO cannot block the
  * daemon, then `fstat` on the handle (never a `stat` then `open`, which a swap can beat).
+ * At most `EXTERNAL_MAX_BYTES + 1` bytes are read, so a file that grows after the `fstat`
+ * cannot fill memory.
  */
 async function readConfigFile(file: string): Promise<FileRead> {
   let handle: Awaited<ReturnType<typeof open>>;
   try {
     handle = await open(file, constants.O_RDONLY | constants.O_NONBLOCK);
   } catch (err) {
-    const code = (err as { code?: unknown } | null)?.code;
+    const code = errorCode(err);
     if (code === "ENOENT" || code === "ENOTDIR") return { kind: "missing" };
-    return { kind: "unusable", why: "cannot be read" };
+    if (code === "EACCES") return { kind: "unusable", why: "cannot be read" };
+    return { kind: "retry" };
   }
   try {
     const info = await handle.stat();
     if (!info.isFile()) return { kind: "unusable", why: "not a regular file" };
     if (info.size > EXTERNAL_MAX_BYTES) return { kind: "unusable", why: "file too large" };
-    return { kind: "text", text: await handle.readFile("utf8") };
-  } catch {
-    return { kind: "unusable", why: "cannot be read" };
+    const buffer = Buffer.alloc(EXTERNAL_MAX_BYTES + 1);
+    let length = 0;
+    while (length < buffer.length) {
+      const { bytesRead } = await handle.read(buffer, length, buffer.length - length, length);
+      if (bytesRead === 0) break;
+      length += bytesRead;
+    }
+    if (length > EXTERNAL_MAX_BYTES) return { kind: "unusable", why: "file too large" };
+    return { kind: "text", text: buffer.toString("utf8", 0, length) };
+  } catch (err) {
+    if (errorCode(err) === "EACCES") return { kind: "unusable", why: "cannot be read" };
+    return { kind: "retry" };
   } finally {
     await handle.close().catch(() => {});
   }
@@ -245,13 +316,21 @@ export const DATA_DIR_MODE = 0o700;
  * file, so existing files tighten on their next write.
  */
 export async function writeFileAtomic(dir: string, file: string, text: string): Promise<void> {
-  await mkdir(dir, { recursive: true, mode: DATA_DIR_MODE });
+  // A folder that cannot be written throws `DataFolderReadOnlyError` (503 `read_only`) for every
+  // store that writes through here: to-dos, history, the AI token, the icon cache.
+  try {
+    await mkdir(dir, { recursive: true, mode: DATA_DIR_MODE });
+  } catch (err) {
+    if (isReadOnlyError(err)) throw new DataFolderReadOnlyError();
+    throw err;
+  }
   const tmp = `${file}.${process.pid}.${Math.random().toString(36).slice(2)}.tmp`;
   try {
     await writeFile(tmp, text, { encoding: "utf8", mode: DATA_FILE_MODE });
     await rename(tmp, file);
   } catch (err) {
-    await rm(tmp, { force: true });
+    await rm(tmp, { force: true }).catch(() => {});
+    if (isReadOnlyError(err)) throw new DataFolderReadOnlyError();
     throw err;
   }
 }
@@ -321,9 +400,17 @@ function validBackgroundFields(value: unknown): Partial<Settings["background"]> 
   return out;
 }
 
+/** The known targets of a stored list; null when it is not a list or held only unknown targets. */
+function knownTabPriority(value: unknown): Settings["tabPriority"] | null {
+  const list = normalizeTabPriority(value);
+  if (list !== null && list.length === 0 && Array.isArray(value) && value.length > 0) return null;
+  return list;
+}
+
 /** Layer a persisted (possibly partial / older-schema) document over defaults. */
 function withDefaults(parsed: PersistedConfig): PortyxConfig {
   const d = defaultConfig();
+  d.settings = legacySettingsBase();
   const s: Partial<Settings> = parsed.settings ?? {};
   return {
     // Drop malformed elements rather than the whole array: one bad hand-edit
@@ -365,7 +452,8 @@ function withDefaults(parsed: PersistedConfig): PortyxConfig {
       overlayOpacity: s.overlayOpacity ?? d.settings.overlayOpacity,
       searchHistory:
         typeof s.searchHistory === "boolean" ? s.searchHistory : d.settings.searchHistory,
-      tabPriority: normalizeTabPriority(s.tabPriority) ?? d.settings.tabPriority,
+      // A non-empty list of only unknown targets falls back to the default (an empty list is kept).
+      tabPriority: knownTabPriority(s.tabPriority) ?? d.settings.tabPriority,
       // A stored config without the field belongs to an existing user: no welcome card.
       onboarded: typeof s.onboarded === "boolean" ? s.onboarded : true,
     },
@@ -420,6 +508,10 @@ export class ConfigStore {
   private readOnly = false;
   // A bad config.json could not be moved aside: no write may replace it until it is.
   private corruptPending = false;
+  // A refused hand or AI edit: the warning, and whether the edit still sits in `config.json`.
+  // The next write moves it aside as `config.json.rejected-<UTC timestamp>` first.
+  private rejected: HealthWarning | null = null;
+  private rejectedPending = false;
 
   constructor(dir: string = defaultConfigDir()) {
     this.dir = dir;
@@ -435,8 +527,27 @@ export class ConfigStore {
   get warnings(): HealthWarning[] {
     const out: HealthWarning[] = [];
     if (this.recovered) out.push(this.recovered);
+    if (this.rejected) out.push(this.rejected);
     if (this.readOnly) out.push({ code: "config_read_only", message: READ_ONLY_MESSAGE });
     return out;
+  }
+
+  /**
+   * The warnings for the health route. Loads the config first. When the folder was read-only,
+   * it probes once (only then, so a normal request costs nothing) and clears
+   * `config_read_only` if the folder is writable again.
+   */
+  async healthWarnings(): Promise<HealthWarning[]> {
+    await this.read();
+    if (this.readOnly) {
+      try {
+        await probeWritableDir(this.dir);
+        this.setReadOnly(false);
+      } catch {
+        // Still not writable: the warning stays.
+      }
+    }
+    return this.warnings;
   }
 
   /**
@@ -461,15 +572,32 @@ export class ConfigStore {
   }
 
   private async loadInitial(): Promise<PortyxConfig> {
-    const result = await readConfigFile(this.file);
+    let result = await readConfigFile(this.file);
+    // A read error that may pass (EMFILE, EIO) is retried, never treated as a bad file.
+    for (let attempt = 0; result.kind === "retry" && attempt < 3; attempt++) {
+      await new Promise((resolve) => setTimeout(resolve, 25 * (attempt + 1)));
+      result = await readConfigFile(this.file);
+    }
+    // Still failing: refuse to load. The healthy file stays in place and the next read retries.
+    if (result.kind === "retry") throw new Error("config.json could not be read right now");
     let config: PortyxConfig | null = null;
     let problem: string | null = null;
     if (result.kind === "text") {
       try {
         const parsed: unknown = JSON.parse(result.text);
         if (isPlausibleConfig(parsed)) {
-          this.lastHash = hashText(result.text);
           config = withDefaults(parsed);
+          const hash = hashText(result.text);
+          // The same rules as a live edit: an edit made while the daemon was stopped is checked too.
+          const checked = this.externalValidator ? this.externalValidator(parsed) : null;
+          if (checked && !checked.ok) {
+            // Refused like a live edit: defaults run, the file stays until a write moves it aside.
+            config = null;
+            this.refuseExternal(hash, checked.issues[0] ?? "invalid values");
+          } else {
+            this.lastHash = hash;
+            if (checked?.ok) config = checked.config;
+          }
         } else {
           problem = "unexpected shape";
         }
@@ -491,10 +619,14 @@ export class ConfigStore {
 
   /** Move a bad `config.json` aside and record the warning. Never deletes it. */
   private async recover(why: string): Promise<void> {
-    const name = await this.moveAside();
+    const name = await this.moveAside("corrupt");
     if (name === "") return;
     if (name === null) {
       this.corruptPending = true;
+      this.recovered = {
+        code: "config_recovered",
+        message: `config.json could not be read (${why}) and could not be moved aside. It was left in place and changes are not saved.`,
+      };
       console.error(
         `config.json is unusable (${why}) and could not be moved aside, so changes are not saved`,
       );
@@ -508,12 +640,12 @@ export class ConfigStore {
     console.error(`config.json is unusable (${why}): kept as ${name}, started with defaults`);
   }
 
-  /** Rename `config.json` to `config.json.corrupt-<UTC timestamp>`. Null when that fails. */
-  private async moveAside(): Promise<string | null> {
+  /** Rename `config.json` to `config.json.<kind>-<UTC timestamp>`. Null when that fails. */
+  private async moveAside(kind: "corrupt" | "rejected"): Promise<string | null> {
     const stamp = new Date().toISOString().replace(/[:.]/g, "-");
     try {
       for (let n = 0; n < 1000; n++) {
-        const name = `config.json.corrupt-${stamp}${n === 0 ? "" : `-${n}`}`;
+        const name = `config.json.${kind}-${stamp}${n === 0 ? "" : `-${n}`}`;
         const target = join(this.dir, name);
         // Never take a name that exists: a rename would silently replace that file.
         const exists = await lstat(target).then(
@@ -539,22 +671,43 @@ export class ConfigStore {
   /** Persist a full config document atomically and refresh the cache. */
   async write(config: PortyxConfig): Promise<void> {
     if (this.corruptPending) {
-      if ((await this.moveAside()) === null) {
+      if ((await this.moveAside("corrupt")) === null) {
         this.setReadOnly(true);
         throw new DataFolderReadOnlyError();
       }
       this.corruptPending = false;
     }
+    // A refused edit still sits in `config.json`: keep it before this write replaces it.
+    let keptRejected = false;
+    if (this.rejectedPending) {
+      const name = await this.moveAside("rejected");
+      if (name === null) {
+        this.setReadOnly(true);
+        throw new DataFolderReadOnlyError();
+      }
+      this.rejectedPending = false;
+      if (name !== "" && this.rejected) {
+        keptRejected = true;
+        this.rejected = {
+          ...this.rejected,
+          message: `${this.rejected.message} Your edit was kept as ${name}.`,
+          file: name,
+        };
+      }
+    }
     const text = serializeJson(config);
     try {
       await writeFileAtomic(this.dir, this.file, text);
     } catch (err) {
-      if (isReadOnlyError(err)) {
+      if (err instanceof DataFolderReadOnlyError || isReadOnlyError(err)) {
         this.setReadOnly(true);
         throw new DataFolderReadOnlyError();
       }
       throw err;
     }
+    // After a move-aside the warning stays (with `file`) so the user can find the kept edit;
+    // the next successful write clears it.
+    if (!keptRejected) this.rejected = null;
     // Remember what this write put on disk (only now that it did), so the watcher ignores it.
     this.lastHash = hashText(text);
     this.cache = config;
@@ -583,14 +736,28 @@ export class ConfigStore {
   reloadFromDisk(): Promise<ReloadResult> {
     return this.mutate(async (): Promise<ReloadResult> => {
       const result = await readConfigFile(this.file);
-      if (result.kind === "missing") return { status: "missing" };
+      if (result.kind === "missing") {
+        this.rejectedPending = false;
+        return { status: "missing" };
+      }
+      // A read error that may pass: keep everything as it is, the next file event retries.
+      if (result.kind === "retry") return { status: "unchanged" };
       if (result.kind === "unusable") {
         if (result.why === "not a regular file") return { status: "missing" };
-        return this.refuseExternal(null, result.why);
+        console.error(`config.json changed outside the daemon but was ignored (${result.why})`);
+        this.lastInvalidHash = null;
+        return { status: "invalid" };
       }
       const raw = result.text;
       const hash = hashText(raw);
-      if (hash === this.lastHash) return { status: "unchanged" };
+      if (hash === this.lastHash) {
+        // The file holds what the daemon wrote: a refused edit was undone by hand.
+        if (this.rejectedPending) {
+          this.rejected = null;
+          this.rejectedPending = false;
+        }
+        return { status: "unchanged" };
+      }
       if (hash === this.lastInvalidHash) return { status: "invalid" };
       let parsed: unknown;
       try {
@@ -612,6 +779,8 @@ export class ConfigStore {
       const prev = this.cache ?? defaultConfig();
       this.lastHash = hash;
       this.lastInvalidHash = null;
+      this.rejected = null;
+      this.rejectedPending = false;
       this.cache = next;
       this.notifyWrite(next);
       await this.notifySettings(prev.settings, next.settings);
@@ -619,9 +788,18 @@ export class ConfigStore {
     });
   }
 
-  /** Log one line (never the file content) and keep the current config. */
-  private refuseExternal(hash: string | null, why: string): ReloadResult {
+  /**
+   * Refuse an outside edit: log one line (never the file content), keep the current config,
+   * and record a `config_edit_ignored` warning that names the first problem. The edit stays
+   * in `config.json` until the next write moves it aside as `config.json.rejected-<stamp>`.
+   */
+  private refuseExternal(hash: string, why: string): ReloadResult {
     this.lastInvalidHash = hash;
+    this.rejectedPending = true;
+    this.rejected = {
+      code: "config_edit_ignored",
+      message: `An edit of config.json was ignored: ${why}. Portyx kept the settings it had.`,
+    };
     console.error(`config.json changed outside the daemon but was ignored (${why})`);
     return { status: "invalid" };
   }

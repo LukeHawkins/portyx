@@ -233,3 +233,20 @@ test("runCommand with maxBytes returns null and stops a command that prints more
   expect(await runCommand(big, 5_000, true, 1_048_576)).toBeNull();
   expect(await runCommand(["echo", "hi"], 2_000, true, 1_048_576)).toBe("hi\n");
 });
+
+test("the real stream reports unavailable when media-control is missing (ENOENT)", async () => {
+  const realPath = process.env.PATH;
+  process.env.PATH = "/nonexistent-portyx-test-dir";
+  const seen: boolean[] = [];
+  const stop = defaultProbes.stream(
+    () => {},
+    (a) => seen.push(a),
+  );
+  try {
+    for (let i = 0; i < 100 && seen.length === 0; i++) await Bun.sleep(20);
+  } finally {
+    stop();
+    process.env.PATH = realPath;
+  }
+  expect(seen[0]).toBe(false);
+});

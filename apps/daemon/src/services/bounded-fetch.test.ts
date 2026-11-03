@@ -144,6 +144,9 @@ test("isPrivateAddress covers loopback, link-local, private and mapped forms", (
     "2002:c0a8:101::1", // 6to4
     "64:ff9b:1::1", // local-use NAT64
     "ff02::1",
+    "2001:0:4136:e378:8000:63bf:3fff:fdd2", // Teredo
+    "fec0::1", // deprecated site-local
+    "feff::1",
   ]) {
     expect(isPrivateAddress(a)).toBe(true);
   }

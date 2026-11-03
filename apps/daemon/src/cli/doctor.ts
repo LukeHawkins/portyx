@@ -27,6 +27,21 @@ export interface DoctorDeps {
   /** "dir", "file", or null when the path does not exist. */
   pathKind: (path: string) => Promise<"dir" | "file" | null>;
   probePort: (port: number) => Promise<PortState>;
+  /** Run a command with a time limit. Resolves `code: null` on a timeout or a spawn failure. */
+  spawn: (command: string[], timeoutMs: number) => Promise<{ code: number | null; stdout: string }>;
+}
+
+const SAFARI_STEPS =
+  "Safari > Settings > General: set Homepage to that URL, and New windows and New tabs open with: Homepage";
+
+/** Read the Safari `HomePage` preference. null when it cannot be read; "" when it is not set. */
+async function readSafariHomePage(deps: DoctorDeps): Promise<string | null> {
+  const result = await deps
+    .spawn(["/usr/bin/defaults", "read", "com.apple.Safari", "HomePage"], 2000)
+    .catch(() => ({ code: null, stdout: "" }));
+  if (result.code === 0) return result.stdout.trim();
+  // `defaults` exits 1 with "does not exist" when the key is unset. Any other failure is unknown.
+  return result.code === 1 && result.stdout.trim() === "" ? "" : null;
 }
 
 /**
@@ -130,12 +145,28 @@ export async function runDoctor(port: number, deps: DoctorDeps): Promise<Check[]
     });
   }
 
-  checks.push({
-    name: "Safari",
-    status: "ok",
-    detail: `homepage: http://localhost:${port}`,
-    hint: "Safari > Settings > General: set Homepage to that URL, and New windows and New tabs open with: Homepage",
-  });
+  const url = `http://localhost:${port}`;
+  const homePage = await readSafariHomePage(deps);
+  if (homePage === url) {
+    checks.push({ name: "Safari", status: "ok", detail: `homepage: ${url}` });
+  } else if (homePage === null) {
+    checks.push({
+      name: "Safari",
+      status: "warn",
+      detail: `could not check the Safari homepage (want ${url})`,
+      hint: SAFARI_STEPS,
+    });
+  } else {
+    checks.push({
+      name: "Safari",
+      status: "warn",
+      detail:
+        homePage === ""
+          ? `homepage not set (want ${url})`
+          : `homepage is ${homePage} (want ${url})`,
+      hint: SAFARI_STEPS,
+    });
+  }
 
   return checks;
 }
@@ -186,5 +217,16 @@ export function realDoctorDeps(): DoctorDeps {
       }
     },
     probePort,
+    spawn: async (command, timeoutMs) => {
+      try {
+        const proc = Bun.spawn(command, { stdout: "pipe", stderr: "ignore", stdin: "ignore" });
+        const timer = setTimeout(() => proc.kill(), timeoutMs);
+        const [stdout, code] = await Promise.all([new Response(proc.stdout).text(), proc.exited]);
+        clearTimeout(timer);
+        return { code: proc.killed ? null : code, stdout };
+      } catch {
+        return { code: null, stdout: "" };
+      }
+    },
   };
 }

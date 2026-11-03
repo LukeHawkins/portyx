@@ -100,6 +100,8 @@ export function isPrivateAddress(address: string): boolean {
   if ((g[0] & 0xfe00) === 0xfc00) return true; // fc00::/7
   if ((g[0] & 0xffc0) === 0xfe80) return true; // fe80::/10
   if (g[0] === 0x2002) return true; // 2002::/16 6to4
+  if (g[0] === 0x2001 && g[1] === 0) return true; // 2001::/32 Teredo
+  if ((g[0] & 0xffc0) === 0xfec0) return true; // fec0::/10 deprecated site-local
   if (g[0] === 0x64 && g[1] === 0xff9b && g[2] === 1) return true; // 64:ff9b:1::/48 local NAT64
   if ((g[0] & 0xff00) === 0xff00) return true; // ff00::/8 multicast
   const v4 = [g[6] >> 8, g[6] & 255, g[7] >> 8, g[7] & 255];

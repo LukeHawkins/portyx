@@ -46,7 +46,9 @@ export class NowPlayingMonitor {
   private readonly probes: NowPlayingProbes;
   private readonly coalesceMs: number;
 
-  private snapshot: NowPlayingState = { track: null };
+  private snapshot: NowPlayingState = { track: null, available: true };
+  /** False once `media-control` is missing or keeps failing to start. */
+  private available = true;
   /** What changed-detection compares — every significant field, incl. the position anchor. */
   private signature = "";
   /** The current track's identity (title/artist/album), to know when to re-fetch art. */
@@ -92,7 +94,10 @@ export class NowPlayingMonitor {
     // Seed synchronously-ish so a GET / SSE-connect before the first stream event
     // still carries the current track; failures are swallowed (never crash start).
     void this.refresh().catch(() => {});
-    this.stopStream = this.probes.stream((raw) => this.onStreamState(raw));
+    this.stopStream = this.probes.stream(
+      (raw) => this.onStreamState(raw),
+      (available) => this.setAvailable(available),
+    );
   }
 
   /** Stop streaming and release the coalescing timer so nothing outlives the monitor. */
@@ -124,6 +129,14 @@ export class NowPlayingMonitor {
     await this.probes.control(command);
   }
 
+  /** Record whether `media-control` works, and publish when that changes. */
+  private setAvailable(available: boolean): void {
+    if (available === this.available) return;
+    this.available = available;
+    this.snapshot = { ...this.snapshot, available };
+    this.bus.publish({ type: "nowplaying", data: this.snapshot });
+  }
+
   /** Buffer the latest stream state and (re)arm the coalescing timer. */
   private onStreamState(raw: NowPlayingRaw | null): void {
     this.pendingRaw = raw;
@@ -144,10 +157,11 @@ export class NowPlayingMonitor {
    */
   private async ingest(raw: NowPlayingRaw | null): Promise<NowPlayingState> {
     const track: NowPlayingTrack | null = raw ? await this.toTrack(raw) : null;
-    this.snapshot = { track };
+    this.snapshot = { track, available: this.available };
 
     const signature = track
       ? JSON.stringify({
+          available: this.available,
           title: track.title,
           artist: track.artist,
           album: track.album,
@@ -157,7 +171,9 @@ export class NowPlayingMonitor {
           elapsedAt: track.elapsedAt,
           artworkUrl: track.artworkUrl,
         })
-      : "";
+      : this.available
+        ? ""
+        : "unavailable";
     if (signature !== this.signature) {
       this.signature = signature;
       this.bus.publish({ type: "nowplaying", data: this.snapshot });

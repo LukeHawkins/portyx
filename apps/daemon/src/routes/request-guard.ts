@@ -40,17 +40,21 @@ function hasBody(c: Context): boolean {
   );
 }
 
+function isApiPath(path: string): boolean {
+  return path === "/api" || path.startsWith("/api/");
+}
+
 function isJson(contentType: string | undefined): boolean {
   if (contentType === undefined) return false;
   return contentType.split(";")[0]?.trim().toLowerCase() === "application/json";
 }
 
 /**
- * The daemon's single request guard, mounted once for `/api/*`. The daemon is the
+ * The daemon's single request guard. The daemon is the
  * trust boundary and CORS does not stop a website from sending a write, so every
  * request must pass 4 rules, in order (the `Sec-Fetch-Site` rule runs after the Host rule):
  *
- * 1. `Host` is loopback (any method). A DNS-rebinding page on `http://evil.tld:<port>`
+ * 1. `Host` is loopback (any method, any path, SPA documents included). A DNS-rebinding page on `http://evil.tld:<port>`
  *    sends a matching `Origin` and `Host`, so a same-origin check alone passes it. Only
  *    the `Host` allow-list stops it, for reads as well as writes.
  * 2. On a write, an `Origin` header (when present) is `http://<Host>` or the dev web
@@ -62,6 +66,8 @@ function isJson(contentType: string | undefined): boolean {
  * 4. `Sec-Fetch-Site: cross-site` is refused (`cross_site`). `same-site` is refused in
  *    production and allowed in dev (the Vite dev server). `same-origin`, `none` and no header pass.
  *
+ * Rules 2 to 4 apply to `/api/*` only: a cross-site `GET /` loads the dashboard.
+ *
  * No mutating route takes a non-JSON body, so there is no per-route exception.
  */
 export function requestGuard(): MiddlewareHandler {
@@ -69,6 +75,12 @@ export function requestGuard(): MiddlewareHandler {
     const host = requestHost(c);
     if (!LOOPBACK_HOST.test(host)) {
       return refuse(c, 403, "request host refused", "bad_host");
+    }
+    // The guard is mounted on `*`. The browser rules below protect the API only: a
+    // cross-site link to the dashboard page must load it (`frame-ancestors` stops framing).
+    if (!isApiPath(c.req.path)) {
+      await next();
+      return;
     }
     const site = c.req.header("sec-fetch-site")?.toLowerCase();
     if (site === "cross-site") {

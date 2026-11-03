@@ -1,3 +1,4 @@
+import type { IconCatalog } from "@daemon/services";
 import {
   ICON_SEARCH_DEFAULT_LIMIT,
   ICON_SEARCH_MAX_LIMIT,
@@ -6,7 +7,6 @@ import {
 } from "@shared";
 import type { Context } from "hono";
 import { Hono } from "hono";
-import type { IconCatalog } from "@daemon/services/icon-catalog";
 
 const notFound = { error: "icon not found", code: "not_found" } as const;
 

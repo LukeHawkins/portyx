@@ -206,3 +206,52 @@ test("lsof runs every 15 s while known and pinned ports are probed every scan", 
     nowSpy.mockRestore();
   }
 });
+
+test("an empty meta result is retried on later scans until the server answers", async () => {
+  let answers = false;
+  const probes: ServiceProbes = {
+    discover: async () => [{ port: 3000, command: "node" }],
+    probe: async () => true,
+    meta: async () => (answers ? { http: true, title: "Vite App" } : {}),
+  };
+  const monitor = new ServiceMonitor(store, bus, { probes, discoverIntervalMs: 0 });
+  const first = await monitor.refresh();
+  expect(first[0].http).toBe(false);
+  await monitor.refresh();
+  answers = true;
+  const later = await monitor.refresh();
+  expect(later[0].http).toBe(true);
+  expect(later[0].name).toBe("Vite App");
+});
+
+test("a port that never answers HTTP stops being retried", async () => {
+  let metaCalls = 0;
+  const probes: ServiceProbes = {
+    discover: async () => [{ port: 5432, command: "postgres" }],
+    probe: async () => true,
+    meta: async () => {
+      metaCalls++;
+      return {};
+    },
+  };
+  const monitor = new ServiceMonitor(store, bus, { probes, discoverIntervalMs: 0 });
+  for (let i = 0; i < 12; i++) await monitor.refresh();
+  expect(metaCalls).toBeLessThan(12);
+  expect(metaCalls).toBeGreaterThan(1);
+});
+
+test("the daemon's own port is not listed, pinned or not", async () => {
+  await store.upsertService({ port: 7777, name: "Self" });
+  const monitor = new ServiceMonitor(store, bus, {
+    probes: fakeProbes({
+      discovered: [
+        { port: 7777, command: "bun" },
+        { port: 3000, command: "node" },
+      ],
+      online: [7777, 3000],
+    }),
+    ownPort: () => 7777,
+  });
+  const services = await monitor.refresh();
+  expect(services.map((s) => s.port)).toEqual([3000]);
+});

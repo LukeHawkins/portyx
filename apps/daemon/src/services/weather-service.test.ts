@@ -9,6 +9,7 @@ import {
   clearGeocodeCache,
   defaultFetchWeather,
   FETCH_TIMEOUT_MS,
+  MAX_BODY_BYTES,
   mapOpenMeteoResponse,
   searchLocations,
   type WeatherFetchFn,
@@ -24,6 +25,8 @@ let events: DaemonEvent[];
 beforeEach(async () => {
   dir = await mkdtemp(join(tmpdir(), "portyx-weather-"));
   store = new ConfigStore(dir);
+  // A fresh install has no location (empty label), so choose one for the fetch tests.
+  await store.patchSettings({ location: { lat: 51.5074, lon: -0.1278, label: "London" } });
   bus = new EventBus();
   events = [];
   bus.subscribe((e) => events.push(e));
@@ -338,6 +341,147 @@ test("a slow fetch for the old location never overwrites the new one", async () 
   service.stop();
   expect(service.state.weather?.location).toBe("Lisbon");
   expect(service.state.weather?.current.temperatureC).toBe(38.72);
+});
+
+// ─── no location, retry, serialising, label-only, body cap ────────────────────
+
+test("an empty location label fetches nothing and reports no_location", async () => {
+  await store.patchSettings({ location: { lat: 50.09, lon: 14.42, label: "" } });
+  let calls = 0;
+  const service = new WeatherService(store, bus, {
+    fetchFn: async () => {
+      calls++;
+      return mapOpenMeteoResponse(sampleRaw);
+    },
+    intervalMs: 3_600_000,
+  });
+  service.start();
+  await Bun.sleep(50);
+  service.stop();
+  expect(calls).toBe(0);
+  expect(service.state).toEqual({ weather: null, status: "no_location" });
+});
+
+test("choosing a location after none starts fetching", async () => {
+  await store.patchSettings({ location: { lat: 50.09, lon: 14.42, label: "" } });
+  const seen: number[] = [];
+  const service = new WeatherService(store, bus, {
+    fetchFn: coordFetch(seen),
+    intervalMs: 3_600_000,
+  });
+  service.start();
+  await Bun.sleep(30);
+  await store.patchSettings({ location: { lat: 50.09, lon: 14.42, label: "Prague" } });
+  await until(() => seen.length === 1);
+  service.stop();
+  expect(service.state.weather?.location).toBe("Prague");
+  expect(service.state.status).toBeUndefined();
+});
+
+test("a failed fetch is retried with backoff before the next interval", async () => {
+  let calls = 0;
+  const service = new WeatherService(store, bus, {
+    fetchFn: async () => {
+      if (++calls === 1) throw new Error("offline at startup");
+      return mapOpenMeteoResponse(sampleRaw);
+    },
+    intervalMs: 3_600_000,
+    retryBaseMs: 20,
+  });
+  service.start();
+  await until(() => service.state.weather !== null);
+  service.stop();
+  expect(calls).toBe(2);
+  expect(service.state.weather).not.toBeNull();
+});
+
+test("retry delays double: base, 2x, 4x", async () => {
+  const stamps: number[] = [];
+  const service = new WeatherService(store, bus, {
+    fetchFn: async () => {
+      stamps.push(Date.now());
+      throw new Error("offline");
+    },
+    intervalMs: 3_600_000,
+    retryBaseMs: 40,
+  });
+  service.start();
+  await until(() => stamps.length >= 3);
+  service.stop();
+  expect(stamps.length).toBeGreaterThanOrEqual(3);
+  const gap1 = stamps[1] - stamps[0];
+  const gap2 = stamps[2] - stamps[1];
+  expect(gap1).toBeGreaterThanOrEqual(35);
+  expect(gap2).toBeGreaterThanOrEqual(gap1 + 25);
+});
+
+test("stop() cancels a pending retry", async () => {
+  let calls = 0;
+  const service = new WeatherService(store, bus, {
+    fetchFn: async () => {
+      calls++;
+      throw new Error("offline");
+    },
+    intervalMs: 3_600_000,
+    retryBaseMs: 30,
+  });
+  service.start();
+  await until(() => calls === 1);
+  service.stop();
+  await Bun.sleep(100);
+  expect(calls).toBe(1);
+});
+
+test("the settings listener and the poll loop never fetch at the same time", async () => {
+  let active = 0;
+  let maxActive = 0;
+  const data = mapOpenMeteoResponse(sampleRaw);
+  const service = new WeatherService(store, bus, {
+    fetchFn: async () => {
+      active++;
+      maxActive = Math.max(maxActive, active);
+      await Bun.sleep(40);
+      active--;
+      return data;
+    },
+    intervalMs: 3_600_000,
+  });
+  service.start(); // loop fetch is in flight
+  await Bun.sleep(10);
+  await store.patchSettings({ location: { lat: 38.72, lon: -9.14, label: "Lisbon" } });
+  await Bun.sleep(200);
+  service.stop();
+  expect(maxActive).toBe(1);
+  expect(service.state.weather?.location).toBe("Lisbon");
+});
+
+test("a label-only change renames the snapshot without a refetch", async () => {
+  const seen: number[] = [];
+  const service = new WeatherService(store, bus, {
+    fetchFn: coordFetch(seen),
+    intervalMs: 3_600_000,
+  });
+  service.start();
+  await until(() => seen.length === 1);
+  const { lat, lon } = (await store.read()).settings.location;
+  await store.patchSettings({ location: { lat, lon, label: "Home sweet home" } });
+  await Bun.sleep(60);
+  service.stop();
+  expect(seen).toHaveLength(1);
+  expect(service.state.weather?.location).toBe("Home sweet home");
+});
+
+test("a response body over 256 KB is refused", async () => {
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = (async () =>
+    new Response(
+      JSON.stringify({ pad: "x".repeat(MAX_BODY_BYTES + 10) }),
+    )) as unknown as typeof fetch;
+  try {
+    await expect(defaultFetchWeather(1, 2)).rejects.toThrow(/too large/);
+  } finally {
+    globalThis.fetch = realFetch;
+  }
 });
 
 // ─── place search ─────────────────────────────────────────────────────────────

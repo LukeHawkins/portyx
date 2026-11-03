@@ -219,7 +219,10 @@ export function createApp(store: ConfigStore, bus: EventBus, options: AppOptions
 
   app.route("/api/ai", aiRoutes(store, aiTokens, options.aiFetch));
   app.route("/api/apps", appRoutes());
-  app.route("/api/health", healthRoutes());
+  app.route(
+    "/api/health",
+    healthRoutes(() => store.healthWarnings()),
+  );
   // Icons resolved on the daemon (PLAN.md Phase 14 Part A): no catalog in the browser.
   app.route("/api/icons", iconRoutes(new IconCatalog()));
   // Place search for the Settings location field and the first-run card (Open-Meteo, HTTPS).

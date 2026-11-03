@@ -197,3 +197,29 @@ test("a burst of stream events coalesces into the latest state", async () => {
   expect(lastTrack()).toMatchObject({ title: "T", playing: true, elapsed: 30 });
   monitor.stop();
 });
+
+test("available is true by default and false when the stream reports it missing", async () => {
+  let report: (a: boolean) => void = () => {};
+  const probes = fakeProbes({});
+  const monitor = new NowPlayingMonitor(bus, {
+    probes: {
+      ...probes,
+      stream: (onState, onAvailable) => {
+        report = onAvailable ?? (() => {});
+        return probes.stream(onState);
+      },
+    },
+    coalesceMs: 0,
+  });
+  expect(monitor.state.available).toBe(true);
+  monitor.start();
+  report(false);
+  expect(monitor.state.available).toBe(false);
+  expect((events.at(-1)?.data as NowPlayingState).available).toBe(false);
+  // A later idle ingest keeps the flag.
+  await monitor.refresh();
+  expect(monitor.state.available).toBe(false);
+  report(true);
+  expect(monitor.state.available).toBe(true);
+  monitor.stop();
+});

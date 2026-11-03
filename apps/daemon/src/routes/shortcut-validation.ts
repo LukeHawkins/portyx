@@ -17,6 +17,23 @@ function validateKind(value: unknown): ShortcutKind {
   return value;
 }
 
+/** Longest `target` or `iconUrl` the daemon accepts. */
+const URL_MAX = 2048;
+
+/** A non-empty, trimmed string of at most `URL_MAX` characters (target, iconUrl). */
+function validateLong(field: string, value: unknown): string {
+  const text = validateNonEmpty(field, value);
+  if (text.length > URL_MAX) {
+    throw new ValidationError(`${field} must be at most ${URL_MAX} characters`);
+  }
+  return text;
+}
+
+/** The daemon's own icon path (`/api/shortcuts/icons/<hash>`): the view's icon, not an override. */
+function isDaemonIconPath(value: unknown): boolean {
+  return typeof value === "string" && value.trim().startsWith("/api/shortcuts/icons/");
+}
+
 /** A non-empty, trimmed string (used for target, category). */
 function validateNonEmpty(field: string, value: unknown): string {
   if (typeof value !== "string" || value.trim() === "") {
@@ -43,7 +60,7 @@ function validateIconName(value: unknown): string {
 
 /** `iconUrl` must be an http(s) URL (the daemon fetches it, so no other scheme). */
 export function validateIconUrl(value: unknown): string {
-  const raw = validateNonEmpty("iconUrl", value);
+  const raw = validateLong("iconUrl", value);
   let url: URL;
   try {
     url = new URL(raw);
@@ -92,7 +109,7 @@ export function validateShortcutCreate(body: unknown): ShortcutInput {
         kind = validateKind(body.kind);
         break;
       case "target":
-        target = validateNonEmpty("target", body.target);
+        target = validateLong("target", body.target);
         break;
       case "name":
         name = validateLabel("name", body.name);
@@ -143,7 +160,7 @@ export function validateShortcutPatch(body: unknown): ShortcutPatch {
         patch.kind = validateKind(body.kind);
         break;
       case "target":
-        patch.target = validateNonEmpty("target", body.target);
+        patch.target = validateLong("target", body.target);
         break;
       case "category":
         patch.category = validateLabel("category", body.category);
@@ -156,6 +173,8 @@ export function validateShortcutPatch(body: unknown): ShortcutPatch {
         patch.name = body.name === null ? null : validateLabel("name", body.name);
         break;
       case "iconUrl":
+        // The web form may send back the icon the daemon showed: that is no override, so drop it.
+        if (isDaemonIconPath(body.iconUrl)) break;
         patch.iconUrl = body.iconUrl === null ? null : validateIconUrl(body.iconUrl);
         break;
       case "icon":

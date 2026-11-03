@@ -13,10 +13,14 @@ import type { TodoPatch, TodoStore } from "./todo-store";
 /** Consecutive Reminders failures before the sync mode turns to "unavailable". */
 const FAILURES_BEFORE_UNAVAILABLE = 3;
 
-/** An error that proves macOS refused Reminders access (no need to wait for repeats). */
+/**
+ * An error that proves macOS refused Reminders access (no need to wait for repeats).
+ * Only the real Apple-event denial matches: error -1743 or "Not authorized to send
+ * Apple events". A generic "not allowed" (for example a file write error) does not.
+ */
 function isAccessDenied(err: unknown): boolean {
   const text = err instanceof Error ? err.message : "";
-  return /-1743|not authori[sz]ed|not allowed/i.test(text);
+  return /-1743|not authori[sz]ed to send apple events/i.test(text);
 }
 
 /** Reminders changes rarely and is slow to query, so poll it gently (vs the 2–5s hot loops). */
@@ -193,15 +197,21 @@ export class TodoSync {
     const item = await this.store.find(id);
     if (!item) return; // removed meanwhile — queueDelete handles the remote side
     const { title, completed } = item;
+    // Only a Reminders (probe) error counts as a Reminders failure. A local store
+    // write error must not mark Reminders as down.
+    let remote = true;
     try {
       if (item.reminderId === undefined) {
         const reminderId = await this.probes.create(title, this.listName);
+        remote = false;
         await this.store.attachReminderId(id, reminderId);
+        remote = true;
         if (completed) await this.probes.setCompleted(reminderId, true);
       } else {
         await this.probes.setCompleted(item.reminderId, completed);
         await this.probes.setTitle(item.reminderId, title);
       }
+      remote = false;
       const synced = await this.store.markSynced(id, { title, completed });
       await this.noteRemote();
       this.publish(synced);
@@ -209,7 +219,7 @@ export class TodoSync {
       // pending set. Re-queue immediately so the edit syncs without waiting 60 s.
       if (synced.some((t) => t.id === id && t.pending)) this.queueSync(id);
     } catch (err) {
-      await this.noteRemote(err);
+      if (remote) await this.noteRemote(err);
       this.publish(await this.store.markError(id));
     }
   }
