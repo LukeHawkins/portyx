@@ -27,7 +27,10 @@ const DAEMON_SRC = join(ROOT, "apps", "daemon", "src");
 async function run(command: string[], env: Record<string, string> = {}): Promise<string> {
   const child = Bun.spawn(command, {
     cwd: ROOT,
-    env: { ...process.env, ...env },
+    // Always production. Bun loads the repo's .env.local into this script, and a dev
+    // NODE_ENV there would make `bun build --compile` inline "development" (the daemon
+    // then serves no SPA) and give the web build development React.
+    env: { ...process.env, ...env, NODE_ENV: "production" },
     stdout: "pipe",
     stderr: "inherit",
   });
