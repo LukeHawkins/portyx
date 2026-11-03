@@ -4,7 +4,8 @@ Status: **built 2026-10-31** (branch `config-backup`). Items 1 to 5 below are do
 
 Review decisions recorded at build time:
 - A fresh config (no shortcuts and no services) is never backed up, so a new Mac cannot rotate out the real backups.
-- Import and restore keep this Mac's `backupDir`; the folder belongs to the machine, not to the file.
+- Import and restore keep this Mac's `backupDir`; the folder belongs to the machine, not to the file. An import keeps this Mac's `gateway`. A restore from the user's own backup restores the `gateway` and returns `restoreNotes` (`ai_token_not_restored`), because backups never hold the AI token.
+- Exports and backups hold no to-dos.
 - Import rejects a file without `config.shortcuts` and `config.services` arrays.
 - Rotation deletes only files named `config-<timestamp>.json`, never other files in the folder.
 

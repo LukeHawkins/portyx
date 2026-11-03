@@ -157,7 +157,7 @@ curl -s http://127.0.0.1:5096/api/health ; kill %1
 |---|---|
 | `portyx` / `portyx serve [--port N]` | Runs the daemon and the dashboard. Port: `--port`, else `DAEMON_PORT`, else **5050** (the same port as the launchd install, so the Safari homepage does not change). `bun run start` from source keeps its 37292 default |
 | `portyx version` | Prints `portyx <version> (<commit>)`. A source run prints `portyx dev` |
-| `portyx doctor [--port N]` | Read-only checks: `media-control` on `PATH`, the data folder (`PORTYX_CONFIG_DIR`), the rice folder (`PORTYX_RICE_DIR`, default `~/.config/portyx`), whether portyx answers on the port, and the Safari homepage hint. Exit 1 when a check fails |
+| `portyx doctor [--port N]` | Read-only checks: `media-control` on `PATH`, the data folder (`PORTYX_CONFIG_DIR`), the rice folder (`PORTYX_RICE_DIR`, default `~/.config/portyx`), whether portyx answers on the port, and the Safari homepage (`ok` only when the Safari `HomePage` preference equals the portyx URL). Exit 1 when a check fails |
 | `portyx update [--yes]` | Prints `brew update && brew upgrade portyx && brew services restart portyx`. In a terminal it asks first. Without a terminal it runs only with `--yes`. It refuses when the binary is not in a Homebrew Cellar |
 
 Code: `apps/daemon/src/cli/` (one file per command, co-located tests). `serve` imports the daemon lazily, so the other commands start no engines.

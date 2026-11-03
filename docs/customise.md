@@ -19,7 +19,7 @@ This file describes portyx 0.1.0.
 
 | Folder | Default | Env override | Holds |
 |---|---|---|---|
-| Data folder | `~/Library/Application Support/portyx/` | `PORTYX_CONFIG_DIR` | `config.json` (shortcuts, pinned services, settings), `todos.json`, `history.json`, `ai-token`. A file that portyx could not read is kept here as `config.json.corrupt-<time>`. |
+| Data folder | `~/Library/Application Support/portyx/` | `PORTYX_CONFIG_DIR` | `config.json` (shortcuts, pinned services, settings), `todos.json`, `history.json`, `ai-token`. A file that portyx could not read is kept here as `config.json.corrupt-<time>`. A live edit that portyx refused is kept as `config.json.rejected-<time>`. |
 | Rice folder | `~/.config/portyx/` | `PORTYX_RICE_DIR` | `theme.css` (see [Theming](#3-theming)) |
 
 - `config.json` does not exist until portyx first saves something (the welcome card or any change in Settings saves it). Until then portyx uses its defaults. To get a starting file, run this once. Run it only if the file does not exist, because it replaces the file:
@@ -126,19 +126,19 @@ JSON has no comments. The table after the example explains every field.
 | `showClockSweep` | `true` or `false` | `true` |
 | `accentColor` | `null`, or `{ "accent", "fg" }`. Each is a CSS colour of at most 64 characters: hex (`#fff`, `#rrggbb`, `#rrggbbaa`), `rgb()`, `rgba()`, `hsl()`, `hsla()` or `oklch()` with plain numbers. `var()`, `url()` and `calc()` are refused. | `null` (black and white) |
 | `backupDir` | `null`, or an absolute folder path of 1 to 1024 characters with no `..` | `null` (backup off) |
-| `displayName` | Text of at most 200 characters. The name in the clock greeting. | your Mac login name |
+| `displayName` | Text of at most 200 characters. The name in the clock greeting. | the first word of your macOS full name, else your Mac login name |
 | `background.mode` | `"gradient"`, `"color"` or `"image"` | `"gradient"` |
 | `background.gradient` | `midnight`, `dusk`, `aurora`, `ember`, `slate` or `mist` | `"midnight"` |
 | `background.lightGradient` | `null`, or one of the same 6 names. The gradient to use in the light theme instead of `gradient`. A fresh install sets `"mist"`. Picking a gradient in Settings sets it to `null`. | `"mist"` (fresh install only), else absent |
 | `background.color` | `"#rrggbb"` | `"#0b0d12"` |
 | `wallpapersDir` | `null`, or an absolute folder path (same rule as `backupDir`) | `null` |
 | `wallpaper` | `null`, or a file name inside `wallpapersDir`. It shows only when `background.mode` is `"image"`. | `null` |
-| `location` | `lat` from -90 to 90, `lon` from -180 to 180, `label` (non-empty text of at most 200 characters), `auto` | London |
+| `location` | `lat` from -90 to 90, `lon` from -180 to 180, `label` (non-empty text of at most 200 characters), `auto` | no city on a fresh install (empty label): the Weather tile asks for one. A file from an older install keeps London. |
 | `location.auto` | `true` looks up your place from your IP address (`ipwho.is`) at each daemon start. `false` keeps `lat` and `lon`. A `location` in the file with no `auto` counts as `false`. | `false` (opt-in) |
 | `intervals.services` | 1000 to 300000 (milliseconds) | 5000 |
 | `intervals.nowPlaying` | 1000 to 300000 (milliseconds) | 2000 |
 | `intervals.weather` | 60000 to 21600000 (milliseconds) | 900000 (15 minutes) |
-| `gateway.baseUrl` | `""`, or an `http` or `https` address **without** `/v1`. `""` means `http://127.0.0.1:8787`. Import and restore never change it: they keep the value on this Mac. | `""` |
+| `gateway.baseUrl` | `""`, or an `http` or `https` address **without** `/v1`. `""` means `http://127.0.0.1:8787`. An import keeps the value on this Mac. A restore from your own backup folder restores it, and tells you to reconnect the AI token. | `""` |
 | `overlayOpacity` | A number from 0 to 2. It sets how dark the cover over the background is. | 1 |
 | `searchHistory` | `true` or `false`. `false` also deletes `history.json`. | `true` |
 | `onboarded` | `true` or `false`. `false` shows the first-run welcome card once. A file with no `onboarded` counts as `true`. | `false` on a fresh install |
@@ -152,10 +152,13 @@ portyx checks your edit with the same rules as an import. A few old values are f
 
 ### A bad edit
 
-If the file fails the check, portyx does the following:
-1. It keeps the settings it already has in memory.
-2. It does not overwrite your file.
-3. It writes one line to the log (`~/Library/Logs/portyx/daemon.log` for the launchd install): `config.json changed outside the daemon but was ignored (<first problem>)`. The line never holds the file content.
+A live edit is all-or-nothing. If the file fails the check, portyx does the following:
+1. It keeps the running config. It does not apply any part of your edit.
+2. It does not overwrite your file at once. The next write by portyx moves the rejected file aside as `config.json.rejected-<time>` in the same folder.
+3. It shows a warning banner on the dashboard (`config_edit_ignored` in the `warnings` of `GET /api/health`). The banner names the first problem.
+4. It writes one line to the log: `config.json changed outside the daemon but was ignored (<first problem>)`. The line never holds the file content.
+
+The log is at `~/Library/Logs/portyx/daemon.log` for the launchd install. For the Homebrew install it is at `$(brew --prefix)/var/log/portyx.log`.
 
 A file fails the check when any of these is true:
 - It is not valid JSON, or it is not a JSON object.
@@ -167,9 +170,9 @@ A deleted file is ignored.
 
 Fix the file and save again. portyx tries again at the next save. Check the file first with `python3 -m json.tool ~/Library/Application\ Support/portyx/config.json > /dev/null`.
 
-Warning: the next change that you make in Settings writes the settings in memory to the file. That replaces a file that is still broken on disk.
+Warning: the next change that you make in Settings writes the settings in memory to the file. That replaces a file that is still broken on disk. portyx first keeps your broken edit as `config.json.rejected-<time>`.
 
-**A broken file at start.** If `config.json` is unreadable when the daemon starts, portyx does not delete it. It renames the file to `config.json.corrupt-<time>` in the same folder, starts with defaults, and shows a banner on the dashboard. Copy what you need back from the renamed file. If the data folder cannot be written, the banner says changes are not saved, and a change returns status 503 with `"code": "read_only"`.
+**A broken file at start.** The same check runs when the daemon starts. A file that is readable but fails the check is not applied: portyx starts with defaults and shows the same banner. If `config.json` is unreadable when the daemon starts, portyx does not delete it. It renames the file to `config.json.corrupt-<time>` in the same folder, starts with defaults, and shows a banner on the dashboard. Copy what you need back from the renamed file. If the data folder cannot be written, the banner says changes are not saved, and a change returns status 503 with `"code": "read_only"`.
 
 Backups hold older copies. See [`CONFIG-BACKUP.md`](../CONFIG-BACKUP.md).
 
@@ -180,7 +183,9 @@ The daemon listens on `http://127.0.0.1:5050` for the launchd install and the Ho
 Rules for every request:
 - A request that changes data must send `Content-Type: application/json`.
 - Send only the keys you want to change. Nested objects (`background`, `location`, `intervals`, `gateway`) merge field by field.
-- Import (`POST /api/config/import`) and restore keep your current `gateway`, `backupDir` and `wallpapersDir`. A file cannot change them. Only a PATCH or an edit of `config.json` on this Mac can.
+- Import (`POST /api/config/import`) keeps this Mac's `gateway`, `backupDir` and `wallpapersDir`. A file cannot change them. Only a PATCH or an edit of `config.json` on this Mac can.
+- Restore (`POST /api/config/restore`) keeps this Mac's `backupDir` and `wallpapersDir`. It restores the `gateway` from your own backup folder. Backups never hold the AI token. When the restored gateway is not the default and no token is stored, the answer holds `restoreNotes: ["ai_token_not_restored"]`, and the dashboard tells you to reconnect the token in Settings > Advanced > AI backend.
+- Exports and backups hold shortcuts, services and settings. They do not hold to-dos. To-dos sync to Apple Reminders.
 - A bad value returns status 400 with `{ "error": "...", "code": "validation_failed" }`, and nothing changes. Text fields (names, categories, groups, labels, `displayName`) allow at most 200 characters.
 - The change shows in every open tab at once.
 
@@ -258,7 +263,7 @@ Setting `lat` or `lon` without `auto` also sets `auto` to `false`. The IP lookup
 curl -s 'http://127.0.0.1:5050/api/location/search?q=Prague'
 ```
 
-To check for problems with the data folder, read `warnings` in the health answer. A `config_recovered` warning means portyx moved an unreadable `config.json` aside. A `config_read_only` warning means it cannot save.
+To check for problems with the data folder, read `warnings` in the health answer. A `config_recovered` warning means portyx moved an unreadable `config.json` aside. A `config_read_only` warning means it cannot save. A `config_edit_ignored` warning means portyx refused an edit of `config.json` and kept the running config.
 
 ```bash
 curl -s http://127.0.0.1:5050/api/health
@@ -366,7 +371,12 @@ Copy the weather tile. It has every part. Do these in order:
 2. **Daemon service.** Add `apps/daemon/src/services/<name>-service.ts`, as `weather-service.ts` does. It polls on an interval, keeps the last good reply and pushes it over SSE. Add a fetch timeout and check the shape of every reply. Export it from `services/index.ts`.
 3. **Daemon wiring.** Add the route in `apps/daemon/src/routes/<name>.ts` and export it from `routes/index.ts`. Mount it in `apps/daemon/src/app.ts`. Create the service there (like `export const weather`). Start it in `apps/daemon/src/index.ts`. Send its first snapshot to a new browser in `apps/daemon/src/routes/events.ts`.
 4. **Tile.** Add `apps/web/src/components/tiles/<name>-tile.tsx` and a test beside it. Map the event to a query key in `apps/web/src/hooks/use-daemon-events.ts`.
-5. **Dashboard.** Place the tile in `apps/web/src/components/dashboard.tsx`. That shows it for every user. Give the tile a `className` and wrap it in `TileErrorBoundary`, as the weather tile is.
+5. **Dashboard.** Edit `apps/web/src/components/dashboard.tsx`. That shows the tile for every user. Do these 5 things:
+   - Add an index constant for the tile (next to `WEATHER`) and a `Memo` wrapper (`memo(YourTile)`).
+   - Add its query to `QUERIES`, and add its flag to the `useQueries` destructure and to the `useReveal([...])` list. Keep the same order in all 3 places. The tile reveals when its own query settles.
+   - Increase the `length` of `DELAY_STYLES` by 1.
+   - Place the tile in the JSX inside a `TileBoundary` with a `tile-<name>` class. Spread `tile(INDEX, "tile-<name>")` on the tile (it adds the reveal class and delay).
+   - Place it in the grid. The rails and the centre stack are `.bento-left`, `.bento-centre` and `.bento-centre-top` in `apps/web/src/index.css`. Add its `tile-<name>` class to the `order` lists in the tablet and mobile `@media` blocks of that file. Without it, the tile has no place on a small screen.
 6. **A setting for your widget (only if it needs one).** Add the field to `Settings` and `SettingsPatch` in `packages/shared/src/config.ts`. Add its default and merge in `apps/daemon/src/services/config-store.ts` (`defaultConfig`, `withDefaults`, `mergeSettings`). Add its check to `validateSettingsPatch` in `apps/daemon/src/routes/config-validation.ts`. Add its name to `SETTINGS_KEYS` in `apps/daemon/src/routes/config-import-validation.ts`, so export and import keep it. Add a Settings section in `apps/web/src/components/`.
 7. **Keyboard.** To give the tile a Tab stop, add its name to `TAB_TARGETS` in `packages/shared/src/keyboard.ts`. Add its label in `apps/web/src/components/settings-keyboard-section.tsx`. Call `useTabIndex(target)` in the tile. Never write a fixed `tabIndex`.
 8. **Outside API.** Prefer one with no key. Use HTTPS. Poll no faster than the API allows. A key goes in `.env.local`, never in a `VITE_` name, and you add it to `.env.example` with no value. List the new host in the README section "What leaves your Mac".

@@ -20,9 +20,9 @@ portyx turns the Safari new tab into a frosted-glass dashboard: shortcuts and ap
 - **Shortcuts.** Open a website or launch a Mac app with one click. Website shortcuts get their icon and title on their own.
 - **Quick Launch.** Pin your most-used shortcuts to a row of icons.
 - **Search.** Type to find a shortcut or a running web service, even with typos or just the initials. Press Enter to open it, a web address, or a Google search. portyx can remember what you open through it. That history stays on your Mac, and you can turn it off.
-- **Now Playing.** The song that plays on your Mac, with artwork, and play, pause and skip.
+- **Now Playing.** The song that plays on your Mac, with artwork, and play, pause and skip. When `media-control` is not installed, the tile shows an install hint.
 - **To-dos.** A short list that syncs with Apple Reminders, so it also shows on your iPhone.
-- **Weather and clock.** Weather from Open-Meteo. No API key needed.
+- **Weather and clock.** Weather from Open-Meteo. No API key needed. A fresh install has no city, so the Weather tile asks you to set one. The clock greets you by the first word of your macOS full name. You can change it in Settings.
 - **Service monitor (for developers).** See every web server that runs on your Mac (`localhost:3000`, `:5173` and so on), and whether it is up or down. Web servers show first. "Show all ports" lists the rest. Pin the ones you care about.
 - **Your look.** 6 gradients (midnight, dusk, aurora, ember, slate, mist), any plain colour, or a folder of your own images. Light or dark theme and an accent colour. All in Settings, no code.
 - **Automatic backup.** Pick a folder, for example in iCloud Drive. portyx saves a copy of your setup after each change.
@@ -208,8 +208,10 @@ A general Mac backup often skips `Application Support`, so portyx has its own ba
 | Port 5050 is already in use | Run `lsof -nP -iTCP:5050 -sTCP:LISTEN` to see which app uses it, and quit that app. |
 | You want to see what went wrong | Read the log: `tail -f ~/Library/Logs/portyx/daemon.log` |
 | To-dos do not reach Reminders | System Settings, then Privacy & Security, then Automation: allow Reminders for `bun`. |
-| Now Playing is empty | Run `brew install media-control`. |
+| Now Playing is empty | Run `brew install media-control`. The tile shows this hint when the helper is missing. |
+| You want to check the setup | Run `portyx doctor`. It reads your install and changes nothing. The `portyx` command is the compiled binary that the Homebrew install adds. A source install has no `portyx` command. |
 | A "Reconnecting…" pill shows | The browser lost the daemon. Check that portyx runs (see the first row). The pill goes away when it returns. |
+| A banner says an edit of `config.json` was ignored | portyx kept the settings it had. It keeps your edit as `config.json.rejected-<time>` after its next write. See [`docs/customise.md`](docs/customise.md), section "A bad edit". |
 | A banner says the config was recovered, or cannot be saved | Recovered: your old file is kept as `config.json.corrupt-<time>`. Open it, fix it and copy what you need. Cannot be saved: the data folder is read-only. Fix its permissions, then reload. |
 | The AI tools say "unauthorised" | Paste the key again in **Settings > Advanced > AI backend**. |
 | You set `WALLPAPERS_DIR` and see no images | The folder does not exist. Remove the line from `.env.local`, or pick a folder in Settings > Background. |

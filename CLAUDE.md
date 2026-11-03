@@ -41,7 +41,7 @@ Bun-workspaces monorepo:
 
 - `apps/web` — the React/Vite SPA (the dashboard). Talks only to the daemon over localhost.
 - `apps/daemon` — the always-on Hono server. The **only** thing with native access (port scan, Now Playing, app launch, file system). Serves the built SPA in production.
-- `packages/shared` — types shared between web and daemon (the API contract).
+- `packages/shared` — types shared between web and daemon (the API contract). Optional fields tell the web why a tile is empty: `WeatherState.status` (`"no_location"`: no city is chosen, so nothing is fetched) and `NowPlayingState.available` (`false`: `media-control` is missing). `POST /api/config/restore` answers `RestoreResponse`: the restored config, plus `restoreNotes: RestoreNote[]` (`"ai_token_not_restored"`) only when a note applies.
 - `apps/daemon/src/cli/` — the `portyx` command line (`serve`, `version`, `doctor`, `update`). `bun run build:binary` (`ops/build-binary.ts`) compiles it with the daemon and the embedded SPA into one binary, `dist/portyx`, which the Homebrew formula (`packaging/homebrew/`) installs. See [`DEVOPS.md`](DEVOPS.md).
 
 The Rust `claude-code-proxy` (with optional Caddy) is a **separate** always-on service, not part of this monorepo, the dashboard treats it as a drop-in OpenAI endpoint.
