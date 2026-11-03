@@ -11,7 +11,7 @@ import {
   searchLocations,
 } from "@web/lib/location-api";
 import { MapPin, Search } from "lucide-react";
-import { type FormEvent, useId, useState } from "react";
+import { type FormEvent, useEffect, useId, useState } from "react";
 
 function Problem({ id, text }: { id?: string; text: string | null }) {
   if (!text) return null;
@@ -44,6 +44,11 @@ export function CitySearch({
   const search = useMutation({ mutationFn: searchLocations });
   const [picked, setPicked] = useState(false);
   const results = picked ? undefined : search.data;
+
+  // A failed save shows the results again, so the user can pick another place or retry.
+  useEffect(() => {
+    if (pickError) setPicked(false);
+  }, [pickError]);
 
   function submit(e: FormEvent) {
     e.preventDefault();

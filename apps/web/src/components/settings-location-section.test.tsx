@@ -145,3 +145,17 @@ test("the result list collapses after a pick", async () => {
   fireEvent.click(await screen.findByRole("button", { name: "Lisbon, Portugal" }));
   await waitFor(() => expect(screen.queryByLabelText("Search results")).toBeNull());
 });
+
+test("a failed city save shows the result list again", async () => {
+  const base = globalThis.fetch;
+  globalThis.fetch = mock((url: string, opts?: RequestInit) => {
+    if ((opts?.method ?? "GET") === "PATCH") return Promise.resolve(json({ error: "Disk is read-only" }, 500));
+    return (base as unknown as (u: string, o?: RequestInit) => Promise<Response>)(url, opts);
+  }) as never;
+  renderSection();
+  fireEvent.change(screen.getByLabelText("Search for a city"), { target: { value: "Lisbon" } });
+  fireEvent.click(screen.getByRole("button", { name: "Search" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Lisbon, Portugal" }));
+  await waitFor(() => expect(screen.getByRole("alert")).toBeTruthy());
+  expect(screen.getByLabelText("Search results")).toBeTruthy();
+});

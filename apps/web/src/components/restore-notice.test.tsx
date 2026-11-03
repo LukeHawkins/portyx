@@ -124,6 +124,18 @@ test("after a restore that left out the AI token, the notice says to reconnect i
   expect(screen.queryByText(/Pick your image folder/)).toBeNull();
 });
 
+test("after a restore with a gateway that is not on this Mac, the notice says to set it again", async () => {
+  restoreResponse = { services: [], shortcuts: [], settings: {}, restoreNotes: ["gateway_not_restored"] };
+  mount();
+  fireEvent.click(await screen.findByText("Restore"));
+  expect(
+    await screen.findByText(
+      "Set your AI gateway again in Settings: a backup restores only a gateway on this Mac",
+    ),
+  ).toBeTruthy();
+  expect(screen.queryByText(/Reconnect your AI backend/)).toBeNull();
+});
+
 test("after a restore to image mode with no folder, the notice says to pick the folder again", async () => {
   restoreResponse = {
     services: [],

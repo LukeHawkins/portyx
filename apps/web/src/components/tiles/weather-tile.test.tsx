@@ -119,3 +119,9 @@ test("a long geocoder label shows only its first part, with the full label as a 
   expect(short.getAttribute("title")).toBe(full);
   expect(screen.queryByText(full)).toBeNull();
 });
+
+test("a stale no_location status does not hide the weather once a city is set", () => {
+  renderWithConfig({ ...sampleWeather, status: "no_location" } as WeatherState, "Zürich");
+  expect(screen.getByText("9°")).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Set your city to see the weather" })).toBeNull();
+});

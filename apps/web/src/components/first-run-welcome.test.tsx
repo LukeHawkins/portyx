@@ -75,11 +75,12 @@ afterEach(() => {
   globalThis.fetch = origFetch;
 });
 
-function renderCard(c: PortyxConfig = current) {
+function renderCard(c: PortyxConfig = current, seedHealth = true) {
   const qc = new QueryClient({
     defaultOptions: { queries: { retry: false, staleTime: Number.POSITIVE_INFINITY } },
   });
   qc.setQueryData(["config"], c);
+  if (seedHealth) qc.setQueryData(["health"], healthBody ?? {});
   render(
     <QueryClientProvider client={qc}>
       <FirstRunWelcome />
@@ -297,3 +298,26 @@ test("buttons use aria-disabled, not disabled, while a save is pending", async (
 });
 const fetchCount = () =>
   (globalThis.fetch as unknown as { mock: { calls: unknown[] } }).mock.calls.length;
+
+test("nothing shows while the health query is pending", async () => {
+  globalThis.fetch = mock(() => new Promise<Response>(() => {})) as never;
+  renderCard(current, false);
+  await new Promise((r) => setTimeout(r, 50));
+  expect(screen.queryByText("Welcome to Portyx")).toBeNull();
+});
+
+test("a failed Add your first shortcut does not open the form on a later unmount", async () => {
+  const heard = mock(() => {});
+  window.addEventListener("portyx:add-shortcut", heard);
+  try {
+    const qc = renderCard();
+    globalThis.fetch = mock(() => Promise.resolve(json({ error: "Disk is full" }, 500))) as never;
+    fireEvent.click(screen.getByRole("button", { name: "Add your first shortcut" }));
+    await screen.findByRole("alert");
+    qc.setQueryData(["config"], config({ onboarded: true }));
+    await gone();
+    expect(heard).toHaveBeenCalledTimes(0);
+  } finally {
+    window.removeEventListener("portyx:add-shortcut", heard);
+  }
+});

@@ -35,6 +35,8 @@ export function FirstRunWelcome() {
   const health = useQuery({ queryKey: ["health"], queryFn: fetchHealth, retry: false });
   const settings = config.data?.settings;
   if (settings?.onboarded !== false) return null;
+  // Wait for the health answer: a read-only folder must never flash the card first.
+  if (health.isPending) return null;
   // Read-only data folder: "onboarded" can never be saved, so the card would return on every load.
   if (health.data?.warnings?.some((w) => w.code === "config_read_only")) return null;
   return <WelcomeCard config={config.data as PortyxConfig} />;
@@ -103,6 +105,10 @@ function WelcomeCard({ config }: { config: PortyxConfig }) {
       return patchConfig(patch);
     },
     onSuccess: store,
+    // A failed save must not leave the shortcut form queued for a later unmount.
+    onError: () => {
+      addAfter.current = false;
+    },
   });
   const finishWith = (addShortcut: boolean) => {
     if (finish.isPending) return;

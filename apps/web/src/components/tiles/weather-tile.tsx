@@ -24,9 +24,12 @@ export function shortPlace(label: string): string {
 export function WeatherTile({ style, className }: { style?: CSSProperties; className?: string }) {
   const query = useQuery({ queryKey: ["weather"], queryFn: fetchWeather });
   const config = useQuery({ queryKey: ["config"], queryFn: fetchConfig });
+  // Once the config has loaded, the label decides. The cached status only counts while it loads.
+  const label = config.data?.settings.location.label;
   const noLocation =
-    config.data?.settings.location.label === "" ||
-    (query.data as { status?: string } | undefined)?.status === "no_location";
+    label !== undefined
+      ? label === ""
+      : (query.data as { status?: string } | undefined)?.status === "no_location";
   const weather = noLocation ? null : (query.data?.weather ?? null);
 
   return (

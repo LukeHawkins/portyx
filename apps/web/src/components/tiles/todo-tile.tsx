@@ -114,20 +114,24 @@ function AddTodoForm({ onAdd }: { onAdd: (title: string) => Promise<unknown> }) 
   const [value, setValue] = useState("");
   const [error, setError] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const submitting = useRef(false);
 
   async function submit(event: FormEvent) {
     event.preventDefault();
     const trimmed = value.trim();
-    if (!trimmed) return;
+    if (!trimmed || submitting.current) return;
+    submitting.current = true;
     setError(null);
     try {
       await onAdd(trimmed);
     } catch (err) {
+      submitting.current = false;
       // Keep the typed text so the user can retry; say what went wrong.
       setError(err instanceof Error ? err.message : "Could not add the to-do");
       inputRef.current?.focus();
       return;
     }
+    submitting.current = false;
     // Clear on success only, and keep focus. Text typed while the add ran stays.
     setValue((current) => (current.trim() === trimmed ? "" : current));
     inputRef.current?.focus();

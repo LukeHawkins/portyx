@@ -717,6 +717,8 @@ export function ShortcutForm({ shortcut, busy, existingCategories = [], onSubmit
   // a resolved value, never a user override: show it, but never send it back.
   const resolvedIconUrl = shortcut?.iconUrl && !/^https?:\/\//i.test(shortcut.iconUrl) ? shortcut.iconUrl : "";
   const [iconUrl, setIconUrl] = useState(resolvedIconUrl ? "" : (shortcut?.iconUrl ?? ""));
+  // Edit mode: icon fields go in the PATCH only after the user changes them in the IconPicker.
+  const [iconDirty, setIconDirty] = useState(false);
   const [category, setCategory] = useState(shortcut?.category ?? "");
   const [pinned, setPinned] = useState(shortcut?.pinned ?? false);
   const targetRef = useRef<HTMLInputElement>(null);
@@ -771,12 +773,12 @@ export function ShortcutForm({ shortcut, busy, existingCategories = [], onSubmit
       kind,
       target: trimmed,
       name: name.trim() ? name.trim() : shortcut ? null : undefined,
-      icon: icon ?? (shortcut ? null : undefined),
-      iconUrl: iconUrl.trim()
-        ? iconUrl.trim()
-        : shortcut
-          ? null
-          : undefined,
+      ...(!shortcut || iconDirty
+        ? {
+            icon: icon ?? (shortcut ? null : undefined),
+            iconUrl: iconUrl.trim() ? iconUrl.trim() : shortcut ? null : undefined,
+          }
+        : {}),
       // Empty category → "General" (the daemon default). Sending undefined would
       // drop the key from the PATCH body, leaving the existing value unchanged.
       category: category.trim() || "General",
@@ -874,6 +876,7 @@ export function ShortcutForm({ shortcut, busy, existingCategories = [], onSubmit
           icon={icon ?? undefined}
           iconUrl={iconUrl || resolvedIconUrl || undefined}
           onChange={(v: IconPickerValue) => {
+            setIconDirty(true);
             if (v.icon !== undefined) setIcon(v.icon ?? null);
             if (v.iconUrl !== undefined) setIconUrl(v.iconUrl ?? "");
           }}

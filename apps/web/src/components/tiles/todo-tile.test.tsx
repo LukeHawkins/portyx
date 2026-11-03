@@ -153,6 +153,30 @@ test("after Enter adds an item, the input is cleared and keeps focus for the nex
   }
 });
 
+test("a fast double submit adds the to-do once", async () => {
+  const origFetch = globalThis.fetch;
+  const bodies: unknown[] = [];
+  globalThis.fetch = ((_url: string, init?: RequestInit) => {
+    bodies.push(JSON.parse(String(init?.body)));
+    return new Promise<Response>((resolve) =>
+      setTimeout(() => resolve(new Response(JSON.stringify({ todos: [] }), { status: 200 })), 50),
+    );
+  }) as unknown as typeof fetch;
+  try {
+    renderWith([]);
+    fireEvent.click(screen.getByLabelText("Add to-do"));
+    const input = screen.getByLabelText<HTMLInputElement>("To-do title");
+    fireEvent.change(input, { target: { value: "Call the dentist" } });
+    const form = input.closest("form") as HTMLFormElement;
+    fireEvent.submit(form);
+    fireEvent.submit(form);
+    await waitFor(() => expect(screen.getByLabelText<HTMLInputElement>("To-do title").value).toBe(""));
+    expect(bodies).toEqual([{ title: "Call the dentist" }]);
+  } finally {
+    globalThis.fetch = origFetch;
+  }
+});
+
 test("a failed add keeps the typed text and shows the error inline", async () => {
   const origFetch = globalThis.fetch;
   globalThis.fetch = (() =>

@@ -660,6 +660,7 @@ test("saving an edited shortcut never sends the daemon-served favicon path as ic
   fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Octo" } });
   fireEvent.submit(screen.getByLabelText("Name").closest("form") as HTMLFormElement);
   await waitFor(() => expect(calls.length).toBe(1));
-  expect(calls[0].iconUrl ?? null).toBeNull();
+  expect("iconUrl" in calls[0]).toBe(false);
+  expect("icon" in calls[0]).toBe(false);
   expect(calls[0].name).toBe("Octo");
 });
