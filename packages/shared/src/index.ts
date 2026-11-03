@@ -6,7 +6,9 @@ export {
   CONFIG_EXPORT_VERSION,
   type ConfigExport,
   type ImportErrorResponse,
+  type RestoreNote,
   type RestoreRequest,
+  type RestoreResponse,
 } from "./backup";
 export type {
   AccentColor,

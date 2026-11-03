@@ -49,4 +49,9 @@ export interface WeatherResponse {
 /** The weather snapshot — always returned from the GET, nullable until first fetch. */
 export interface WeatherState {
   weather: WeatherResponse | null;
+  /**
+   * Why `weather` is null, when the web can act on it. `"no_location"`: no place is
+   * chosen yet (empty location label), so nothing is fetched. Absent otherwise.
+   */
+  status?: "no_location";
 }

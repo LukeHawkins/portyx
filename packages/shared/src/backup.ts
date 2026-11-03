@@ -49,6 +49,18 @@ export interface RestoreRequest {
 }
 
 /**
+ * A follow-up the user must do after a restore, as a stable code. `ai_token_not_restored`:
+ * the restored gateway is not the default and no AI token is stored (backups never hold it).
+ */
+export type RestoreNote = "ai_token_not_restored";
+
+/**
+ * 200 body from `POST /api/config/restore`: the restored config, plus `restoreNotes` only
+ * when there is at least one note.
+ */
+export type RestoreResponse = PortyxConfig & { restoreNotes?: RestoreNote[] };
+
+/**
  * 400 body from `POST /api/config/import` and `POST /api/config/restore`. Nothing was
  * written. Follows the repo error shape `{ error, code, details? }` (.claude/CONVENTIONS.md).
  */
