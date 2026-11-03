@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { mkdir, mkdtemp, realpath, rm, symlink } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -82,6 +82,26 @@ test("a trailing slash is stripped and the same folder is listed once", async ()
     const out = await dryRun({ PORTYX_CONFIG_DIR: `${dir}/`, PORTYX_RICE_DIR: dir }, home);
     expect(out.split(`  ${dir}\n`).length - 1).toBe(1);
     expect(out).not.toContain(`${dir}/`);
+  } finally {
+    await rm(home, { recursive: true, force: true });
+  }
+});
+
+test("the installed binary is listed only when `version` prints a line that starts with portyx", async () => {
+  const home = await realpath(await mkdtemp(join(tmpdir(), "portyx-uninstall-")));
+  try {
+    const binDir = join(home, ".local/bin");
+    await mkdir(binDir, { recursive: true });
+    const bin = join(binDir, "portyx");
+    await writeFile(bin, "#!/bin/sh\necho 'other tool 1.0'\n");
+    await chmod(bin, 0o755);
+    let out = await dryRun({}, home);
+    expect(out).not.toContain(`  ${bin}\n`);
+    expect(out).toContain("is not a portyx binary");
+    await writeFile(bin, "#!/bin/sh\necho 'portyx 1.2.3 (abc)'\n");
+    await chmod(bin, 0o755);
+    out = await dryRun({}, home);
+    expect(out).toContain(`  ${bin}\n`);
   } finally {
     await rm(home, { recursive: true, force: true });
   }

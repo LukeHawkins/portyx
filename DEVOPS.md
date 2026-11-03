@@ -23,10 +23,10 @@ brew install media-control                  # media state/control (MediaRemote-e
 
 ## launchd agents
 
-Agents live in `~/Library/LaunchAgents/` as `eu.lukehawkins.portyx.*.plist` (`daemon` + `gateway`). The repo keeps **templates** under `ops/launchd/` and one installer at `ops/install.sh`. Templates carry placeholders the installer substitutes with this machine's values, so they stay machine-agnostic and committable: the daemon uses `__BUN__`, `__BUN_DIR__`, `__WORKDIR__`, `__HOME__`, `__WALLPAPERS_DIR__` and `__PORTYX_BACKUP_DIR__`; the gateway uses `__WORKDIR__`, `__HOME__`, `__CLAUDE_DIR__`, `__CLAUDE_MODEL__`, and `__LLM_GATEWAY_TOKEN__` (the bearer token, read from `.env.local` and written only into the installed copy, `chmod 600`, never committed).
+Agents live in `~/Library/LaunchAgents/` as `eu.lukehawkins.portyx.*.plist` (`daemon` + `gateway`). The repo keeps **templates** under `ops/launchd/` and one installer at `ops/install.sh`. Templates carry placeholders the installer substitutes with this machine's values, so they stay machine-agnostic and committable: the daemon uses `__BIN__`, `__HOME__`, `__WALLPAPERS_DIR__` and `__PORTYX_BACKUP_DIR__`; the gateway uses `__WORKDIR__`, `__HOME__`, `__CLAUDE_DIR__`, `__CLAUDE_MODEL__`, and `__LLM_GATEWAY_TOKEN__` (the bearer token, read from `.env.local` and written only into the installed copy, `chmod 600`, never committed).
 
 ```bash
-# Install / reload the daemon agent (build SPA → render plist → (re)load)
+# Install / reload the daemon agent (build binary → install it → render plist → (re)load)
 bash ops/install.sh
 
 # Show what it would do, change nothing
@@ -37,15 +37,15 @@ launchctl list | grep portyx
 tail -f ~/Library/Logs/portyx/daemon.log
 ```
 
-`ops/install.sh` builds the SPA, renders both plists into `~/Library/LaunchAgents/`, and (re)loads the agents, idempotent, safe to re-run after `git pull`. Both set `RunAtLoad` + `KeepAlive` (restart on crash) and log to `~/Library/Logs/portyx/`. The **daemon** plist sets `NODE_ENV=production`, `DAEMON_PORT=5050`, `PORTYX_WEB_DIST` (the built SPA), `WALLPAPERS_DIR`, `PORTYX_BACKUP_DIR`, and `WorkingDirectory` = `apps/daemon` (so Bun resolves its tsconfig aliases). The **gateway** plist runs `ops/bin/claude-code-proxy` with `HOST=127.0.0.1`, `PORT=8787`, `CLAUDE_MODEL`, and `PROXY_API_KEY`; it is **skipped with a hint** (the daemon still installs) if the binary is unbuilt, `claude` isn't on `PATH`, or `LLM_GATEWAY_TOKEN` is unset.
+`ops/install.sh` runs `bun run build:binary` and installs `dist/portyx` to `${PORTYX_BIN_DIR:-$HOME/.local/bin}/portyx`. It copies the file to a temp file in the same folder, sets mode 755, and renames it into place. A rename never changes the file that a running daemon has open. The installer prints the path. It prints a hint when that folder is not on your `PATH`. It then renders both plists into `~/Library/LaunchAgents/`, and (re)loads the agents, idempotent, safe to re-run after `git pull`. Both set `RunAtLoad` + `KeepAlive` (restart on crash) and log to `~/Library/Logs/portyx/`. The **daemon** plist runs `<bin> serve`. It sets `DAEMON_PORT=5050`, `WALLPAPERS_DIR`, `PORTYX_BACKUP_DIR` and a `PATH` with `/opt/homebrew/bin`. `WorkingDirectory` is `$HOME`. The binary embeds the SPA and runs in production mode, so the plist sets no `NODE_ENV` and no `PORTYX_WEB_DIST`. The plist has no `ProcessType`, so the new tab stays fast. The **gateway** plist runs `ops/bin/claude-code-proxy` with `HOST=127.0.0.1`, `PORT=8787`, `CLAUDE_MODEL`, and `PROXY_API_KEY`; it is **skipped with a hint** (the daemon still installs) if the binary is unbuilt, `claude` isn't on `PATH`, or `LLM_GATEWAY_TOKEN` is unset.
 
 ### Uninstall
 
-`bash ops/uninstall.sh` stops and removes the 2 portyx launchd agents, by their exact labels (`eu.lukehawkins.portyx.daemon` and `eu.lukehawkins.portyx.gateway`), and their plists. No other agent is touched. It removes `ops/bin`, `ops/.gateway-src`, `~/Library/Logs/portyx` and `~/Library/Caches/portyx`. It lists every path first. `--dry-run` changes nothing. `--purge` also deletes the data folders (`~/Library/Application Support/portyx`, `~/.config/portyx`), but only after you type `yes`. It never touches the backup folder.
+`bash ops/uninstall.sh` stops and removes the 2 portyx launchd agents, by their exact labels (`eu.lukehawkins.portyx.daemon` and `eu.lukehawkins.portyx.gateway`), and their plists. No other agent is touched. It removes the installed binary, but only when `<bin> version` prints a line that starts with `portyx `. It removes `ops/bin`, `ops/.gateway-src`, `~/Library/Logs/portyx` and `~/Library/Caches/portyx`. It lists every path first. `--dry-run` changes nothing. `--purge` also deletes the data folders (`~/Library/Application Support/portyx`, `~/.config/portyx`), but only after you type `yes`. It never touches the backup folder.
 
 ## Reminders permission (to-do sync)
 
-The to-do list syncs through the macOS **Reminders** app — the daemon shells out to `osascript` (DECISIONS.md), and Reminders carries to-dos to iPhone over iCloud. The first time the daemon scripts Reminders, macOS shows a **one-time Automation consent prompt** ("…wants to control Reminders"). Because the daemon runs as a **LaunchAgent in your GUI session**, it can present that prompt — approve it once. The grant is per-executable (the daemon's `bun`), so it sticks across restarts.
+The to-do list syncs through the macOS **Reminders** app — the daemon shells out to `osascript` (DECISIONS.md), and Reminders carries to-dos to iPhone over iCloud. The first time the daemon scripts Reminders, macOS shows a **one-time Automation consent prompt** ("…wants to control Reminders"). Because the daemon runs as a **LaunchAgent in your GUI session**, it can present that prompt — approve it once. The grant is per-executable (the installed `portyx` binary). It stays across restarts. A rebuild replaces the binary, so macOS can ask again after an update.
 
 - **Check / re-grant:** System Settings → Privacy & Security → **Automation** → enable **Reminders** under the daemon's entry (the underlying data toggle is under Privacy & Security → **Reminders**).
 - **Denial fails quietly.** Without the grant the to-do list still works locally — the daemon keeps its own cache and never crashes — it just won't sync to Reminders/iPhone until you approve. (Re-grant, then it reconciles on the next poll.)
@@ -68,7 +68,7 @@ The to-do list syncs through the macOS **Reminders** app — the daemon shells o
 
 > Safari restricts true new-tab overrides, so the Homepage route is intentional — "New tabs open with → Homepage" is the closest supported behaviour. (Safari has no real new-tab API without an extension; this is the zero-extension path.) If the daemon is down, Safari shows its error page — `launchd` `KeepAlive` keeps that rare.
 
-> **Point the always-on tab at the prod launchd daemon, not the Vite dev server.** The new-tab page is open all day, so it must be the production build (minified, React *production* mode, no HMR socket, no file-watch). Running the dev stack (`bun dev`: Vite on 37293 + `bun --watch` daemon on 37291) as your daily dashboard is a perf anti-pattern, React dev mode alone roughly doubles render cost, on top of HMR + watch overhead. Dev is for development; the launchd agent (5050) is what your new tab should load. (Diagnosing: the daemon shows as a `bun` process and the tab as a WebKit *content* process named by its URL, both should be near-idle; if "slow laptop" symptoms appear, check for unrelated fleet/MDM agents first.)
+> **Point the always-on tab at the prod launchd daemon, not the Vite dev server.** The new-tab page is open all day, so it must be the production build (minified, React *production* mode, no HMR socket, no file-watch). Running the dev stack (`bun dev`: Vite on 37293 + `bun --watch` daemon on 37291) as your daily dashboard is a perf anti-pattern, React dev mode alone roughly doubles render cost, on top of HMR + watch overhead. Dev is for development; the launchd agent (5050) is what your new tab should load. (Diagnosing: the daemon shows as a `portyx` process and the tab as a WebKit *content* process named by its URL, both should be near-idle; if "slow laptop" symptoms appear, check for unrelated fleet/MDM agents first.)
 
 ## LLM gateway (claude-code-proxy + Caddy)
 
@@ -121,7 +121,7 @@ lsof -iTCP -sTCP:LISTEN -P -n | grep -E '5050|8787'                            #
 
 ## Compiled binary and Homebrew (distribution)
 
-The decided distribution (SPIKE-2026-10-31 section 3, `DECISIONS.md`): a Homebrew formula in the owner's tap installs one signed arm64 binary, run by `brew services`. No Bun is needed at runtime. Intel is out of scope. The launchd source install above keeps working unchanged.
+The decided distribution (SPIKE-2026-10-31 section 3, `DECISIONS.md`): a Homebrew formula in the owner's tap installs one signed arm64 binary, run by `brew services`. No Bun is needed at runtime. Intel is out of scope. The launchd source install above now runs the same compiled binary.
 
 ### Build the binary
 
@@ -136,7 +136,7 @@ PORTYX_VERSION=1.2.3 bun run build:binary  # bake a release version (default: ro
 3. It runs `bun build --compile --production --no-compile-autoload-dotenv --no-compile-autoload-bunfig --target=bun-darwin-arm64` and removes any `*.bun-build` temp files.
 
 How the binary serves the SPA (`apps/daemon/src/app.ts`):
-- `PORTYX_WEB_DIST` set: serve that folder from disk (dev, the launchd source install, or a binary pointed at a local build).
+- `PORTYX_WEB_DIST` set: serve that folder from disk (dev, or a binary pointed at a local build). The launchd install does not set it.
 - Else, inside the binary: serve the embedded files (`embedded-spa.ts`), with the same `compress()` and immutable `/assets/*` cache header. A missing `/assets/*` file is a 404 in both modes, so an old tab after an upgrade never caches `index.html` as an asset.
 - Else (source run): `apps/web/dist` next to the source. `import.meta.dir` is `/$bunfs/root` inside the binary, so this fallback is source-only.
 

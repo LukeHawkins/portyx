@@ -59,7 +59,7 @@ brew install oven-sh/bun/bun media-control      # Bun runs portyx. media-control
 git clone https://github.com/LukeHawkins/portyx.git    # download the code into a "portyx" folder
 cd portyx                                         # go into that folder
 bun install                                       # download the parts portyx needs
-bash ops/install.sh                               # build portyx and start it
+bash ops/install.sh                               # build portyx, install it and start it
 sleep 3 && curl -s -o /dev/null -w '%{http_code}\n' http://localhost:5050/   # prints 200 when it runs (000 means not running yet: see Troubleshooting)
 ```
 
@@ -71,7 +71,7 @@ sleep 3 && curl -s -o /dev/null -w '%{http_code}\n' http://localhost:5050/   # p
 What the script writes on your Mac:
 - 1 file in `~/Library/LaunchAgents/` that tells macOS to start portyx at login and restart it if it stops. A second one appears only if you set up the Claude Code gateway.
 - Logs in `~/Library/Logs/portyx/`.
-- The built dashboard, inside the `portyx` folder.
+- The `portyx` program in `~/.local/bin/` (set `PORTYX_BIN_DIR` to use another folder). The dashboard is inside it. If that folder is not on your `PATH`, the script prints a hint. Add the folder to `PATH` to run `portyx doctor`.
 
 ### 2. Make it your Safari new tab (you do this by hand)
 
@@ -107,7 +107,7 @@ cd portyx && git pull && bun install && bash ops/install.sh
 
 ```bash
 bash ops/uninstall.sh --dry-run    # list what it would remove, change nothing
-bash ops/uninstall.sh              # stop the agents, remove plists, ops/bin, ops/.gateway-src, logs and cache
+bash ops/uninstall.sh              # stop the agents, remove plists, the installed program, ops/bin, ops/.gateway-src, logs and cache
 ```
 
 The script keeps your data (`~/Library/Application Support/portyx/`, `~/.config/portyx/`). To delete it too, run `bash ops/uninstall.sh --purge`. It lists the folders and asks you to type `yes`. It never touches your backup folder.

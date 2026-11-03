@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 #
 # Install (or reload) the Portyx always-on launchd user agents:
-#   1. daemon  — build the SPA it serves in prod, render its plist, (re)load it.
+#   1. daemon  — build the compiled binary (the SPA is embedded), install it to
+#                ${PORTYX_BIN_DIR:-$HOME/.local/bin}/portyx, render its plist, (re)load it.
 #   2. gateway — render the claude-code-proxy plist (if the binary + token exist)
 #                and (re)load it; skipped with a hint otherwise.
 #
@@ -53,7 +54,8 @@ if [[ -z "$BUN" ]]; then
   echo "error: bun not found on PATH. Install it first (https://bun.sh)" >&2
   exit 1
 fi
-BUN_DIR="$(dirname "$BUN")"
+BIN_DIR="${PORTYX_BIN_DIR:-$HOME/.local/bin}"
+BIN_DST="$BIN_DIR/portyx"
 
 if [[ $DRY -eq 1 ]]; then
   echo "portyx install (dry run: nothing is built, written or loaded)"
@@ -70,11 +72,28 @@ reload_agent() {
 
 # --- daemon -----------------------------------------------------------------
 if [[ $DRY -eq 1 ]]; then
-  echo "› Would build the SPA: bun run build"
+  echo "› Would build the binary: bun run build:binary"
+  echo "› Would install the binary to $BIN_DST (copy to a temp file, chmod 755, rename)"
 else
-  echo "› Building the SPA..."
-  ( cd "$REPO_ROOT" && "$BUN" run build )
+  echo "› Building the binary..."
+  ( cd "$REPO_ROOT" && "$BUN" run build:binary )
+  if [[ ! -f "$REPO_ROOT/dist/portyx" ]]; then
+    echo "error: dist/portyx was not built." >&2
+    exit 1
+  fi
+  # Copy to a temp file in the same folder, then rename. A rename never changes the
+  # file a running daemon has open.
+  mkdir -p "$BIN_DIR"
+  BIN_TMP="$BIN_DST.tmp.$$"
+  cp "$REPO_ROOT/dist/portyx" "$BIN_TMP" || { rm -f "$BIN_TMP"; exit 1; }
+  chmod 755 "$BIN_TMP"
+  mv "$BIN_TMP" "$BIN_DST"
+  echo "OK binary installed: $BIN_DST"
 fi
+case ":$PATH:" in
+  *":$BIN_DIR:"*) ;;
+  *) echo "Hint: $BIN_DIR is not on your PATH. Add it to run \`portyx doctor\`." ;;
+esac
 
 # Read WALLPAPERS_DIR from env, else from .env.local.
 WALLPAPERS_DIR="${WALLPAPERS_DIR:-}"
@@ -103,7 +122,7 @@ if [[ $DRY -eq 1 ]]; then
   echo "› Would render daemon plist to $DAEMON_DST and load it"
 else
   echo "› Rendering daemon plist to $DAEMON_DST"
-  PX_BUN="$BUN" PX_BUN_DIR="$BUN_DIR" PX_WORKDIR="$REPO_ROOT" PX_HOME="$HOME" \
+  PX_BIN="$BIN_DST" PX_HOME="$HOME" \
     PX_WALLPAPERS_DIR="$WALLPAPERS_DIR" PX_PORTYX_BACKUP_DIR="$PORTYX_BACKUP_DIR" \
     render_plist "$REPO_ROOT/ops/launchd/$DAEMON_LABEL.plist" "$DAEMON_DST"
   reload_agent "$DAEMON_DST"

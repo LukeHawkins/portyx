@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <!--
-  Template — placeholders (__BUN__, __BUN_DIR__, __WORKDIR__, __HOME__,
-  __WALLPAPERS_DIR__, __PORTYX_BACKUP_DIR__) are substituted by ops/install.sh into
+  Template: placeholders (__BIN__, __HOME__, __WALLPAPERS_DIR__,
+  __PORTYX_BACKUP_DIR__) are substituted by ops/install.sh into
   ~/Library/LaunchAgents/. Do not edit the installed copy directly; re-run
   the installer instead.
 -->
@@ -13,29 +13,24 @@
 
   <key>ProgramArguments</key>
   <array>
-    <string>__BUN__</string>
-    <string>run</string>
-    <string>src/index.ts</string>
+    <string>__BIN__</string>
+    <string>serve</string>
   </array>
 
-  <!-- Run from the daemon package so Bun resolves its tsconfig path aliases. -->
+  <!-- The compiled binary embeds the SPA and runs in production mode, so it needs no repo folder. -->
   <key>WorkingDirectory</key>
-  <string>__WORKDIR__/apps/daemon</string>
+  <string>__HOME__</string>
 
   <key>EnvironmentVariables</key>
   <dict>
-    <key>NODE_ENV</key>
-    <string>production</string>
     <key>DAEMON_PORT</key>
     <string>5050</string>
-    <key>PORTYX_WEB_DIST</key>
-    <string>__WORKDIR__/apps/web/dist</string>
     <key>WALLPAPERS_DIR</key>
     <string>__WALLPAPERS_DIR__</string>
     <key>PORTYX_BACKUP_DIR</key>
     <string>__PORTYX_BACKUP_DIR__</string>
     <key>PATH</key>
-    <string>__BUN_DIR__:/opt/homebrew/bin:/opt/homebrew/sbin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
+    <string>/opt/homebrew/bin:/opt/homebrew/sbin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
   </dict>
 
   <!-- Start at login and restart on crash — this is the always-on contract. -->

@@ -78,8 +78,7 @@ test("a value is not re-expanded and an unknown placeholder stays", async () => 
 
 test("the real templates render with no placeholder left for the known keys", async () => {
   const env = {
-    PX_BUN: "/opt/x & y/bun",
-    PX_BUN_DIR: "/opt/x & y",
+    PX_BIN: "/Users/a b/portyx & co/bin/portyx",
     PX_WORKDIR: "/Users/a b/portyx & co",
     PX_HOME: "/Users/a b",
     PX_WALLPAPERS_DIR: "",
@@ -99,6 +98,26 @@ test("the real templates render with no placeholder left for the known keys", as
     expect(out).not.toMatch(/__[A-Z_]+__/);
     expect(out).toContain("portyx &amp; co");
   }
+});
+
+test("the daemon plist runs the compiled binary with no bun, repo folder or SPA path", async () => {
+  const template = await readFile(join(OPS, "launchd/eu.lukehawkins.portyx.daemon.plist"), "utf8");
+  const { dst } = await render(template, {
+    PX_BIN: "/Users/a/.local/bin/portyx",
+    PX_HOME: "/Users/a",
+    PX_WALLPAPERS_DIR: "",
+    PX_PORTYX_BACKUP_DIR: "",
+  });
+  const out = await readFile(dst, "utf8");
+  expect(out).toMatch(
+    /<key>ProgramArguments<\/key>\s*<array>\s*<string>\/Users\/a\/\.local\/bin\/portyx<\/string>\s*<string>serve<\/string>\s*<\/array>/,
+  );
+  expect(out).not.toMatch(/bun|src\/index\.ts|PORTYX_WEB_DIST|ProcessType|__WORKDIR__/);
+  expect(out).toContain("<string>/Users/a</string>");
+  expect(out).toContain("/opt/homebrew/bin");
+  expect(out).toContain("<key>DAEMON_PORT</key>");
+  expect(out).toContain("<key>RunAtLoad</key>");
+  expect(out).toContain("<key>KeepAlive</key>");
 });
 
 test("install.sh passes the token by environment, never on a command line", async () => {
@@ -121,6 +140,8 @@ test("install.sh --dry-run prints the plist path and changes nothing", async () 
   const out = await new Response(proc.stdout).text();
   expect(code).toBe(0);
   expect(out).toContain(join(home, "Library/LaunchAgents/eu.lukehawkins.portyx.daemon.plist"));
+  expect(out).toContain("bun run build:binary");
+  expect(out).toContain(join(home, ".local/bin/portyx"));
   expect(out).not.toMatch(/[\u2013\u2014]/);
   expect(out).not.toContain("warning:");
   await expect(stat(join(home, "Library"))).rejects.toThrow();

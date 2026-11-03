@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# Remove portyx from this Mac: launchd agents, plists, built binaries, caches.
+# Remove portyx from this Mac: launchd agents, plists, the installed binary, built binaries, caches.
 # Lists what it removes first. Never deletes user data unless you pass --purge
 # AND type "yes" at the prompt.
 #
@@ -34,6 +34,15 @@ done
 
 REMOVE=()
 for f in "${PLISTS[@]+"${PLISTS[@]}"}"; do REMOVE+=("$f"); done
+# The installed binary: only a file whose `version` output starts with "portyx ".
+BIN_DST="${PORTYX_BIN_DIR:-$HOME/.local/bin}/portyx"
+if [[ -f "$BIN_DST" && -x "$BIN_DST" && ! -L "$BIN_DST" ]]; then
+  if "$BIN_DST" version 2>/dev/null | head -n 1 | grep -q '^portyx '; then
+    REMOVE+=("$BIN_DST")
+  else
+    echo "Note: $BIN_DST is not a portyx binary, so it is kept."
+  fi
+fi
 for d in "$REPO_ROOT/ops/bin" "$REPO_ROOT/ops/.gateway-src" "$HOME/Library/Logs/portyx" "$HOME/Library/Caches/portyx"; do
   [[ -e "$d" ]] && REMOVE+=("$d")
 done

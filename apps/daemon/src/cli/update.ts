@@ -45,7 +45,7 @@ export async function runUpdate(yes: boolean, deps: UpdateDeps): Promise<number>
   if (!isHomebrewInstall(deps.execPath)) {
     deps.print(`This portyx is not a Homebrew install (${deps.execPath}).`);
     deps.print(
-      "Update it the way you installed it. Source install: git pull && bash ops/install.sh",
+      "Update it the way you installed it. Source install: git pull && bun install && bash ops/install.sh (it rebuilds and replaces the installed binary)",
     );
     return 1;
   }
