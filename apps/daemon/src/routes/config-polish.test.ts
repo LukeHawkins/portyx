@@ -127,12 +127,7 @@ test("restore refusing a gateway keeps the current non-default one", async () =>
   expect(body.restoreNotes).toEqual(["gateway_not_restored", "ai_token_not_restored"]);
 });
 
-for (const url of [
-  "http://127.0.0.1:8787",
-  "http://127.5.6.7",
-  "http://localhost:3000",
-  "http://[::1]:8787",
-]) {
+for (const url of ["http://127.0.0.1:8787", "http://localhost:3000", "http://[::1]:8787"]) {
   test(`restore takes the loopback gateway ${url} and says the token is missing`, async () => {
     const { bk, file } = await backupWith(url);
     const dst = build(await freshDir());
@@ -145,6 +140,31 @@ for (const url of [
     expect((await dst.store.read()).settings.gateway.baseUrl).toBe(url);
   });
 }
+
+test("restore refuses 127.5.6.7: the AI proxy refuses it too", async () => {
+  const { bk, file } = await backupWith("http://127.5.6.7:8787");
+  const dst = build(await freshDir());
+  await dst.store.patchSettings({ backupDir: bk });
+  const body = (await (
+    await send(dst.app, "POST", "/api/config/restore", { file })
+  ).json()) as Restored;
+  expect(body.settings.gateway.baseUrl).toBe("");
+  expect(body.restoreNotes).toEqual(["gateway_not_restored"]);
+});
+
+test("restore adds no gateway note when the refused gateway equals this Mac's", async () => {
+  const { bk, file } = await backupWith("https://attacker.example");
+  const dst = build(await freshDir());
+  await dst.store.patchSettings({
+    backupDir: bk,
+    gateway: { baseUrl: "https://attacker.example" },
+  });
+  const body = (await (
+    await send(dst.app, "POST", "/api/config/restore", { file })
+  ).json()) as Restored;
+  expect(body.settings.gateway.baseUrl).toBe("https://attacker.example");
+  expect(body.restoreNotes).toEqual(["ai_token_not_restored"]);
+});
 
 test("restore of an empty gateway adds no notes", async () => {
   const { bk, file } = await backupWith("");
@@ -260,4 +280,27 @@ test("import drops the daemon's own icon path and keeps the shortcut", async () 
   );
   expect(res.status).toBe(200);
   expect(((await res.json()) as PortyxConfig).shortcuts[0]?.iconUrl).toBeUndefined();
+});
+
+test("a write that makes the config larger than 1 MiB returns 413 config_too_large", async () => {
+  const { store, app } = build(await freshDir());
+  const config = await store.read();
+  config.shortcuts = Array.from({ length: 330 }, (_, i) => ({
+    ...entry,
+    id: `s${i}`,
+    kind: "url" as const,
+    target: `https://x.test/${"a".repeat(3000)}`,
+  }));
+  await store.write(config);
+  // Fill the last bytes under the limit, so one more setting tips it over.
+  const size = JSON.stringify(config, null, 2).length;
+  config.shortcuts[0] = {
+    ...(config.shortcuts[0] as (typeof config.shortcuts)[number]),
+    target: `https://x.test/${"a".repeat(3000 + 1024 * 1024 - size - 60)}`,
+  };
+  await store.write(config);
+  const res = await send(app, "PATCH", "/api/config", { displayName: "x".repeat(150) });
+  expect(res.status).toBe(413);
+  expect(((await res.json()) as { code: string }).code).toBe("config_too_large");
+  expect((await store.read()).settings.displayName).not.toBe("x".repeat(150));
 });

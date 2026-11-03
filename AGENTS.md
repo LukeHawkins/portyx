@@ -27,7 +27,7 @@ The same list, for a person without code skills, is in [`docs/customise.md`](doc
 
 [`docs/customise.md`](docs/customise.md) has the 3 ways to change settings without a code change: edit `config.json` (applies live), send `PATCH /api/config` (`curl` examples for `tabPriority`, `background` and `backupDir`), and write `theme.css`. Keys sit at the top level, and only the keys you send change. Unlisted Tab areas follow in page order. Ask the user for the order and the background they want. Image names come from `GET /api/wallpapers`. A bad value returns 400 with `{ error, code }` and changes nothing.
 
-**See a change.** Dev (reloads on save): `bun run dev`, then open `http://localhost:37293`. It runs a second daemon on `:37291` with the live data folder and Reminders: set `PORTYX_CONFIG_DIR` and `PORTYX_DISABLE_REMINDERS=1` to keep it apart. Live new tab: `bash ops/install.sh` rebuilds and reloads the daemon on `:5050`.
+**See a change.** Dev (reloads on save): `bun run dev`, then open `http://localhost:37293`. It runs a second daemon on `:37291` with the live data folder and Reminders: set `PORTYX_CONFIG_DIR` and `PORTYX_DISABLE_REMINDERS=1` to keep it apart. Two daemons on one data folder raise `config_edit_ignored` warnings, so a dev daemon needs its own `PORTYX_CONFIG_DIR`. Live new tab: `bash ops/install.sh` rebuilds and reloads the daemon on `:5050`.
 
 ## Chores that are easy to miss
 

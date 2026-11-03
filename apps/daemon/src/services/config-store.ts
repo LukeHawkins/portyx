@@ -89,8 +89,12 @@ export function resolveDisplayName(
 ): string {
   try {
     const full = runFullName().trim();
-    // "Last, First" (common on managed Macs): the given name is the first word after the comma.
-    const given = full.includes(",") ? full.slice(full.indexOf(",") + 1).trim() : full;
+    // "Last, First" (common on managed Macs): the given name is the first word after the comma,
+    // but only when the part before the comma is one word. "Sammy Davis, Jr." and
+    // "Luke Hawkins, PhD" are a full name plus a suffix: use the first word of the full name.
+    const comma = full.indexOf(",");
+    const surnameOnly = comma >= 0 && full.slice(0, comma).trim().split(/\s+/).length === 1;
+    const given = surnameOnly ? full.slice(comma + 1).trim() : full;
     const first = given.split(/\s+/)[0]?.replace(/[\p{P}\s]+$/u, "");
     if (first) return first;
   } catch {
@@ -206,6 +210,26 @@ export function isReadOnlyError(err: unknown): boolean {
   return typeof code === "string" && READ_ONLY_CODES.has(code);
 }
 
+/** The plain sentence for a config document above `EXTERNAL_MAX_BYTES`. */
+export const CONFIG_TOO_LARGE_MESSAGE =
+  "The config is larger than 1 MB, so it is not saved. Remove some shortcuts or long targets.";
+
+/**
+ * Thrown by a write when the serialised config is above `EXTERNAL_MAX_BYTES` (the watcher
+ * would refuse the daemon's own file). Every route answers 413 `{ error, code: "config_too_large" }`.
+ */
+export class ConfigTooLargeError extends HTTPException {
+  constructor() {
+    super(413, {
+      message: CONFIG_TOO_LARGE_MESSAGE,
+      res: new Response(
+        JSON.stringify({ error: CONFIG_TOO_LARGE_MESSAGE, code: "config_too_large" }),
+        { status: 413, headers: { "Content-Type": "application/json" } },
+      ),
+    });
+  }
+}
+
 /**
  * Thrown by a write when the data folder cannot be written. It is an `HTTPException`, so
  * every route answers 503 `{ error, code: "read_only" }` with no per-route code.
@@ -238,7 +262,7 @@ export async function probeWritableDir(dir: string): Promise<void> {
 
 /**
  * What reading `config.json` gave: nothing there, text, a file that cannot be used (it may be
- * moved aside), or a read error that may pass (`retry`: EMFILE, EIO...). A `retry` never moves
+ * moved aside), or a read error that may pass (`retry`: every error except EACCES, EPERM, ELOOP, EISDIR, EOPNOTSUPP). A `retry` never moves
  * a healthy file aside and never loads defaults over it.
  */
 type FileRead =
@@ -251,8 +275,16 @@ function errorCode(err: unknown): unknown {
   return (err as { code?: unknown } | null)?.code;
 }
 
-/** Read errors that can pass on their own. Every other code means the file cannot be used. */
-const TRANSIENT_READ_CODES = new Set(["EMFILE", "ENFILE", "EIO", "EAGAIN", "EINTR"]);
+/**
+ * Read errors that mean the file cannot be used: no permission, a loop, a folder or a socket.
+ * Every other code (ETIMEDOUT, EBUSY, EDEADLK, EIO...) can pass on its own: it is a `retry`.
+ */
+const UNUSABLE_READ_CODES = new Set(["EACCES", "EPERM", "ELOOP", "EISDIR", "EOPNOTSUPP"]);
+
+function isUnusableReadError(err: unknown): boolean {
+  const code = errorCode(err);
+  return typeof code === "string" && UNUSABLE_READ_CODES.has(code);
+}
 
 /**
  * Read `config.json` through ONE open handle: `O_NONBLOCK` so a FIFO cannot block the
@@ -267,8 +299,8 @@ async function readConfigFile(file: string): Promise<FileRead> {
   } catch (err) {
     const code = errorCode(err);
     if (code === "ENOENT" || code === "ENOTDIR") return { kind: "missing" };
-    if (TRANSIENT_READ_CODES.has(code as string)) return { kind: "retry" };
-    return { kind: "unusable", why: "cannot be read" };
+    if (isUnusableReadError(err)) return { kind: "unusable", why: "cannot be read" };
+    return { kind: "retry" };
   }
   try {
     const info = await handle.stat();
@@ -284,8 +316,8 @@ async function readConfigFile(file: string): Promise<FileRead> {
     if (length > EXTERNAL_MAX_BYTES) return { kind: "unusable", why: "file too large" };
     return { kind: "text", text: buffer.toString("utf8", 0, length) };
   } catch (err) {
-    if (TRANSIENT_READ_CODES.has(errorCode(err) as string)) return { kind: "retry" };
-    return { kind: "unusable", why: "cannot be read" };
+    if (isUnusableReadError(err)) return { kind: "unusable", why: "cannot be read" };
+    return { kind: "retry" };
   } finally {
     await handle.close().catch(() => {});
   }
@@ -676,6 +708,10 @@ export class ConfigStore {
 
   /** Persist a full config document atomically and refresh the cache. */
   async write(config: PortyxConfig): Promise<void> {
+    // The watcher refuses a file above `EXTERNAL_MAX_BYTES`, so the daemon never writes one.
+    // Refuse first: the disk, the cache and any pending move-aside stay as they are.
+    const text = serializeJson(config);
+    if (Buffer.byteLength(text, "utf8") > EXTERNAL_MAX_BYTES) throw new ConfigTooLargeError();
     if (this.corruptPending) {
       if ((await this.moveAside("corrupt")) === null) {
         this.setReadOnly(true);
@@ -705,7 +741,6 @@ export class ConfigStore {
         };
       }
     }
-    const text = serializeJson(config);
     try {
       await writeFileAtomic(this.dir, this.file, text);
     } catch (err) {
@@ -735,6 +770,7 @@ export class ConfigStore {
       if (result.why !== "not a regular file") this.refuseExternal(null, result.why);
       return;
     }
+    // A read error that may pass ("retry") never moves a healthy file aside.
     if (result.kind !== "text") return;
     if (hashText(result.text) === this.lastHash) return;
     this.refuseExternal(

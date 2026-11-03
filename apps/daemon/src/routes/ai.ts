@@ -7,6 +7,7 @@ import {
 import { AI_PROXY_PREFIX, type AiStatus } from "@shared";
 import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
+import { isLoopbackHostname } from "./config-import-validation";
 import { ValidationError } from "./config-validation";
 import { disableIdleTimeout } from "./idle-timeout";
 import { errorResponse, jsonBody } from "./route-helpers";
@@ -24,7 +25,6 @@ const ALLOWED: Record<string, string> = { "chat/completions": "POST" };
 const FORWARD_REQUEST = new Set(["accept", "content-type"]);
 /** The only upstream content types passed back: the proxy returns JSON or an event stream. */
 const PASS_TYPES = new Set(["application/json", "text/event-stream"]);
-const LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
 const STRIP_RESPONSE = new Set([
   "connection",
   "keep-alive",
@@ -44,7 +44,7 @@ function upstreamBase(raw: string): URL | null {
     const url = new URL(raw === "" ? DEFAULT_GATEWAY : raw);
     if (url.protocol === "https:") return url;
     // Plain http carries the bearer token in the clear: loopback only.
-    return url.protocol === "http:" && LOOPBACK_HOSTS.has(url.hostname) ? url : null;
+    return url.protocol === "http:" && isLoopbackHostname(url.hostname) ? url : null;
   } catch {
     return null;
   }

@@ -230,7 +230,14 @@ function validateServices(value: unknown, issues: string[]): ServicePin[] {
   return out;
 }
 
-/** True for an http(s) URL whose host is this Mac (127.x, localhost, [::1]). */
+const LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
+
+/** True for a WHATWG `URL.hostname` that is this Mac: localhost, 127.0.0.1, [::1]. One rule for the restore check and the AI proxy. */
+export function isLoopbackHostname(hostname: string): boolean {
+  return LOOPBACK_HOSTS.has(hostname.toLowerCase());
+}
+
+/** True for an http(s) URL whose host is this Mac (localhost, 127.0.0.1, [::1]). */
 export function isLoopbackGatewayUrl(url: string): boolean {
   let parsed: URL;
   try {
@@ -239,10 +246,7 @@ export function isLoopbackGatewayUrl(url: string): boolean {
     return false;
   }
   if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return false;
-  const host = parsed.hostname.toLowerCase();
-  if (host === "localhost" || host === "[::1]") return true;
-  const m = /^127\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(host);
-  return m !== null && m.slice(1).every((n) => Number(n) <= 255);
+  return isLoopbackHostname(parsed.hostname);
 }
 
 /**

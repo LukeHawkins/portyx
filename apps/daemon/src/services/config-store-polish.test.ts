@@ -1,15 +1,5 @@
 import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
-import {
-  chmod,
-  lstat,
-  mkdtemp,
-  readdir,
-  readFile,
-  rm,
-  symlink,
-  unlink,
-  writeFile,
-} from "node:fs/promises";
+import { chmod, mkdtemp, readdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir, userInfo } from "node:os";
 import { join } from "node:path";
 import { validateLiveConfig } from "@daemon/routes/config-import-validation";

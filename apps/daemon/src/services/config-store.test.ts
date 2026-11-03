@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DEFAULT_BACKGROUND, DEFAULT_TAB_PRIORITY } from "@shared";
-import { ConfigStore, defaultConfig } from "./config-store";
+import { ConfigStore, ConfigTooLargeError, defaultConfig } from "./config-store";
 
 let dir: string;
 
@@ -373,4 +373,26 @@ test("an existing location without auto stays manual; a fresh config does not au
   const reread = await new ConfigStore(dir).read();
   expect(reread.settings.location.auto).toBe(false);
   expect(reread.settings.location.label).toBe("Prague");
+});
+
+test("write() refuses a document above 1 MiB and leaves disk and cache unchanged", async () => {
+  const store = new ConfigStore(dir);
+  const small = defaultConfig();
+  small.settings.displayName = "small";
+  await store.write(small);
+  const before = await readFile(join(dir, "config.json"), "utf8");
+
+  const big = defaultConfig();
+  big.shortcuts = Array.from({ length: 400 }, (_, i) => ({
+    id: `s${i}`,
+    kind: "url" as const,
+    target: `https://x.test/${"a".repeat(3000)}`,
+    category: "G",
+    pinned: false,
+  }));
+  await expect(store.write(big)).rejects.toBeInstanceOf(ConfigTooLargeError);
+
+  expect(await readFile(join(dir, "config.json"), "utf8")).toBe(before);
+  expect((await store.read()).settings.displayName).toBe("small");
+  expect((await readdir(dir)).filter((n) => n.includes(".rejected-"))).toEqual([]);
 });

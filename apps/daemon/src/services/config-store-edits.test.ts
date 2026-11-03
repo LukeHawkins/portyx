@@ -102,5 +102,7 @@ test("5: a Last, First full name gives the first name", () => {
   expect(resolveDisplayName(() => "Hawkins, Luke\n")).toBe("Luke");
   expect(resolveDisplayName(() => "Hawkins, Luke James")).toBe("Luke");
   expect(resolveDisplayName(() => "Luke Hawkins")).toBe("Luke");
+  expect(resolveDisplayName(() => "Sammy Davis, Jr.")).toBe("Sammy");
+  expect(resolveDisplayName(() => "Luke Hawkins, PhD")).toBe("Luke");
   expect(resolveDisplayName(() => "Luke.")).toBe("Luke");
 });

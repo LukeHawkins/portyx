@@ -152,6 +152,7 @@ export function configRoutes(
       // The backup folder may be shared or synced, so the file is untrusted. Its gateway comes
       // back only when empty or loopback; otherwise this Mac's gateway stays (an import always keeps it).
       const { gateway, refused } = validateRestoredGateway(found.gateway);
+      const before = (await store.read()).settings.gateway.baseUrl;
       const restored = await applyReplace(found.config, true, gateway);
       if (restored === null) {
         return c.json(
@@ -164,7 +165,9 @@ export function configRoutes(
       // and not loopback, so this Mac's gateway was kept. `"ai_token_not_restored"`: the restored gateway is
       // not the default (same-origin) and no AI token is stored, because backups never hold the token.
       const notes: RestoreNote[] = [];
-      if (refused) notes.push("gateway_not_restored");
+      // Only when the refused gateway differs from the one this Mac keeps.
+      const refusedUrl = (found.gateway as { baseUrl?: unknown } | null | undefined)?.baseUrl;
+      if (refused && refusedUrl !== before) notes.push("gateway_not_restored");
       if (restored.settings.gateway.baseUrl !== "" && (await aiToken.get()) === null) {
         notes.push("ai_token_not_restored");
       }
