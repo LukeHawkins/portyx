@@ -102,7 +102,7 @@ export function TodoTile({ style, className }: { style?: CSSProperties; classNam
       {addOpen && (
         <FormModal title="New To-Do" onClose={() => setAddOpen(false)}>
           {/* The dialog stays open after an add so the next item can follow at once. */}
-          <AddTodoForm onAdd={(title) => mutation.mutate(() => createTodo(title))} />
+          <AddTodoForm onAdd={(title) => mutation.mutateAsync(() => createTodo(title))} />
         </FormModal>
       )}
     </>
@@ -110,17 +110,26 @@ export function TodoTile({ style, className }: { style?: CSSProperties; classNam
 }
 
 /** Add form rendered inside the modal — input + explicit submit button. */
-function AddTodoForm({ onAdd }: { onAdd: (title: string) => void }) {
+function AddTodoForm({ onAdd }: { onAdd: (title: string) => Promise<unknown> }) {
   const [value, setValue] = useState("");
+  const [error, setError] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
-  function submit(event: FormEvent) {
+  async function submit(event: FormEvent) {
     event.preventDefault();
     const trimmed = value.trim();
     if (!trimmed) return;
-    onAdd(trimmed);
-    // Clear and keep focus here: the input is never read-only, so no keystroke is lost.
-    setValue("");
+    setError(null);
+    try {
+      await onAdd(trimmed);
+    } catch (err) {
+      // Keep the typed text so the user can retry; say what went wrong.
+      setError(err instanceof Error ? err.message : "Could not add the to-do");
+      inputRef.current?.focus();
+      return;
+    }
+    // Clear on success only, and keep focus. Text typed while the add ran stays.
+    setValue((current) => (current.trim() === trimmed ? "" : current));
     inputRef.current?.focus();
   }
 
@@ -142,6 +151,11 @@ function AddTodoForm({ onAdd }: { onAdd: (title: string) => void }) {
       >
         Add
       </button>
+      {error && (
+        <p role="alert" className="text-destructive text-xs">
+          {error}
+        </p>
+      )}
     </form>
   );
 }

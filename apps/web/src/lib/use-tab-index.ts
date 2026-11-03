@@ -9,6 +9,11 @@ import { fetchConfig } from "@web/lib/api";
  * never hard-code a positive or negative `tabIndex` on a visible control.
  */
 export function useTabIndex(target: TabTarget): number {
-  const { data } = useQuery({ queryKey: ["config"], queryFn: fetchConfig });
-  return tabIndexFor(target, data?.settings.tabPriority ?? DEFAULT_TAB_PRIORITY);
+  // Select only the tab order: a config change to anything else does not re-render the caller.
+  const { data: tabPriority } = useQuery({
+    queryKey: ["config"],
+    queryFn: fetchConfig,
+    select: (config) => config.settings.tabPriority,
+  });
+  return tabIndexFor(target, tabPriority ?? DEFAULT_TAB_PRIORITY);
 }

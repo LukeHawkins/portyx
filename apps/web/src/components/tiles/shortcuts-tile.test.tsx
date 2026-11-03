@@ -639,3 +639,27 @@ test("the letter avatar shows a whole emoji, not half a surrogate pair", () => {
   );
   expect(container.textContent).toBe("😀");
 });
+
+test("saving an edited shortcut never sends the daemon-served favicon path as iconUrl", async () => {
+  const calls: Array<Record<string, unknown>> = [];
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Number.POSITIVE_INFINITY } } });
+  queryClient.setQueryData(["config"], { settings: {} });
+  queryClient.setQueryData(["apps"], { apps: [] });
+  render(
+    <QueryClientProvider client={queryClient}>
+      <ShortcutForm
+        busy={false}
+        shortcut={{ id: "a", kind: "url", target: "https://github.com", category: "Dev", pinned: false, name: "GitHub", iconUrl: "/api/shortcuts/icons/abc.png" }}
+        existingCategories={["Dev"]}
+        onSubmit={(input) => {
+          calls.push(input as unknown as Record<string, unknown>);
+        }}
+      />
+    </QueryClientProvider>,
+  );
+  fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Octo" } });
+  fireEvent.submit(screen.getByLabelText("Name").closest("form") as HTMLFormElement);
+  await waitFor(() => expect(calls.length).toBe(1));
+  expect(calls[0].iconUrl ?? null).toBeNull();
+  expect(calls[0].name).toBe("Octo");
+});

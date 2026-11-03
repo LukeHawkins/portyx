@@ -146,8 +146,25 @@ test("after Enter adds an item, the input is cleared and keeps focus for the nex
     fireEvent.change(input, { target: { value: "Call the dentist" } });
     fireEvent.submit(input.closest("form") as HTMLFormElement);
     await waitFor(() => expect(bodies).toEqual([{ title: "Call the dentist" }]));
-    expect(screen.getByLabelText<HTMLInputElement>("To-do title").value).toBe("");
+    await waitFor(() => expect(screen.getByLabelText<HTMLInputElement>("To-do title").value).toBe(""));
     expect(document.activeElement).toBe(screen.getByLabelText("To-do title"));
+  } finally {
+    globalThis.fetch = origFetch;
+  }
+});
+
+test("a failed add keeps the typed text and shows the error inline", async () => {
+  const origFetch = globalThis.fetch;
+  globalThis.fetch = (() =>
+    Promise.resolve(new Response(JSON.stringify({ error: "Reminders is locked" }), { status: 500 }))) as unknown as typeof fetch;
+  try {
+    renderWith([]);
+    fireEvent.click(screen.getByLabelText("Add to-do"));
+    const input = screen.getByLabelText<HTMLInputElement>("To-do title");
+    fireEvent.change(input, { target: { value: "Call the dentist" } });
+    fireEvent.submit(input.closest("form") as HTMLFormElement);
+    await waitFor(() => expect(screen.getByRole("alert")).toBeTruthy());
+    expect(screen.getByLabelText<HTMLInputElement>("To-do title").value).toBe("Call the dentist");
   } finally {
     globalThis.fetch = origFetch;
   }

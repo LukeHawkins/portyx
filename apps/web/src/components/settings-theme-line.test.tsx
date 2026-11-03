@@ -1,6 +1,6 @@
 import { afterEach, expect, test } from "bun:test";
 import type { ThemeState } from "@shared";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { ThemeLineView } from "@web/components/settings-theme-line";
 
 afterEach(cleanup);
@@ -12,16 +12,22 @@ const base: ThemeState = {
   error: null,
 };
 
-test("shows active and the path", () => {
+test("shows active and hides the path until asked", () => {
   render(<ThemeLineView state={base} />);
   expect(screen.getByText(/Custom theme: active/)).toBeTruthy();
+  expect(screen.queryByText(base.path)).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Show file location" }));
   expect(screen.getByText(base.path)).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Hide file location" }));
+  expect(screen.queryByText(base.path)).toBeNull();
   expect(screen.queryByRole("alert")).toBeNull();
 });
 
 test("shows none when there is no file", () => {
   render(<ThemeLineView state={{ ...base, exists: false, version: null }} />);
-  expect(screen.getByText(/Custom theme: none/)).toBeTruthy();
+  expect(
+    screen.getByText(/Custom theme: none\. Add a theme\.css to restyle portyx\./),
+  ).toBeTruthy();
 });
 
 test("shows the error", () => {

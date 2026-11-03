@@ -4,25 +4,38 @@ import { FirstRunWelcome } from "@web/components/first-run-welcome";
 import { HealthBanner } from "@web/components/health-banner";
 import { OfflineIndicator } from "@web/components/offline-indicator";
 import { RestoreNotice } from "@web/components/restore-notice";
+import { OPEN_SETTINGS_EVENT } from "@web/components/tiles/weather-tile";
 import { Wallpaper } from "@web/components/wallpaper";
 import { lazyWithReload } from "@web/lib/lazy-reload";
 import { useAiAvailable } from "@web/lib/use-ai-available";
 import { useUiStore } from "@web/store/ui";
-import { Component, lazy, type ReactNode, Suspense, useCallback, useState } from "react";
+import { Component, lazy, type ReactNode, Suspense, useCallback, useEffect, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 
 // Dialogs and modals load on demand, so they stay out of the first-paint bundle.
-const SettingsDialog = lazyWithReload(() =>
-  import("@web/components/settings-dialog").then((m) => ({ default: m.SettingsDialog })),
-);
-const AssistantModal = lazyWithReload(() =>
-  import("@web/components/modals/assistant-modal").then((m) => ({ default: m.AssistantModal })),
-);
-const MeetingNotesModal = lazyWithReload(() =>
-  import("@web/components/modals/meeting-notes-modal").then((m) => ({
-    default: m.MeetingNotesModal,
-  })),
-);
+const loaders = {
+  Settings: () =>
+    import("@web/components/settings-dialog").then((m) => ({ default: m.SettingsDialog })),
+  Assistant: () =>
+    import("@web/components/modals/assistant-modal").then((m) => ({ default: m.AssistantModal })),
+  MeetingNotes: () =>
+    import("@web/components/modals/meeting-notes-modal").then((m) => ({
+      default: m.MeetingNotesModal,
+    })),
+};
+const buildLazy = () => ({
+  Settings: lazyWithReload(loaders.Settings),
+  Assistant: lazyWithReload(loaders.Assistant),
+  MeetingNotes: lazyWithReload(loaders.MeetingNotes),
+});
+// `React.lazy` caches a rejected import for good. After a failure, `rebuildLazy` swaps in
+// fresh components, so the next open runs the import again instead of replaying the error.
+let modals = buildLazy();
+export function rebuildLazy() {
+  modals = buildLazy();
+}
+/** The current lazy components (test seam). */
+export const currentModals = () => modals;
 
 const DevTools = import.meta.hot
   ? lazy(() => import("agentation").then((m) => ({ default: m.Agentation })))
@@ -31,9 +44,10 @@ const DevTools = import.meta.hot
 /**
  * Contains a lazy modal that cannot load (after the one reload in `lazyWithReload`):
  * the modal closes and the dashboard stays on screen, never a blank page. The boundary
- * resets when `resetKey` changes, so the next open tries again.
+ * resets when `resetKey` changes. The failed `lazy()` component is cached as rejected,
+ * so `onFail` must also call `rebuildLazy`: only then does the next open try the import again.
  */
-class ModalBoundary extends Component<
+export class ModalBoundary extends Component<
   { children: ReactNode; resetKey: string; onFail: () => void },
   { failed: boolean }
 > {
@@ -62,10 +76,16 @@ export function App() {
   const openSettings = useCallback(() => setSettingsOpen(true), []);
   const closeSettings = useCallback(() => setSettingsOpen(false), []);
   const dismissModals = useCallback(() => {
+    rebuildLazy();
     setSettingsOpen(false);
     closeModal();
   }, [closeModal]);
   const aiAvailable = useAiAvailable();
+  useEffect(() => {
+    window.addEventListener(OPEN_SETTINGS_EVENT, openSettings);
+    return () => window.removeEventListener(OPEN_SETTINGS_EVENT, openSettings);
+  }, [openSettings]);
+  const { Settings, Assistant, MeetingNotes } = modals;
 
   return (
     <>
@@ -79,11 +99,9 @@ export function App() {
       <Dashboard onSettingsOpen={openSettings} />
       <ModalBoundary resetKey={`${settingsOpen}|${openModal}`} onFail={dismissModals}>
         <Suspense fallback={null}>
-          {settingsOpen && <SettingsDialog onClose={closeSettings} />}
-          {aiAvailable && openModal === "assistant" && <AssistantModal onClose={closeModal} />}
-          {aiAvailable && openModal === "meeting-notes" && (
-            <MeetingNotesModal onClose={closeModal} />
-          )}
+          {settingsOpen && <Settings onClose={closeSettings} />}
+          {aiAvailable && openModal === "assistant" && <Assistant onClose={closeModal} />}
+          {aiAvailable && openModal === "meeting-notes" && <MeetingNotes onClose={closeModal} />}
         </Suspense>
       </ModalBoundary>
       {import.meta.hot && DevTools && (

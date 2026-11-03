@@ -713,7 +713,10 @@ export function ShortcutForm({ shortcut, busy, existingCategories = [], onSubmit
   const [target, setTarget] = useState(shortcut?.target ?? "");
   const [name, setName] = useState(shortcut?.name ?? "");
   const [icon, setIcon] = useState<string | null>(shortcut?.icon ?? null);
-  const [iconUrl, setIconUrl] = useState(shortcut?.iconUrl ?? "");
+  // `ShortcutView.iconUrl` may be the daemon-served cached favicon (a relative path). That is
+  // a resolved value, never a user override: show it, but never send it back.
+  const resolvedIconUrl = shortcut?.iconUrl && !/^https?:\/\//i.test(shortcut.iconUrl) ? shortcut.iconUrl : "";
+  const [iconUrl, setIconUrl] = useState(resolvedIconUrl ? "" : (shortcut?.iconUrl ?? ""));
   const [category, setCategory] = useState(shortcut?.category ?? "");
   const [pinned, setPinned] = useState(shortcut?.pinned ?? false);
   const targetRef = useRef<HTMLInputElement>(null);
@@ -869,7 +872,7 @@ export function ShortcutForm({ shortcut, busy, existingCategories = [], onSubmit
         <span className={labelCls}>Icon</span>
         <IconPicker
           icon={icon ?? undefined}
-          iconUrl={iconUrl || undefined}
+          iconUrl={iconUrl || resolvedIconUrl || undefined}
           onChange={(v: IconPickerValue) => {
             if (v.icon !== undefined) setIcon(v.icon ?? null);
             if (v.iconUrl !== undefined) setIconUrl(v.iconUrl ?? "");

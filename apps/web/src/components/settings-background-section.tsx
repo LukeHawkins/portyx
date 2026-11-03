@@ -271,18 +271,22 @@ export function BackgroundSection({
         {bg.mode === "gradient" && (
           <div className="flex flex-wrap gap-2">
             {GRADIENT_PRESETS.map((id) => (
-              <button
-                key={id}
-                type="button"
-                aria-label={`${GRADIENT_LABELS[id]} gradient`}
-                aria-pressed={shownGradient === id}
-                title={GRADIENT_LABELS[id]}
-                onClick={() => onPatch({ background: { gradient: id, lightGradient: null } })}
-                className={`${swatchCls(shownGradient === id)} h-12 w-[4.5rem]`}
-                style={{ background: GRADIENT_CSS[id] }}
-              >
-                {shownGradient === id && <SwatchCheck />}
-              </button>
+              <div key={id} className="flex flex-col items-center gap-1">
+                <button
+                  type="button"
+                  aria-label={`${GRADIENT_LABELS[id]} gradient`}
+                  aria-pressed={shownGradient === id}
+                  title={GRADIENT_LABELS[id]}
+                  onClick={() => onPatch({ background: { gradient: id, lightGradient: null } })}
+                  className={`${swatchCls(shownGradient === id)} h-12 w-[4.5rem]`}
+                  style={{ background: GRADIENT_CSS[id] }}
+                >
+                  {shownGradient === id && <SwatchCheck />}
+                </button>
+                <span aria-hidden className="text-[0.65rem] text-muted-foreground">
+                  {GRADIENT_LABELS[id]}
+                </span>
+              </div>
             ))}
           </div>
         )}

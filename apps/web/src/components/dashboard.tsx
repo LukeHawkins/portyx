@@ -1,4 +1,4 @@
-import { useQueries } from "@tanstack/react-query";
+import { type QueryKey, useQueries, useQuery } from "@tanstack/react-query";
 import { ControlsStrip } from "@web/components/controls-strip";
 import { SearchBar } from "@web/components/search-bar";
 import { TileErrorBoundary } from "@web/components/tile-error-boundary";
@@ -21,7 +21,7 @@ import {
 } from "@web/lib/api";
 import { cn } from "@web/lib/utils";
 import { useUiStore } from "@web/store/ui";
-import { type CSSProperties, memo } from "react";
+import { type CSSProperties, type ReactNode, memo } from "react";
 
 // Cascade order. Each tile's entrance fires when its *own* query settles (see
 // useReveal); the index only spaces the cascade by 30ms steps so tiles that go
@@ -49,6 +49,47 @@ const MemoNowPlayingTile = memo(NowPlayingTile);
 const MemoPinnedTile = memo(PinnedTile);
 const MemoShortcutsTile = memo(ShortcutsTile);
 
+/** The reveal flag of each query, in the order of `QUERIES`: true once it has settled. */
+const QUERIES = [
+  { queryKey: ["config"], queryFn: fetchConfig },
+  { queryKey: ["shortcuts"], queryFn: fetchShortcuts },
+  { queryKey: ["todos"], queryFn: fetchTodos },
+  { queryKey: ["services"], queryFn: fetchServices },
+  { queryKey: ["weather"], queryFn: fetchWeather },
+  { queryKey: ["nowplaying"], queryFn: fetchNowPlaying },
+] as const;
+
+/**
+ * Reduce the six queries to their pending flags. TanStack shares the combined value
+ * structurally, so Dashboard re-renders only when a flag flips, not on every data push.
+ */
+const combinePending = (results: { isPending: boolean }[]): boolean[] =>
+  results.map((r) => !r.isPending);
+
+/**
+ * A tile's error boundary, reset by that tile's data. The data subscription lives here,
+ * not in Dashboard: a push re-renders this small wrapper only, and `children` (the same
+ * element as before) bails out.
+ */
+function TileBoundary({
+  queryKey,
+  queryFn,
+  className,
+  children,
+}: {
+  queryKey: QueryKey;
+  queryFn: () => Promise<unknown>;
+  className: string;
+  children: ReactNode;
+}) {
+  const { data } = useQuery({ queryKey, queryFn });
+  return (
+    <TileErrorBoundary className={className} resetKey={data}>
+      {children}
+    </TileErrorBoundary>
+  );
+}
+
 /**
  * The bento dashboard shell: tall left rail split in two (to-do over localhost),
  * centre stack (pinned quick-launch → clock → weather + now-playing), tall right
@@ -59,16 +100,8 @@ const MemoShortcutsTile = memo(ShortcutsTile);
  * backing query has content, so the animation always plays over real data.
  */
 export function Dashboard({ onSettingsOpen }: { onSettingsOpen: () => void }) {
-  const [config, shortcuts, todos, services, weather, nowplaying] = useQueries({
-    queries: [
-      { queryKey: ["config"], queryFn: fetchConfig },
-      { queryKey: ["shortcuts"], queryFn: fetchShortcuts },
-      { queryKey: ["todos"], queryFn: fetchTodos },
-      { queryKey: ["services"], queryFn: fetchServices },
-      { queryKey: ["weather"], queryFn: fetchWeather },
-      { queryKey: ["nowplaying"], queryFn: fetchNowPlaying },
-    ],
-  });
+  const [configReady, shortcutsReady, todosReady, servicesReady, weatherReady, nowplayingReady] =
+    useQueries({ queries: [...QUERIES], combine: combinePending });
 
   // While the daemon stream is down the live tiles (services, Now Playing) show their
   // last values: dim them (CSS, `.live-wrap[data-live="off"]`) so they do not read as current.
@@ -78,13 +111,13 @@ export function Dashboard({ onSettingsOpen }: { onSettingsOpen: () => void }) {
   // settled (success or error). The shortcuts query feeds both the pinned strip
   // and the shortcuts rail; the clock is anchored on config (for the greeting).
   const shown = useReveal([
-    !config.isPending, // CLOCK
-    !shortcuts.isPending, // PINNED
-    !todos.isPending, // TODO
-    !services.isPending, // SERVICES
-    !weather.isPending, // WEATHER
-    !nowplaying.isPending, // NOW_PLAYING
-    !shortcuts.isPending, // SHORTCUTS
+    configReady, // CLOCK
+    shortcutsReady, // PINNED
+    todosReady, // TODO
+    servicesReady, // SERVICES
+    weatherReady, // WEATHER
+    nowplayingReady, // NOW_PLAYING
+    shortcutsReady, // SHORTCUTS
   ]);
 
   // Reveal props for a tile: its layout/tile class + the reveal toggle + the
@@ -97,22 +130,22 @@ export function Dashboard({ onSettingsOpen }: { onSettingsOpen: () => void }) {
   return (
     <main className="bento relative">
       <div className="bento-left">
-        <TileErrorBoundary className="tile-todo" resetKey={todos.data}>
+        <TileBoundary className="tile-todo" queryKey={["todos"]} queryFn={fetchTodos}>
           <MemoTodoTile {...tile(TODO, "tile-todo")} />
-        </TileErrorBoundary>
+        </TileBoundary>
         <div className="live-wrap" data-live={live}>
-          <TileErrorBoundary className="tile-services" resetKey={services.data}>
+          <TileBoundary className="tile-services" queryKey={["services"]} queryFn={fetchServices}>
             <MemoServicesTile {...tile(SERVICES, "tile-services")} />
-          </TileErrorBoundary>
+          </TileBoundary>
         </div>
       </div>
 
       <div className="bento-centre">
-        <TileErrorBoundary className="tile-pinned" resetKey={shortcuts.data}>
+        <TileBoundary className="tile-pinned" queryKey={["shortcuts"]} queryFn={fetchShortcuts}>
           <MemoPinnedTile {...tile(PINNED, "tile-pinned")} />
-        </TileErrorBoundary>
+        </TileBoundary>
 
-        <TileErrorBoundary className="tile-clock" resetKey={config.data}>
+        <TileBoundary className="tile-clock" queryKey={["config"]} queryFn={fetchConfig}>
           <GlassCard {...tile(CLOCK, "tile-clock relative flex flex-col gap-6 p-8")}>
             <MemoClockSweep />
             <div className="absolute top-4 right-4 z-10">
@@ -121,23 +154,23 @@ export function Dashboard({ onSettingsOpen }: { onSettingsOpen: () => void }) {
             <MemoClockTile />
             <SearchBar />
           </GlassCard>
-        </TileErrorBoundary>
+        </TileBoundary>
 
         <div className="bento-centre-top">
-          <TileErrorBoundary className="tile-weather" resetKey={weather.data}>
+          <TileBoundary className="tile-weather" queryKey={["weather"]} queryFn={fetchWeather}>
             <MemoWeatherTile {...tile(WEATHER, "tile-weather")} />
-          </TileErrorBoundary>
+          </TileBoundary>
           <div className="live-wrap" data-live={live}>
-            <TileErrorBoundary className="tile-now-playing" resetKey={nowplaying.data}>
+            <TileBoundary className="tile-now-playing" queryKey={["nowplaying"]} queryFn={fetchNowPlaying}>
               <MemoNowPlayingTile {...tile(NOW_PLAYING, "tile-now-playing")} />
-            </TileErrorBoundary>
+            </TileBoundary>
           </div>
         </div>
       </div>
 
-      <TileErrorBoundary className="tile-shortcuts" resetKey={shortcuts.data}>
+      <TileBoundary className="tile-shortcuts" queryKey={["shortcuts"]} queryFn={fetchShortcuts}>
         <MemoShortcutsTile {...tile(SHORTCUTS, "tile-shortcuts")} />
-      </TileErrorBoundary>
+      </TileBoundary>
     </main>
   );
 }

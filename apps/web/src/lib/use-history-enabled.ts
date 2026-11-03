@@ -9,8 +9,11 @@ import { useEffect } from "react";
  */
 export function useHistoryEnabled(): boolean {
   const queryClient = useQueryClient();
-  const { data } = useQuery({ queryKey: ["config"], queryFn: fetchConfig });
-  const enabled = data?.settings.searchHistory === true;
+  const { data: enabled = false } = useQuery({
+    queryKey: ["config"],
+    queryFn: fetchConfig,
+    select: (config) => config.settings.searchHistory === true,
+  });
   useEffect(() => {
     if (!enabled) queryClient.removeQueries({ queryKey: ["history"] });
   }, [enabled, queryClient]);

@@ -9,6 +9,7 @@ import type {
   NowPlayingState,
   PortyxConfig,
   RestoreRequest,
+  RestoreResponse,
   ServicesResponse,
   SettingsPatch,
   ShortcutKind,
@@ -322,7 +323,7 @@ export async function fetchBackupStatus(): Promise<BackupStatus> {
 }
 
 /** Restore the exact backup file the notice showed. Rejects with `ImportError` on 400. */
-export async function restoreConfig(file: string): Promise<PortyxConfig> {
+export async function restoreConfig(file: string): Promise<RestoreResponse> {
   const body: RestoreRequest = { file };
   const res = await fetch("/api/config/restore", {
     method: "POST",
@@ -330,7 +331,7 @@ export async function restoreConfig(file: string): Promise<PortyxConfig> {
     body: JSON.stringify(body),
   });
   if (!res.ok) return throwImportError(res, "Restore failed");
-  return (await res.json()) as PortyxConfig;
+  return (await res.json()) as RestoreResponse;
 }
 
 /** Show the native macOS folder dialog via the daemon. `path` is null when cancelled. */

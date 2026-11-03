@@ -1,15 +1,16 @@
 import type { GradientPreset, PortyxConfig, SettingsPatch } from "@shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useRestoreBackup } from "@web/components/restore-notice";
 import { SwatchCheck } from "@web/components/settings-background-section";
 import { CitySearch } from "@web/components/settings-location-section";
 import { ModalDialog } from "@web/components/ui/modal-dialog";
 import { focusRing, inputCls, primaryBtnCls } from "@web/components/ui/settings-primitives";
-import { fetchConfig, patchConfig } from "@web/lib/api";
+import { fetchBackupStatus, fetchConfig, fetchHealth, patchConfig } from "@web/lib/api";
 import { GRADIENT_CSS, GRADIENT_LABELS } from "@web/lib/backgrounds";
 import { detectMyLocation, saveLocation } from "@web/lib/location-api";
 import { useUiStore } from "@web/store/ui";
 import { MapPin } from "lucide-react";
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 
 /**
  * Event name the first-run card fires for "Add your first shortcut". The shortcuts tile listens
@@ -17,6 +18,8 @@ import { useEffect, useId, useState } from "react";
  * The card fires it after it has closed, so the two dialogs never stack.
  */
 export const ADD_SHORTCUT_EVENT = "portyx:add-shortcut";
+
+const secondaryBtnCls = `rounded-lg border border-border px-3 py-1.5 text-foreground/80 text-sm transition-colors hover:bg-foreground/[0.06] aria-disabled:opacity-40 ${focusRing}`;
 
 /** The gradients offered on the card. `mist` is the light-theme partner of `midnight`. */
 const SWATCHES: GradientPreset[] = ["midnight", "dusk", "aurora", "mist"];
@@ -29,8 +32,11 @@ const SWATCHES: GradientPreset[] = ["midnight", "dusk", "aurora", "mist"];
  */
 export function FirstRunWelcome() {
   const config = useQuery({ queryKey: ["config"], queryFn: fetchConfig });
+  const health = useQuery({ queryKey: ["health"], queryFn: fetchHealth, retry: false });
   const settings = config.data?.settings;
   if (settings?.onboarded !== false) return null;
+  // Read-only data folder: "onboarded" can never be saved, so the card would return on every load.
+  if (health.data?.warnings?.some((w) => w.code === "config_read_only")) return null;
   return <WelcomeCard config={config.data as PortyxConfig} />;
 }
 
@@ -41,8 +47,19 @@ function WelcomeCard({ config }: { config: PortyxConfig }) {
   const titleId = useId();
   const nameId = useId();
   const [name, setName] = useState(settings.displayName ?? "");
-  const [hidden, setHidden] = useState(false);
-  const [addAfter, setAddAfter] = useState(false);
+  const connected = useUiStore((s) => s.connected);
+  const backup = useQuery({ queryKey: ["backup-status"], queryFn: fetchBackupStatus });
+  const restoreOffer = backup.data?.restore ?? null;
+  const restore = useRestoreBackup();
+  // The user asked for the shortcut form. A ref, not state: the config update can unmount this
+  // card before React runs a state-driven effect, and the event must still fire on unmount.
+  const addAfter = useRef(false);
+  useEffect(
+    () => () => {
+      if (addAfter.current) window.dispatchEvent(new CustomEvent(ADD_SHORTCUT_EVENT));
+    },
+    [],
+  );
   const [placeLabel, setPlaceLabel] = useState<string | null>(null);
 
   const bg = settings.background;
@@ -85,32 +102,32 @@ function WelcomeCard({ config }: { config: PortyxConfig }) {
       if (trimmed !== (settings.displayName ?? "").trim()) patch.displayName = trimmed;
       return patchConfig(patch);
     },
-    onSuccess: (c, vars) => {
-      store(c);
-      setAddAfter(vars.addShortcut);
-      setHidden(true);
-    },
+    onSuccess: store,
   });
+  const finishWith = (addShortcut: boolean) => {
+    if (finish.isPending) return;
+    addAfter.current = addShortcut;
+    finish.mutate({ addShortcut });
+  };
 
-  // Fire after the card has unmounted, so the shortcut form does not open behind it.
-  useEffect(() => {
-    if (hidden && addAfter) window.dispatchEvent(new CustomEvent(ADD_SHORTCUT_EVENT));
-  }, [hidden, addAfter]);
-
-  if (hidden) return null;
-
-  const skip = () => !finish.isPending && finish.mutate({ addShortcut: false });
+  const skip = () => finishWith(false);
   const error = (m: { isError: boolean; error: unknown }) =>
     m.isError ? (m.error instanceof Error ? m.error.message : "Something went wrong.") : null;
-  const problems = [error(detect), error(swatch), error(finish)].filter(Boolean) as string[];
+  const problems = [error(detect), error(swatch), error(finish), error(restore)].filter(
+    Boolean,
+  ) as string[];
 
   return (
     <ModalDialog
       titleId={titleId}
       onClose={skip}
-      className="w-full max-w-md overflow-y-auto rounded-2xl p-8 max-h-[90dvh]"
+      className="flex max-h-[90dvh] w-full max-w-md flex-col overflow-hidden rounded-2xl"
     >
-      <div className="flex flex-col gap-6">
+      {/* The body scrolls inside the card (200% zoom); the footer stays put so Skip and Done are always reachable. */}
+      <div
+        data-testid="welcome-body"
+        className="flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto p-8 pb-5"
+      >
         <div className="flex flex-col gap-1.5">
           <h2
             id={titleId}
@@ -122,6 +139,12 @@ function WelcomeCard({ config }: { config: PortyxConfig }) {
             Three quick choices. You can change all of them later in Settings.
           </p>
         </div>
+
+        {!connected && (
+          <p role="status" className="text-muted-foreground text-xs">
+            Reconnecting…
+          </p>
+        )}
 
         <div className="flex flex-col gap-1.5">
           <label htmlFor={nameId} className="text-muted-foreground text-xs">
@@ -155,9 +178,12 @@ function WelcomeCard({ config }: { config: PortyxConfig }) {
           <div className="flex flex-col items-start gap-1">
             <button
               type="button"
-              onClick={() => detect.mutate()}
-              disabled={detect.isPending}
-              className={`rounded-lg border border-border px-3 py-1.5 text-foreground/80 text-sm transition-colors hover:bg-foreground/[0.06] disabled:opacity-40 ${focusRing}`}
+              onClick={() => {
+                if (detect.isPending) return;
+                detect.mutate();
+              }}
+              aria-disabled={detect.isPending}
+              className={`rounded-lg border border-border px-3 py-1.5 text-foreground/80 text-sm transition-colors hover:bg-foreground/[0.06] aria-disabled:opacity-40 ${focusRing}`}
             >
               {detect.isPending ? "Detecting…" : "Detect my location"}
             </button>
@@ -171,22 +197,26 @@ function WelcomeCard({ config }: { config: PortyxConfig }) {
           <p className="text-muted-foreground text-xs">Background</p>
           <div className="flex flex-wrap gap-2">
             {SWATCHES.map((id) => (
-              <button
-                key={id}
-                type="button"
-                aria-label={`${GRADIENT_LABELS[id]} gradient`}
-                aria-pressed={painted === id}
-                title={GRADIENT_LABELS[id]}
-                onClick={() => painted !== id && swatch.mutate(id)}
-                className={`relative h-12 w-[4.5rem] rounded-lg border-2 transition-[border-color,box-shadow] ${focusRing} ${
-                  painted === id
-                    ? "border-foreground/70 ring-2 ring-foreground/25"
-                    : "border-border hover:border-foreground/40"
-                }`}
-                style={{ background: GRADIENT_CSS[id] }}
-              >
-                {painted === id && <SwatchCheck />}
-              </button>
+              <div key={id} className="flex flex-col items-center gap-1">
+                <button
+                  type="button"
+                  aria-label={`${GRADIENT_LABELS[id]} gradient`}
+                  aria-pressed={painted === id}
+                  title={GRADIENT_LABELS[id]}
+                  onClick={() => painted !== id && swatch.mutate(id)}
+                  className={`relative h-12 w-[4.5rem] rounded-lg border-2 transition-[border-color,box-shadow] ${focusRing} ${
+                    painted === id
+                      ? "border-foreground/70 ring-2 ring-foreground/25"
+                      : "border-border hover:border-foreground/40"
+                  }`}
+                  style={{ background: GRADIENT_CSS[id] }}
+                >
+                  {painted === id && <SwatchCheck />}
+                </button>
+                <span aria-hidden className="text-[0.65rem] text-muted-foreground">
+                  {GRADIENT_LABELS[id]}
+                </span>
+              </div>
             ))}
           </div>
           <p className="text-[0.65rem] text-muted-foreground/70">
@@ -199,34 +229,49 @@ function WelcomeCard({ config }: { config: PortyxConfig }) {
             {p}
           </p>
         ))}
+      </div>
 
-        <div className="flex flex-col gap-3 border-t border-border pt-5">
+      <div className="flex shrink-0 flex-col gap-3 border-t border-border px-8 py-5">
+        {restoreOffer && (
           <button
             type="button"
-            onClick={() => finish.mutate({ addShortcut: true })}
-            disabled={finish.isPending}
+            onClick={() => {
+              if (restore.isPending) return;
+              restore.mutate(restoreOffer.file);
+            }}
+            aria-disabled={restore.isPending}
             className={primaryBtnCls}
           >
-            Add your first shortcut
+            {restore.isPending
+              ? "Restoring…"
+              : `Restore your backup from ${new Date(restoreOffer.exportedAt).toLocaleDateString()}`}
           </button>
-          <div className="flex items-center justify-between">
-            <button
-              type="button"
-              onClick={skip}
-              disabled={finish.isPending}
-              className={`rounded-md px-2 py-1 text-muted-foreground text-sm transition-colors hover:text-foreground ${focusRing}`}
-            >
-              Skip
-            </button>
-            <button
-              type="button"
-              onClick={() => finish.mutate({ addShortcut: false })}
-              disabled={finish.isPending}
-              className={`rounded-md px-2 py-1 font-medium text-foreground/80 text-sm transition-colors hover:text-foreground ${focusRing}`}
-            >
-              {finish.isPending ? "Saving…" : "Done"}
-            </button>
-          </div>
+        )}
+        <button
+          type="button"
+          onClick={() => finishWith(true)}
+          aria-disabled={finish.isPending}
+          className={restoreOffer ? secondaryBtnCls : primaryBtnCls}
+        >
+          Add your first shortcut
+        </button>
+        <div className="flex items-center justify-between">
+          <button
+            type="button"
+            onClick={skip}
+            aria-disabled={finish.isPending}
+            className={`rounded-md px-2 py-1 text-muted-foreground text-sm transition-colors hover:text-foreground ${focusRing}`}
+          >
+            Skip
+          </button>
+          <button
+            type="button"
+            onClick={() => finishWith(false)}
+            aria-disabled={finish.isPending}
+            className={`rounded-md px-2 py-1 font-medium text-foreground/80 text-sm transition-colors hover:text-foreground ${focusRing}`}
+          >
+            {finish.isPending ? "Saving…" : "Done"}
+          </button>
         </div>
       </div>
     </ModalDialog>

@@ -128,3 +128,10 @@ test("the progress bar animates transform scaleX from the left, not width", () =
   expect(bar.className).toContain("origin-left");
   expect(bar.className).not.toContain("transition-[width]");
 });
+
+test("when media-control is missing, the tile says how to install it instead of Nothing playing", () => {
+  renderWith({ track: null, available: false });
+  expect(screen.getByText("Install media-control to see what is playing")).toBeTruthy();
+  expect(screen.getByText("brew install media-control")).toBeTruthy();
+  expect(screen.queryByText(/Nothing playing/i)).toBeNull();
+});

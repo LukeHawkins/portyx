@@ -223,3 +223,10 @@ test("in the light theme the swatch for lightGradient is the selected one", () =
     useUiStore.setState({ theme: "dark" });
   }
 });
+
+test("each gradient swatch shows its name as visible text", () => {
+  renderSection("gradient", { dir: null, wallpapers: [], error: null });
+  for (const name of ["Midnight", "Dusk", "Aurora", "Ember", "Slate", "Mist"]) {
+    expect(screen.getByText(name)).toBeTruthy();
+  }
+});

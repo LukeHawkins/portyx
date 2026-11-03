@@ -72,6 +72,9 @@
   --accent: oklch(0.22 0.02 265);
   --accent-foreground: oklch(0.95 0.006 265);
 
+  /* Darker red for error text: 4.5:1 or better on the light greys (the dark-theme red is ~3:1). */
+  --destructive: oklch(0.5 0.19 25);
+
   --glass-fill: oklch(1 0 0 / 0.85);
   --glass-border: oklch(0.2 0.02 265 / 0.1);
   --glass-highlight: oklch(1 0 0 / 0.65);
@@ -328,7 +331,9 @@
    never a fixed-timer guess that races the daemon. Delay is set per tile via
    inline animationDelay to space the cascade. Opacity completes at 35% so tiles
    materialise smoothly while the slide continues (avoids the "flash" you get
-   when both share the same aggressive ease-out). `backwards` holds opacity:0
+   when both share the same aggressive ease-out). The keyframes start at opacity
+   0.01, not 0: paint timing (FCP/LCP) ignores fully transparent content, so a 0
+   start delayed both by the whole entrance. `backwards` holds opacity:0
    during the delay so tiles never pre-flash; deliberately *no* forwards fill, so
    a tile's own resting opacity (e.g. a live tile dimmed while the daemon is
    unreachable, `data-live="off"`) takes over once the entrance ends. */
@@ -340,7 +345,7 @@
 }
 
 @keyframes tile-enter {
-  from { opacity: 0; transform: translateY(8px); }
+  from { opacity: 0.01; transform: translateY(8px); }
   35%  { opacity: 1; }
   to   { opacity: 1; transform: none; }
 }
@@ -353,7 +358,7 @@
 }
 
 @keyframes tile-enter-fade {
-  from { opacity: 0; }
+  from { opacity: 0.01; }
   35%  { opacity: 1; }
   to   { opacity: 1; }
 }

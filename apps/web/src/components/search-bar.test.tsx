@@ -293,3 +293,35 @@ test("an initials query finds a multi-word shortcut", async () => {
     shortcuts.pop();
   }
 });
+
+test("an initials match is a lone match: Enter launches it, not a web search", async () => {
+  shortcuts.push({
+    id: "hn",
+    kind: "url",
+    target: "https://news.ycombinator.com",
+    category: "Reading",
+    pinned: false,
+    name: "Hacker News",
+  });
+  try {
+    const { type } = search("hn");
+    const input = await type();
+    await waitFor(() => expect(screen.getByText("Hacker News")).toBeTruthy());
+    enter(input);
+    expect(launches.length + posts.length).toBeGreaterThan(0);
+    for (const call of assign.mock.calls) expect(String(call[0])).not.toContain("google.com");
+  } finally {
+    shortcuts.pop();
+  }
+});
+
+test("a single service match launches on Enter", async () => {
+  services = [
+    { port: 3000, name: "Vite dev", online: true, pinned: false, autoDiscovered: true, http: true },
+  ];
+  const { type } = search("vite");
+  const input = await type();
+  await waitFor(() => expect(screen.getByText("Vite dev")).toBeTruthy());
+  enter(input);
+  expect(assign).toHaveBeenCalledWith("http://localhost:3000");
+});

@@ -117,9 +117,16 @@ export function sanitizeNeedle(raw: string): string {
     .join(" ");
 }
 
-/** Does the shortcut name literally contain the query (case-insensitive)? */
-export function nameContains(shortcut: ShortcutView, query: string): boolean {
-  return shortcut.name.toLowerCase().includes(query.trim().toLowerCase());
+/**
+ * Does the name literally contain the query, or does the query spell the name's
+ * initials ("hn" for "Hacker News"), case-insensitive?
+ */
+export function nameContains(item: { name: string }, query: string): boolean {
+  const q = query.trim().toLowerCase();
+  if (!q) return false;
+  if (item.name.toLowerCase().includes(q)) return true;
+  const initials = initialsOf(item.name);
+  return initials !== "" && initials.startsWith(q);
 }
 
 /** Hostname without a leading `www.`, lowercased; null when `url` does not parse. */

@@ -1,10 +1,19 @@
 import type { WeatherDay, WeatherResponse } from "@shared";
 import { useQuery } from "@tanstack/react-query";
 import { GlassCard, TileHeader } from "@web/components/ui/glass-card";
-import { fetchWeather } from "@web/lib/api";
+import { focusRing } from "@web/components/ui/settings-primitives";
+import { fetchConfig, fetchWeather } from "@web/lib/api";
 import { cn } from "@web/lib/utils";
 import { Cloud, CloudDrizzle, CloudRain, CloudSnow, CloudSun, Sun, Zap } from "lucide-react";
 import type { ComponentType, CSSProperties } from "react";
+
+/** Fired by the empty state; `App` listens and opens Settings, where the location lives. */
+export const OPEN_SETTINGS_EVENT = "portyx:open-settings";
+
+/** "LISBON, LISBON DISTRICT, PORTUGAL" becomes "LISBON": the header never wraps. */
+export function shortPlace(label: string): string {
+  return label.split(",")[0]?.trim() || label;
+}
 
 /**
  * The Weather tile (centre, top-left; DESIGN.md §8): a big current icon + temp
@@ -14,16 +23,32 @@ import type { ComponentType, CSSProperties } from "react";
  */
 export function WeatherTile({ style, className }: { style?: CSSProperties; className?: string }) {
   const query = useQuery({ queryKey: ["weather"], queryFn: fetchWeather });
-  const weather = query.data?.weather ?? null;
+  const config = useQuery({ queryKey: ["config"], queryFn: fetchConfig });
+  const noLocation =
+    config.data?.settings.location.label === "" ||
+    (query.data as { status?: string } | undefined)?.status === "no_location";
+  const weather = noLocation ? null : (query.data?.weather ?? null);
 
   return (
     <GlassCard className={cn("flex flex-col gap-4 p-6", className)} style={style}>
       <TileHeader
         label="Weather"
         icon={<Sun className="size-3.5" />}
-        trailing={weather?.location}
+        trailing={
+          weather?.location ? (
+            <span title={weather.location}>{shortPlace(weather.location)}</span>
+          ) : undefined
+        }
       />
-      {weather ? (
+      {noLocation ? (
+        <button
+          type="button"
+          onClick={() => window.dispatchEvent(new CustomEvent(OPEN_SETTINGS_EVENT))}
+          className={`self-start rounded-lg border border-border px-3 py-1.5 text-foreground/80 text-sm transition-colors hover:bg-foreground/[0.06] ${focusRing}`}
+        >
+          Set your city to see the weather
+        </button>
+      ) : weather ? (
         <>
           <CurrentConditions weather={weather} />
           <ForecastRow forecast={weather.forecast} />

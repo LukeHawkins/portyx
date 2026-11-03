@@ -79,3 +79,20 @@ test("readCachedBackground rejects a non-hex cached colour", () => {
     expect(readCachedBackground()).toBeNull();
   }
 });
+
+test("readCachedBackground drops a cached lightGradient that is not a preset", () => {
+  const put = (lightGradient: unknown) =>
+    localStorage.setItem(
+      "portyx.background",
+      JSON.stringify({
+        background: { mode: "gradient", gradient: "midnight", color: "#161b26", lightGradient },
+        wallpaper: null,
+      }),
+    );
+  for (const bad of ["nope", "url(x)", 5, ""]) {
+    put(bad);
+    expect(readCachedBackground()?.background.lightGradient).toBeNull();
+  }
+  put("mist");
+  expect(readCachedBackground()?.background.lightGradient).toBe("mist");
+});

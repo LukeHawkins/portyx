@@ -112,3 +112,36 @@ test("the auto-detect toggle has the plain IP wording and runs one lookup when s
     expect((screen.getByLabelText("Label") as HTMLInputElement).value).toBe("Detected"),
   );
 });
+
+test("the Search button uses aria-disabled and ignores clicks while searching", async () => {
+  let release: (r: Response) => void = () => {};
+  searchResponse = () => json({ results: [] });
+  const base = globalThis.fetch;
+  let searches = 0;
+  globalThis.fetch = mock((url: string, opts?: RequestInit) => {
+    if (String(url).startsWith("/api/location/search")) {
+      searches++;
+      return new Promise<Response>((r) => {
+        release = r;
+      });
+    }
+    return (base as typeof fetch)(url, opts);
+  }) as never;
+  renderSection();
+  fireEvent.change(screen.getByLabelText("Search for a city"), { target: { value: "Lisbon" } });
+  fireEvent.click(screen.getByRole("button", { name: "Search" }));
+  const busy = await screen.findByRole("button", { name: "Searching…" });
+  expect(busy.getAttribute("aria-disabled")).toBe("true");
+  expect((busy as HTMLButtonElement).disabled).toBe(false);
+  fireEvent.click(busy);
+  expect(searches).toBe(1);
+  release(json({ results: [] }));
+});
+
+test("the result list collapses after a pick", async () => {
+  renderSection();
+  fireEvent.change(screen.getByLabelText("Search for a city"), { target: { value: "Lisbon" } });
+  fireEvent.click(screen.getByRole("button", { name: "Search" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Lisbon, Portugal" }));
+  await waitFor(() => expect(screen.queryByLabelText("Search results")).toBeNull());
+});

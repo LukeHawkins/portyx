@@ -190,6 +190,17 @@ export function SearchBar() {
       launch(shortcutMatches[0]);
       return;
     }
+    // Exactly one match overall among shortcuts and services: a lone service launches too.
+    if (
+      open &&
+      resolution.kind === "query" &&
+      shortcutMatches.length === 0 &&
+      serviceMatches.length === 1 &&
+      nameContains(serviceMatches[0], trimmed)
+    ) {
+      openService(serviceMatches[0]);
+      return;
+    }
     // Defence in depth: `resolveSearch` only returns http(s), but check at the sink.
     
     if (!isHttpUrl(resolution.url)) return;

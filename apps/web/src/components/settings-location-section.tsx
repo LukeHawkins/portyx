@@ -42,13 +42,15 @@ export function CitySearch({
   const [q, setQ] = useState("");
   const [problem, setProblem] = useState<string | null>(null);
   const search = useMutation({ mutationFn: searchLocations });
-  const results = search.data;
+  const [picked, setPicked] = useState(false);
+  const results = picked ? undefined : search.data;
 
   function submit(e: FormEvent) {
     e.preventDefault();
     const p = queryProblem(q);
     setProblem(p);
     if (p || search.isPending) return;
+    setPicked(false);
     search.mutate(q);
   }
 
@@ -70,8 +72,8 @@ export function CitySearch({
         />
         <button
           type="submit"
-          disabled={search.isPending}
-          className={`flex shrink-0 items-center gap-1.5 rounded-lg border border-border px-3 py-1.5 text-foreground/80 text-sm transition-colors hover:bg-foreground/[0.06] disabled:opacity-40 ${focusRing}`}
+          aria-disabled={search.isPending}
+          className={`flex shrink-0 items-center gap-1.5 rounded-lg border border-border px-3 py-1.5 text-foreground/80 text-sm transition-colors hover:bg-foreground/[0.06] aria-disabled:opacity-40 ${focusRing}`}
         >
           <Search className="size-3.5" aria-hidden />
           {search.isPending ? "Searching…" : "Search"}
@@ -89,9 +91,13 @@ export function CitySearch({
             <li key={`${r.label}:${r.lat}:${r.lon}`}>
               <button
                 type="button"
-                disabled={pending}
-                onClick={() => onPick(r)}
-                className={`flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-foreground/80 text-sm transition-colors hover:bg-foreground/[0.06] disabled:opacity-40 ${focusRing}`}
+                aria-disabled={pending}
+                onClick={() => {
+                  if (pending) return;
+                  setPicked(true);
+                  onPick(r);
+                }}
+                className={`flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-foreground/80 text-sm transition-colors hover:bg-foreground/[0.06] aria-disabled:opacity-40 ${focusRing}`}
               >
                 <MapPin className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
                 {r.label}

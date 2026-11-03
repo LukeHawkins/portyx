@@ -16,6 +16,7 @@ const offered: BackupStatus = {
 
 let status: BackupStatus;
 let restoreBody: unknown;
+let restoreResponse: unknown;
 const origFetch = globalThis.fetch;
 
 beforeAll(() => {
@@ -23,7 +24,7 @@ beforeAll(() => {
     if (String(url).endsWith("/api/config/backup")) return Response.json(status);
     if (String(url).endsWith("/api/config/restore")) {
       restoreBody = JSON.parse(String(init?.body));
-      return Response.json({ services: [], shortcuts: [], settings: {} });
+      return Response.json(restoreResponse);
     }
     return Response.json({});
   }) as unknown as typeof fetch;
@@ -34,6 +35,7 @@ afterAll(() => {
 beforeEach(() => {
   localStorage.clear();
   restoreBody = undefined;
+  restoreResponse = { services: [], shortcuts: [], settings: {} };
   status = offered;
 });
 
@@ -108,4 +110,38 @@ test("Restore keeps focus while pending: aria-disabled, not disabled, one reques
   expect(restoreCalls).toBe(1);
   release(Response.json({ services: [], shortcuts: [], settings: {} }));
   globalThis.fetch = prev;
+});
+
+test("after a restore that left out the AI token, the notice says to reconnect it", async () => {
+  restoreResponse = { services: [], shortcuts: [], settings: {}, restoreNotes: ["ai_token_not_restored"] };
+  mount();
+  fireEvent.click(await screen.findByText("Restore"));
+  expect(
+    await screen.findByText(
+      "Reconnect your AI backend in Settings: tokens are never stored in backups",
+    ),
+  ).toBeTruthy();
+  expect(screen.queryByText(/Pick your image folder/)).toBeNull();
+});
+
+test("after a restore to image mode with no folder, the notice says to pick the folder again", async () => {
+  restoreResponse = {
+    services: [],
+    shortcuts: [],
+    settings: { background: { mode: "image" }, wallpapersDir: null },
+  };
+  mount();
+  fireEvent.click(await screen.findByText("Restore"));
+  expect(
+    await screen.findByText("Pick your image folder again in Settings > Background"),
+  ).toBeTruthy();
+  expect(screen.queryByText(/Reconnect your AI backend/)).toBeNull();
+});
+
+test("a plain restore leaves no follow-up notes", async () => {
+  mount();
+  fireEvent.click(await screen.findByText("Restore"));
+  await waitFor(() => expect(restoreBody).toBeDefined());
+  await new Promise((r) => setTimeout(r, 50));
+  expect(screen.queryByText("OK")).toBeNull();
 });

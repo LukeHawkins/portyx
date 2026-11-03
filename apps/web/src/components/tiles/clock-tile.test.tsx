@@ -70,3 +70,64 @@ test("ClockSweep reacts to a live prefers-reduced-motion change", () => {
   });
   expect(container.querySelectorAll("div[style*='blur']").length).toBe(0);
 });
+
+/** Mount the sweep with a controllable clock; returns the hand, the 1 s tick and the clock setter. */
+function mountWithClock(startMs: number) {
+  setup(false);
+  let now = startMs;
+  const realNow = Date.now;
+  Date.now = () => now;
+  let tick: () => void = () => {};
+  globalThis.setInterval = ((fn: () => void) => {
+    tick = fn;
+    return 1;
+  }) as unknown as typeof setInterval;
+  const { container } = render(<ClockSweep />);
+  const hand = container.querySelector("div[style*='blur']") as HTMLElement;
+  const deg = () => Number(/rotate\((-?[\d.]+)deg\)/.exec(hand.style.transform)?.[1]);
+  return {
+    hand,
+    deg,
+    tick: () => tick(),
+    set: (ms: number) => {
+      now = ms;
+    },
+    restore: () => {
+      Date.now = realNow;
+    },
+  };
+}
+
+test("the hand keeps turning forward across 12 o'clock and never spins back", () => {
+  const minute = Math.floor(Date.now() / 60_000) * 60_000 + 60_000;
+  const c = mountWithClock(minute - 10_000);
+  try {
+    const before = c.deg();
+    c.set(minute - 500); // the next tick aims 0.5 s past the minute mark
+    c.tick();
+    expect(c.deg()).toBeGreaterThan(before);
+    c.set(minute + 1500);
+    c.tick();
+    expect(c.deg()).toBeGreaterThan(before + 60);
+  } finally {
+    c.restore();
+  }
+});
+
+test("returning to a hidden tab snaps the hand to the true position", () => {
+  const start = Math.floor(Date.now() / 60_000) * 60_000 + 5_000;
+  const c = mountWithClock(start);
+  try {
+    const before = c.deg();
+    Object.defineProperty(document, "hidden", { configurable: true, value: true });
+    c.set(start + 5 * 60_000 + 20_000); // timers were throttled: no tick ran for 5 min
+    Object.defineProperty(document, "hidden", { configurable: true, value: false });
+    document.dispatchEvent(new Event("visibilitychange"));
+    // 5 min 21 s later (the glide aims one second ahead): about 1926 deg further on.
+    expect(c.deg() - before).toBeGreaterThan(1800);
+    expect(c.hand.style.transition).toBe("transform 1000ms linear");
+  } finally {
+    Object.defineProperty(document, "hidden", { configurable: true, value: false });
+    c.restore();
+  }
+});

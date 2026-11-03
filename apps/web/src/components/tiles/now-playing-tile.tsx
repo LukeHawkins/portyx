@@ -26,6 +26,8 @@ export function NowPlayingTile({
   const queryClient = useQueryClient();
   const query = useQuery({ queryKey: ["nowplaying"], queryFn: fetchNowPlaying });
   const track = query.data?.track ?? null;
+  // The daemon says `available: false` when the media-control helper is missing.
+  const unavailable = !track && query.data?.available === false;
 
   // Toggling play/pause optimistically flips the cached state so the button
   // responds instantly; the daemon's SSE push reconciles the truth right after.
@@ -45,6 +47,13 @@ export function NowPlayingTile({
       <TileHeader label="Now Playing" icon={<Music className="size-3.5" />} />
       {track ? (
         <Track track={track} busy={control.isPending} onControl={(c) => control.mutate(c)} />
+      ) : unavailable ? (
+        <div className="flex flex-1 flex-col items-center justify-center gap-2 text-center">
+          <p className="text-muted-foreground text-sm">Install media-control to see what is playing</p>
+          <code className="select-all rounded-md bg-foreground/[0.06] px-2 py-1 font-mono text-foreground text-xs">
+            brew install media-control
+          </code>
+        </div>
       ) : (
         <div className="flex flex-1 items-center justify-center">
           <span className="font-medium text-[0.7rem] text-muted-foreground uppercase tracking-[0.2em]">

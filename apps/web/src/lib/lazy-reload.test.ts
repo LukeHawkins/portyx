@@ -4,6 +4,17 @@ import { importOrReload } from "./lazy-reload";
 beforeEach(() => sessionStorage.clear());
 afterEach(() => sessionStorage.clear());
 
+/** Fails the test by timeout instead of hanging the run when `p` never settles. */
+function within(p: Promise<unknown>, ms = 200): Promise<"settled" | "pending"> {
+  return Promise.race([
+    p.then(
+      () => "settled" as const,
+      () => "settled" as const,
+    ),
+    new Promise<"pending">((r) => setTimeout(() => r("pending"), ms)),
+  ]);
+}
+
 const stale = () => Promise.reject(new Error("Failed to fetch dynamically imported module"));
 
 test("a chunk that loads is returned and never reloads", async () => {
@@ -27,6 +38,25 @@ test("a second failure right after the reload rethrows instead of looping", asyn
   const reload = mock(() => {});
   void importOrReload(stale, reload);
   await new Promise((r) => setTimeout(r, 10));
-  await expect(importOrReload(stale, reload)).rejects.toThrow("dynamically imported");
+  // Race against a timer: a regression that reloads again stays pending and must fail, not hang.
+  const second = importOrReload(stale, reload);
+  expect(await within(second)).toBe("settled");
+  await expect(second).rejects.toThrow("dynamically imported");
   expect(reload).toHaveBeenCalledTimes(1);
+});
+
+test("a failure more than 30 s after the last reload reloads again", async () => {
+  const reload = mock(() => {});
+  sessionStorage.setItem("portyx.chunkReload", String(Date.now() - 31_000));
+  // Reload path: stays pending, so race it against a timer. Never `await` it directly.
+  expect(await within(importOrReload(stale, reload))).toBe("pending");
+  expect(reload).toHaveBeenCalledTimes(1);
+});
+
+test("a failure inside 30 s of the last reload rethrows and does not reload", async () => {
+  const reload = mock(() => {});
+  sessionStorage.setItem("portyx.chunkReload", String(Date.now() - 29_000));
+  // Rethrow path: must settle. A regression that reloads would stay pending and fail here.
+  expect(await within(importOrReload(stale, reload))).toBe("settled");
+  expect(reload).not.toHaveBeenCalled();
 });

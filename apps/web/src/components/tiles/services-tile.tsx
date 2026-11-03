@@ -10,6 +10,7 @@ import {
   unpinService,
 } from "@web/lib/api";
 import { useTabIndex } from "@web/lib/use-tab-index";
+import { useUiStore } from "@web/store/ui";
 import { cn } from "@web/lib/utils";
 import { Check, ChevronRight, Folder, Pencil, Pin, PinOff, Plus, Server } from "lucide-react";
 import {
@@ -46,6 +47,7 @@ function readShowAll(): boolean {
 export function ServicesTile({ style, className }: { style?: CSSProperties; className?: string }) {
   const tabIndex = useTabIndex("services");
   const queryClient = useQueryClient();
+  const connected = useUiStore((st) => st.connected);
   const query = useQuery({ queryKey: ["services"], queryFn: fetchServices });
   const allServices = query.data?.services ?? [];
   const [showAll, setShowAll] = useState(readShowAll);
@@ -97,6 +99,7 @@ export function ServicesTile({ style, className }: { style?: CSSProperties; clas
   const rowProps = (service: ServiceStatus) => ({
     service,
     busy,
+    connected,
     existingGroups,
     onPin,
     onUnpin,
@@ -248,6 +251,8 @@ function ServiceGroup({
 interface ServiceRowProps {
   service: ServiceStatus;
   busy: boolean;
+  /** The live feed is up. While it is down the online state is stale, so the row says Unknown. */
+  connected: boolean;
   existingGroups: string[];
   onPin: (port: number) => void;
   onUnpin: (port: number) => void;
@@ -257,7 +262,31 @@ interface ServiceRowProps {
 
 type EditMode = "name" | "group" | null;
 
-export const ServiceRow = memo(function ServiceRow({ service, busy, existingGroups, onPin, onUnpin, onRename, onGroup }: ServiceRowProps) {
+/**
+ * Rows compare by value: every SSE push builds new `service` objects, so reference
+ * equality never holds. Compare only the fields a row shows or acts on.
+ */
+export function serviceRowPropsEqual(a: ServiceRowProps, b: ServiceRowProps): boolean {
+  const x = a.service;
+  const y = b.service;
+  return (
+    x.port === y.port &&
+    x.name === y.name &&
+    x.online === y.online &&
+    x.pinned === y.pinned &&
+    x.group === y.group &&
+    a.busy === b.busy &&
+    a.connected === b.connected &&
+    a.onPin === b.onPin &&
+    a.onUnpin === b.onUnpin &&
+    a.onRename === b.onRename &&
+    a.onGroup === b.onGroup &&
+    a.existingGroups.length === b.existingGroups.length &&
+    a.existingGroups.every((g, i) => g === b.existingGroups[i])
+  );
+}
+
+export const ServiceRow = memo(function ServiceRow({ service, busy, connected, existingGroups, onPin, onUnpin, onRename, onGroup }: ServiceRowProps) {
   const tabIndex = useTabIndex("services");
   const [mode, setMode] = useState<EditMode>(null);
   const [draft, setDraft] = useState("");
@@ -286,7 +315,7 @@ export const ServiceRow = memo(function ServiceRow({ service, busy, existingGrou
 
   return (
     <div className="group flex items-center gap-3 border-border border-b py-3 last:border-b-0">
-      <StatusDot online={service.online} />
+      <StatusDot online={connected && service.online} />
 
       {mode ? (
         <form onSubmit={commit} className="flex flex-1 items-center gap-2">
@@ -324,7 +353,7 @@ export const ServiceRow = memo(function ServiceRow({ service, busy, existingGrou
       ) : (
         <>
           <span
-            className={`truncate text-sm ${service.online ? "text-foreground" : "text-muted-foreground"}`}
+            className={`truncate text-sm ${connected && service.online ? "text-foreground" : "text-muted-foreground"}`}
             title={service.name}
           >
             {service.name}
@@ -352,14 +381,14 @@ export const ServiceRow = memo(function ServiceRow({ service, busy, existingGrou
               onEditGroup={() => enterEdit("group")}
             />
             <span className="w-14 text-right font-medium text-[0.6rem] uppercase tracking-[0.16em] text-muted-foreground/60">
-              {service.online ? "Online" : "Offline"}
+              {!connected ? "Unknown" : service.online ? "Online" : "Offline"}
             </span>
           </span>
         </>
       )}
     </div>
   );
-});
+}, serviceRowPropsEqual);
 
 /** Hover-revealed per-row controls: pin / rename / group / unpin. */
 function RowActions({

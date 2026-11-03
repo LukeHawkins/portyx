@@ -1,8 +1,8 @@
 import { afterEach, expect, test } from "bun:test";
 import type { WeatherState } from "@shared";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, render, screen } from "@testing-library/react";
-import { WeatherTile } from "@web/components/tiles/weather-tile";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { OPEN_SETTINGS_EVENT, WeatherTile } from "@web/components/tiles/weather-tile";
 
 afterEach(cleanup);
 
@@ -74,4 +74,48 @@ test("renders forecast day entries with highs and lows", () => {
 test("shows the empty state when weather is null", () => {
   renderWith({ weather: null });
   expect(screen.getByText("Weather unavailable")).toBeTruthy();
+});
+
+function renderWithConfig(state: WeatherState, label: string) {
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false, staleTime: Number.POSITIVE_INFINITY } },
+  });
+  queryClient.setQueryData<WeatherState>(["weather"], state);
+  queryClient.setQueryData(["config"], { settings: { location: { label, lat: 0, lon: 0 } } });
+  render(
+    <QueryClientProvider client={queryClient}>
+      <WeatherTile />
+    </QueryClientProvider>,
+  );
+}
+
+test("with no city chosen it shows a button that opens Settings, and no weather", () => {
+  let opened = 0;
+  const onOpen = () => opened++;
+  window.addEventListener(OPEN_SETTINGS_EVENT, onOpen);
+  try {
+    // Even stale London data in the cache must not show.
+    renderWithConfig(sampleWeather, "");
+    expect(screen.queryByText("9°")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Set your city to see the weather" }));
+    expect(opened).toBe(1);
+  } finally {
+    window.removeEventListener(OPEN_SETTINGS_EVENT, onOpen);
+  }
+});
+
+test("a long geocoder label shows only its first part, with the full label as a title", () => {
+  const full = "Lisbon, Lisbon District, Portugal";
+  renderWithConfig(
+    {
+      weather: {
+        ...(sampleWeather.weather as NonNullable<WeatherState["weather"]>),
+        location: full,
+      },
+    },
+    full,
+  );
+  const short = screen.getByText("Lisbon");
+  expect(short.getAttribute("title")).toBe(full);
+  expect(screen.queryByText(full)).toBeNull();
 });

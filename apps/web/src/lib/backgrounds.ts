@@ -99,7 +99,14 @@ export function readCachedBackground(): CachedBackground | null {
     ) {
       return null;
     }
-    return { background: bg, wallpaper: typeof raw?.wallpaper === "string" ? raw.wallpaper : null };
+    // A stale or hand-edited `lightGradient` must not reach the painter: drop it unless it is a preset.
+    const light = (GRADIENT_PRESETS as readonly string[]).includes(bg.lightGradient as string)
+      ? bg.lightGradient
+      : null;
+    return {
+      background: { ...bg, lightGradient: light },
+      wallpaper: typeof raw?.wallpaper === "string" ? raw.wallpaper : null,
+    };
   } catch {
     return null;
   }

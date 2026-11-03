@@ -1,4 +1,4 @@
-import type { PortyxConfig } from "@shared";
+import type { PortyxConfig, RestoreResponse } from "@shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { focusRing } from "@web/components/ui/settings-primitives";
 import { fetchBackupStatus, ImportError, restoreConfig } from "@web/lib/api";
@@ -15,24 +15,83 @@ function readDismissed(): string | null {
   }
 }
 
-/**
- * First-run offer: when the daemon finds a fresh config and a valid backup, ask once
- * whether to restore it. Dismiss is remembered in `localStorage` for that backup file.
- */
-export function RestoreNotice() {
-  const queryClient = useQueryClient();
-  const [dismissedFile, setDismissedFile] = useState<string | null>(readDismissed);
-  const status = useQuery({ queryKey: ["backup-status"], queryFn: fetchBackupStatus });
+/** Cache key for the notes to show after a restore (set by `useRestoreBackup`). */
+const RESTORE_NOTES_KEY = ["restore-notes"];
 
-  const restore = useMutation({
+/**
+ * What a restore cannot bring back, as plain sentences. The daemon sends the
+ * `ai_token_not_restored` note when the AI token was left out. An image background with no
+ * folder needs the folder picked again.
+ */
+export function restoreNotes(config: RestoreResponse): string[] {
+  const notes: string[] = [];
+  if (config.restoreNotes?.includes("ai_token_not_restored")) {
+    notes.push("Reconnect your AI backend in Settings: tokens are never stored in backups");
+  }
+  const settings = config.settings;
+  if (settings?.background?.mode === "image" && !settings.wallpapersDir) {
+    notes.push("Pick your image folder again in Settings > Background");
+  }
+  return notes;
+}
+
+/** Restore one backup file. Shared by this notice and the first-run welcome card. */
+export function useRestoreBackup() {
+  const queryClient = useQueryClient();
+  return useMutation({
     mutationFn: (file: string) => restoreConfig(file),
-    onSuccess: (config) => {
+    onSuccess: (response) => {
+      const { restoreNotes: _notes, ...config } = response;
+      queryClient.setQueryData<string[]>(RESTORE_NOTES_KEY, restoreNotes(response));
       queryClient.setQueryData<PortyxConfig>(["config"], config);
       for (const key of ["shortcuts", "services", "backup-status"]) {
         void queryClient.invalidateQueries({ queryKey: [key] });
       }
     },
   });
+}
+
+/**
+ * First-run offer: when the daemon finds a fresh config and a valid backup, ask once
+ * whether to restore it. Dismiss is remembered in `localStorage` for that backup file.
+ */
+export function RestoreNotice() {
+  const [dismissedFile, setDismissedFile] = useState<string | null>(readDismissed);
+  const status = useQuery({ queryKey: ["backup-status"], queryFn: fetchBackupStatus });
+
+  const restore = useRestoreBackup();
+  const notes = useQuery<string[]>({
+    queryKey: RESTORE_NOTES_KEY,
+    queryFn: () => [],
+    enabled: false,
+    staleTime: Number.POSITIVE_INFINITY,
+  });
+  const [notesClosed, setNotesClosed] = useState(false);
+
+  if (notes.data?.length && !notesClosed) {
+    return (
+      <div
+        role="status"
+        className="glass fixed right-4 bottom-4 z-20 flex max-w-sm flex-col gap-3 rounded-2xl p-4"
+      >
+        <p className="text-foreground text-sm">Your backup is restored.</p>
+        {notes.data.map((n) => (
+          <p key={n} className="text-muted-foreground text-sm">
+            {n}
+          </p>
+        ))}
+        <div className="flex justify-end">
+          <button
+            type="button"
+            onClick={() => setNotesClosed(true)}
+            className={`rounded-lg border border-border bg-foreground/[0.04] px-3 py-1.5 text-foreground text-sm transition-colors hover:bg-foreground/[0.08] ${focusRing}`}
+          >
+            OK
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   const offer = status.data?.restore;
   if (!offer || dismissedFile === offer.file) return null;
