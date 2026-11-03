@@ -110,18 +110,13 @@ test("an invalid JSON live edit also records the warning", async () => {
   expect(store.warnings[0]?.code).toBe("config_edit_ignored");
 });
 
-test("a read error that is not a parse or shape failure never moves a file aside or loads defaults", async () => {
-  // A symlink loop makes open() fail with ELOOP, as EMFILE or EIO would.
+test("a read error that cannot pass (ELOOP) moves the link aside and loads defaults", async () => {
+  // A symlink loop makes open() fail with ELOOP. Only EMFILE, ENFILE, EIO, EAGAIN, EINTR retry.
   await symlink(file(), file());
   const store = new ConfigStore(dir);
-  await expect(store.read()).rejects.toThrow();
-  expect((await lstat(file())).isSymbolicLink()).toBe(true);
-  expect(await names(".corrupt-")).toEqual([]);
-  expect(store.warnings).toEqual([]);
-  // The error passes: the next read loads the healthy file.
-  await unlink(file());
-  await writeFile(file(), JSON.stringify({ settings: { displayName: "kept" } }));
-  expect((await store.read()).settings.displayName).toBe("kept");
+  await store.read();
+  expect(await names(".corrupt-")).toHaveLength(1);
+  expect(store.warnings.map((w) => w.code)).toEqual(["config_recovered"]);
 });
 
 test("when moving a corrupt file aside fails, a warning says it was left in place", async () => {

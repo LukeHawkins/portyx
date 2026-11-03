@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { mkdir, mkdtemp, realpath, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, realpath, rm, symlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -52,6 +52,36 @@ test("a relative PORTYX path is skipped", async () => {
     const out = await new Response(proc.stdout).text();
     await proc.exited;
     expect(out).toContain("never deleted): portyx-rel");
+  } finally {
+    await rm(home, { recursive: true, force: true });
+  }
+});
+
+test("a symlink with a trailing slash is skipped, never listed for deletion", async () => {
+  const home = await realpath(await mkdtemp(join(tmpdir(), "portyx-uninstall-")));
+  try {
+    const target = join(home, "precious");
+    await mkdir(target);
+    const link = join(home, "my-portyx-link");
+    await symlink(target, link);
+    const out = await dryRun({ PORTYX_CONFIG_DIR: `${link}//` }, home);
+    const purge = out.slice(out.indexOf("Will ALSO delete"));
+    expect(purge).not.toContain(`${link}/`);
+    expect(purge).not.toContain(target);
+    expect(out).toContain("is a symlink");
+  } finally {
+    await rm(home, { recursive: true, force: true });
+  }
+});
+
+test("a trailing slash is stripped and the same folder is listed once", async () => {
+  const home = await realpath(await mkdtemp(join(tmpdir(), "portyx-uninstall-")));
+  try {
+    const dir = join(home, "my-portyx-data");
+    await mkdir(dir);
+    const out = await dryRun({ PORTYX_CONFIG_DIR: `${dir}/`, PORTYX_RICE_DIR: dir }, home);
+    expect(out.split(`  ${dir}\n`).length - 1).toBe(1);
+    expect(out).not.toContain(`${dir}/`);
   } finally {
     await rm(home, { recursive: true, force: true });
   }

@@ -241,6 +241,7 @@ export function createApp(store: ConfigStore, bus: EventBus, options: AppOptions
         void shortcutMonitor.warm().catch(() => {});
       },
       async () => (await wallpapers.listing()).wallpapers,
+      aiTokens,
     ),
   );
   app.route(

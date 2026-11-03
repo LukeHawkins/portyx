@@ -88,7 +88,10 @@ export function resolveDisplayName(
     }),
 ): string {
   try {
-    const first = runFullName().trim().split(/\s+/)[0];
+    const full = runFullName().trim();
+    // "Last, First" (common on managed Macs): the given name is the first word after the comma.
+    const given = full.includes(",") ? full.slice(full.indexOf(",") + 1).trim() : full;
+    const first = given.split(/\s+/)[0]?.replace(/[\p{P}\s]+$/u, "");
     if (first) return first;
   } catch {
     // No full name, no `id -F` (not macOS), or it timed out: use the login name.
@@ -248,6 +251,9 @@ function errorCode(err: unknown): unknown {
   return (err as { code?: unknown } | null)?.code;
 }
 
+/** Read errors that can pass on their own. Every other code means the file cannot be used. */
+const TRANSIENT_READ_CODES = new Set(["EMFILE", "ENFILE", "EIO", "EAGAIN", "EINTR"]);
+
 /**
  * Read `config.json` through ONE open handle: `O_NONBLOCK` so a FIFO cannot block the
  * daemon, then `fstat` on the handle (never a `stat` then `open`, which a swap can beat).
@@ -261,8 +267,8 @@ async function readConfigFile(file: string): Promise<FileRead> {
   } catch (err) {
     const code = errorCode(err);
     if (code === "ENOENT" || code === "ENOTDIR") return { kind: "missing" };
-    if (code === "EACCES") return { kind: "unusable", why: "cannot be read" };
-    return { kind: "retry" };
+    if (TRANSIENT_READ_CODES.has(code as string)) return { kind: "retry" };
+    return { kind: "unusable", why: "cannot be read" };
   }
   try {
     const info = await handle.stat();
@@ -278,8 +284,8 @@ async function readConfigFile(file: string): Promise<FileRead> {
     if (length > EXTERNAL_MAX_BYTES) return { kind: "unusable", why: "file too large" };
     return { kind: "text", text: buffer.toString("utf8", 0, length) };
   } catch (err) {
-    if (errorCode(err) === "EACCES") return { kind: "unusable", why: "cannot be read" };
-    return { kind: "retry" };
+    if (TRANSIENT_READ_CODES.has(errorCode(err) as string)) return { kind: "retry" };
+    return { kind: "unusable", why: "cannot be read" };
   } finally {
     await handle.close().catch(() => {});
   }
@@ -677,6 +683,10 @@ export class ConfigStore {
       }
       this.corruptPending = false;
     }
+    // An edit saved after the last daemon write but before the watcher reloaded it would be
+    // replaced by this write. A `write()` takes a whole document built from the old cache, so the
+    // edit cannot be rebased: keep it aside and warn (also for a valid edit).
+    if (!this.rejectedPending) await this.guardUnseenEdit();
     // A refused edit still sits in `config.json`: keep it before this write replaces it.
     let keptRejected = false;
     if (this.rejectedPending) {
@@ -712,8 +722,25 @@ export class ConfigStore {
     this.lastHash = hashText(text);
     this.cache = config;
     this.recovered = null;
+    // The file now holds this write: a later save of an earlier refused edit is a new edit.
+    this.lastInvalidHash = null;
     this.setReadOnly(false);
     this.notifyWrite(config);
+  }
+
+  /** Flag an on-disk edit the store has not processed yet, so the next move-aside keeps it. */
+  private async guardUnseenEdit(): Promise<void> {
+    const result = await readConfigFile(this.file);
+    if (result.kind === "unusable") {
+      if (result.why !== "not a regular file") this.refuseExternal(null, result.why);
+      return;
+    }
+    if (result.kind !== "text") return;
+    if (hashText(result.text) === this.lastHash) return;
+    this.refuseExternal(
+      hashText(result.text),
+      "it was saved while Portyx was writing, so it was not loaded",
+    );
   }
 
   private notifyWrite(config: PortyxConfig): void {
@@ -744,9 +771,7 @@ export class ConfigStore {
       if (result.kind === "retry") return { status: "unchanged" };
       if (result.kind === "unusable") {
         if (result.why === "not a regular file") return { status: "missing" };
-        console.error(`config.json changed outside the daemon but was ignored (${result.why})`);
-        this.lastInvalidHash = null;
-        return { status: "invalid" };
+        return this.refuseExternal(null, result.why);
       }
       const raw = result.text;
       const hash = hashText(raw);
@@ -793,7 +818,7 @@ export class ConfigStore {
    * and record a `config_edit_ignored` warning that names the first problem. The edit stays
    * in `config.json` until the next write moves it aside as `config.json.rejected-<stamp>`.
    */
-  private refuseExternal(hash: string, why: string): ReloadResult {
+  private refuseExternal(hash: string | null, why: string): ReloadResult {
     this.lastInvalidHash = hash;
     this.rejectedPending = true;
     this.rejected = {

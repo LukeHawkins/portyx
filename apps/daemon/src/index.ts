@@ -53,7 +53,14 @@ backup.start();
 // Live reload: one watcher on the rice folder (theme.css) and one on the config folder
 // (config.json, outside edits only). Both release on shutdown. No polling.
 theme.start();
-void configWatcher.start().catch(() => {});
+// The first config read can fail for a moment (EMFILE, EIO): retry until the watcher runs.
+const startConfigWatcher = (delayMs: number): void => {
+  configWatcher.start().catch(() => {
+    const timer = setTimeout(() => startConfigWatcher(Math.min(delayMs * 2, 30_000)), delayMs);
+    timer.unref?.();
+  });
+};
+startConfigWatcher(1_000);
 
 // launchd stops the agent with SIGTERM. Flush a pending (debounced) backup first so a
 // change made in the last 2 s is not lost. `flush` never rejects.

@@ -230,19 +230,45 @@ function validateServices(value: unknown, issues: string[]): ServicePin[] {
   return out;
 }
 
-/**
- * The gateway of a backup this daemon wrote, checked like a PATCH (an http(s) URL or empty).
- * Null when absent or invalid: the restore then keeps the current gateway.
- */
-export function validateRestoredGateway(raw: unknown): Settings["gateway"] | null {
-  if (!isObject(raw)) return null;
+/** True for an http(s) URL whose host is this Mac (127.x, localhost, [::1]). */
+export function isLoopbackGatewayUrl(url: string): boolean {
+  let parsed: URL;
   try {
-    const patch = validateSettingsPatch({ gateway: pick(raw, NESTED_KEYS.gateway ?? []) });
-    return typeof patch.gateway?.baseUrl === "string" ? { baseUrl: patch.gateway.baseUrl } : null;
+    parsed = new URL(url);
+  } catch {
+    return false;
+  }
+  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return false;
+  const host = parsed.hostname.toLowerCase();
+  if (host === "localhost" || host === "[::1]") return true;
+  const m = /^127\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(host);
+  return m !== null && m.slice(1).every((n) => Number(n) <= 255);
+}
+
+/**
+ * What a restore does with the gateway named in a backup. A backup folder can be shared or
+ * synced, so a file must never repoint the AI token. The gateway is taken only when it is ""
+ * (the default) or a loopback http(s) URL. Any other value is refused (`refused: true`) and
+ * the restore keeps this Mac's gateway. `gateway` is null when nothing is taken.
+ */
+export function validateRestoredGateway(raw: unknown): {
+  gateway: Settings["gateway"] | null;
+  refused: boolean;
+} {
+  if (raw === undefined) return { gateway: null, refused: false };
+  if (!isObject(raw)) return { gateway: null, refused: true };
+  let baseUrl: unknown;
+  try {
+    baseUrl = validateSettingsPatch({ gateway: pick(raw, NESTED_KEYS.gateway ?? []) }).gateway
+      ?.baseUrl;
   } catch (err) {
     message(err);
-    return null;
+    return { gateway: null, refused: true };
   }
+  if (typeof baseUrl !== "string") return { gateway: null, refused: true };
+  if (baseUrl === "" || isLoopbackGatewayUrl(baseUrl))
+    return { gateway: { baseUrl }, refused: false };
+  return { gateway: null, refused: true };
 }
 
 export type ImportResult = { ok: true; config: PortyxConfig } | { ok: false; issues: string[] };

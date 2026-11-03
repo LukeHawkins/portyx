@@ -147,7 +147,13 @@ export async function runDoctor(port: number, deps: DoctorDeps): Promise<Check[]
 
   const url = `http://localhost:${port}`;
   const homePage = await readSafariHomePage(deps);
-  if (homePage === url) {
+  const sameHome =
+    homePage !== null &&
+    homePage
+      .trim()
+      .replace(/\/+$/, "")
+      .replace(/^http:\/\/127\.0\.0\.1(?=:|$)/, "http://localhost") === url;
+  if (sameHome) {
     checks.push({ name: "Safari", status: "ok", detail: `homepage: ${url}` });
   } else if (homePage === null) {
     checks.push({

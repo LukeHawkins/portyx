@@ -286,7 +286,10 @@ export class WeatherService {
       if (hadData) this.bus.publish({ type: "weather", data: this.state });
       return this.state;
     }
+    const hadNoLocation = this.noLocation;
     this.noLocation = false;
+    // The web holds "no_location": tell it that a place is now set, even if the fetch fails.
+    if (hadNoLocation) this.bus.publish({ type: "weather", data: this.state });
 
     const locationKey = `${lat},${lon}`;
     const locationChanged = locationKey !== this.lastLocationKey;

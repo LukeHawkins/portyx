@@ -1,7 +1,7 @@
 import { ValidationError, validateSettingsPatch } from "@daemon/routes/config-validation";
 import type { BackupService, ConfigStore, EventBus } from "@daemon/services";
 import { detectLocationByIp } from "@daemon/services";
-import { AiTokenStore } from "@daemon/services/ai-token-store";
+import type { AiTokenStore } from "@daemon/services/ai-token-store";
 import { probeWritableDir } from "@daemon/services/config-store";
 import {
   CONFIG_EXPORT_FORMAT,
@@ -38,16 +38,16 @@ export function configRoutes(
   backup: BackupService,
   afterReplace: () => Promise<void>,
   wallpaperNames: () => Promise<string[]>,
+  aiToken: AiTokenStore,
 ): Hono {
   // Outside edits of config.json (live and at start) follow the import rules.
   store.setExternalValidator(validateLiveConfig);
-  const aiToken = new AiTokenStore(store.directory);
 
   /**
    * Replace the whole document through the store mutex and tell every tab. The backup
    * and wallpapers folders and the AI gateway stay this Mac's own (`backupDir`, `wallpapersDir`
    * and `gateway` are never taken from a file, so a file cannot repoint the AI token; `wallpaper` survives only if it exists in this Mac's folder). The one exception
-   * is `gateway` on a restore from this daemon's own backup folder: the caller passes it. `onlyIfFresh`
+   * is `gateway` on a restore, and only a loopback or empty one (see `validateRestoredGateway`): the caller passes it. `onlyIfFresh`
    * makes the freshness check and the write one atomic step. Resolves to `null` when
    * refused.
    */
@@ -149,8 +149,9 @@ export function configRoutes(
         }
         return c.json(invalid(found.issues), 400);
       }
-      // The backup is this daemon's own file, so its gateway comes back (an import keeps the current one).
-      const gateway = validateRestoredGateway(found.gateway);
+      // The backup folder may be shared or synced, so the file is untrusted. Its gateway comes
+      // back only when empty or loopback; otherwise this Mac's gateway stays (an import always keeps it).
+      const { gateway, refused } = validateRestoredGateway(found.gateway);
       const restored = await applyReplace(found.config, true, gateway);
       if (restored === null) {
         return c.json(
@@ -159,9 +160,11 @@ export function configRoutes(
         );
       }
       // Response contract: the restored config, plus `restoreNotes` ONLY when non-empty. A note
-      // is a stable code for the web app. `"ai_token_not_restored"`: the restored gateway is
+      // is a stable code for the web app. `"gateway_not_restored"`: the backup gateway was not empty
+      // and not loopback, so this Mac's gateway was kept. `"ai_token_not_restored"`: the restored gateway is
       // not the default (same-origin) and no AI token is stored, because backups never hold the token.
       const notes: RestoreNote[] = [];
+      if (refused) notes.push("gateway_not_restored");
       if (restored.settings.gateway.baseUrl !== "" && (await aiToken.get()) === null) {
         notes.push("ai_token_not_restored");
       }

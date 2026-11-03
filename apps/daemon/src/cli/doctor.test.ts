@@ -107,6 +107,13 @@ test("Safari is ok only when the HomePage preference equals the portyx URL", asy
   expect(byName(checks, "Safari")?.status).toBe("ok");
 });
 
+test("Safari is ok with a trailing slash or 127.0.0.1", async () => {
+  for (const stdout of ["http://localhost:5050/\n", "http://127.0.0.1:5050/\n"]) {
+    const checks = await runDoctor(5050, deps({ spawn: async () => ({ code: 0, stdout }) }));
+    expect(byName(checks, "Safari")?.status).toBe("ok");
+  }
+});
+
 test("Safari warns, never ok, when the preference is another URL, unset or unreadable", async () => {
   const cases = [
     { code: 0, stdout: "https://example.com\n", detail: "https://example.com" },

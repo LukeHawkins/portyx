@@ -42,11 +42,18 @@ DATA=()
 SKIPPED=()
 add_data() {
   local d="$1" x base
-  [[ -n "$d" && -e "$d" ]] || return 0
-  base="${d%/}"
-  base="${base##*/}"
+  [[ -n "$d" ]] || return 0
+  # Strip all trailing slashes: the stored path is the one rm -rf runs on.
+  while [[ "$d" == */ ]]; do d="${d%/}"; done
+  [[ -e "$d" || -L "$d" ]] || return 0
+  # A symlink could point outside portyx, and rm -rf would follow a trailing-slash form.
+  if [[ -L "$d" ]]; then
+    echo "Note: $d is a symlink, so it is never deleted."
+    return 0
+  fi
+  base="${d##*/}"
   # Only a path that is absolute, not / or $HOME, and named for portyx may be purged.
-  if [[ "$d" != /* || "${d%/}" == "" || "${d%/}" == "${HOME%/}" || "$base" != *portyx* ]]; then
+  if [[ "$d" != /* || "$d" == "" || "$d" == "${HOME%/}" || "$base" != *portyx* ]]; then
     SKIPPED+=("$d")
     return 0
   fi

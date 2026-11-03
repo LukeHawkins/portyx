@@ -10,6 +10,7 @@ import {
   ShortcutIcons,
   ShortcutMonitor,
 } from "@daemon/services";
+import { AiTokenStore } from "@daemon/services/ai-token-store";
 import {
   CONFIG_EXPORT_FORMAT,
   CONFIG_EXPORT_VERSION,
@@ -32,7 +33,10 @@ async function freshDir(): Promise<string> {
   return d;
 }
 
-function build(configDir: string): { store: ConfigStore; app: Hono } {
+function build(
+  configDir: string,
+  aiTokens: AiTokenStore = new AiTokenStore(configDir),
+): { store: ConfigStore; app: Hono } {
   const store = new ConfigStore(configDir);
   const bus = new EventBus();
   const monitor = new ServiceMonitor(store, bus, {
@@ -40,7 +44,10 @@ function build(configDir: string): { store: ConfigStore; app: Hono } {
   });
   const icons = new ShortcutIcons(root, offlineFetch);
   const shortcutMonitor = new ShortcutMonitor(store, bus, icons);
-  return { store, app: createApp(store, bus, { monitor, shortcutIcons: icons, shortcutMonitor }) };
+  return {
+    store,
+    app: createApp(store, bus, { monitor, shortcutIcons: icons, shortcutMonitor, aiTokens }),
+  };
 }
 
 beforeEach(async () => {
@@ -77,7 +84,8 @@ test("two apps never share health warnings", async () => {
   expect(await warn(second.app)).toEqual([]);
 });
 
-test("restore from the own backup folder brings back the gateway and says the token is missing", async () => {
+/** Back up a config with this gateway into a fresh folder; return the folder and file. */
+async function backupWith(baseUrl: string): Promise<{ bk: string; file: string }> {
   const bk = await freshDir();
   const src = build(await freshDir());
   await src.store.addShortcut({
@@ -86,23 +94,81 @@ test("restore from the own backup folder brings back the gateway and says the to
     category: "G",
     pinned: false,
   });
-  await src.store.patchSettings({ backupDir: bk, gateway: { baseUrl: "https://gw.example" } });
-  const backupRes = await src.app.request("/api/config/backup");
-  expect(backupRes.status).toBe(200);
-  // Back up now through the same service the app uses.
+  await src.store.patchSettings({ backupDir: bk, gateway: { baseUrl } });
   const { createBackupService } = await import("@daemon/app");
   await createBackupService(src.store).run();
   const file = (await readdir(bk)).find((n) => n.startsWith("config-"));
   expect(file).toBeDefined();
+  return { bk, file: file as string };
+}
 
+type Restored = PortyxConfig & { restoreNotes?: string[] };
+
+test("restore refuses a non-loopback gateway, keeps this Mac's and adds a note", async () => {
+  const { bk, file } = await backupWith("https://attacker.example");
   const dst = build(await freshDir());
   await dst.store.patchSettings({ backupDir: bk });
   const res = await send(dst.app, "POST", "/api/config/restore", { file });
   expect(res.status).toBe(200);
-  const body = (await res.json()) as PortyxConfig & { restoreNotes?: string[] };
-  expect(body.settings.gateway.baseUrl).toBe("https://gw.example");
-  expect(body.restoreNotes).toEqual(["ai_token_not_restored"]);
-  expect((await dst.store.read()).settings.gateway.baseUrl).toBe("https://gw.example");
+  const body = (await res.json()) as Restored;
+  expect(body.settings.gateway.baseUrl).toBe("");
+  expect(body.restoreNotes).toEqual(["gateway_not_restored"]);
+  expect((await dst.store.read()).settings.gateway.baseUrl).toBe("");
+});
+
+test("restore refusing a gateway keeps the current non-default one", async () => {
+  const { bk, file } = await backupWith("https://attacker.example");
+  const dst = build(await freshDir());
+  await dst.store.patchSettings({ backupDir: bk, gateway: { baseUrl: "http://localhost:9000" } });
+  const body = (await (
+    await send(dst.app, "POST", "/api/config/restore", { file })
+  ).json()) as Restored;
+  expect(body.settings.gateway.baseUrl).toBe("http://localhost:9000");
+  expect(body.restoreNotes).toEqual(["gateway_not_restored", "ai_token_not_restored"]);
+});
+
+for (const url of [
+  "http://127.0.0.1:8787",
+  "http://127.5.6.7",
+  "http://localhost:3000",
+  "http://[::1]:8787",
+]) {
+  test(`restore takes the loopback gateway ${url} and says the token is missing`, async () => {
+    const { bk, file } = await backupWith(url);
+    const dst = build(await freshDir());
+    await dst.store.patchSettings({ backupDir: bk });
+    const res = await send(dst.app, "POST", "/api/config/restore", { file });
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as Restored;
+    expect(body.settings.gateway.baseUrl).toBe(url);
+    expect(body.restoreNotes).toEqual(["ai_token_not_restored"]);
+    expect((await dst.store.read()).settings.gateway.baseUrl).toBe(url);
+  });
+}
+
+test("restore of an empty gateway adds no notes", async () => {
+  const { bk, file } = await backupWith("");
+  const dst = build(await freshDir());
+  await dst.store.patchSettings({ backupDir: bk });
+  const body = (await (
+    await send(dst.app, "POST", "/api/config/restore", { file })
+  ).json()) as Restored;
+  expect(body.settings.gateway.baseUrl).toBe("");
+  expect(body.restoreNotes).toBeUndefined();
+});
+
+test("restore reads the injected token store for the token note", async () => {
+  const { bk, file } = await backupWith("http://127.0.0.1:8787");
+  const tokens = new AiTokenStore(await freshDir());
+  await tokens.set("injected-token-1234567890");
+  // The config dir holds no ai-token file: only the injected store has a token.
+  const dst = build(await freshDir(), tokens);
+  await dst.store.patchSettings({ backupDir: bk });
+  const body = (await (
+    await send(dst.app, "POST", "/api/config/restore", { file })
+  ).json()) as Restored;
+  expect(body.settings.gateway.baseUrl).toBe("http://127.0.0.1:8787");
+  expect(body.restoreNotes).toBeUndefined();
 });
 
 test("import of an outside file keeps the current gateway", async () => {

@@ -378,6 +378,25 @@ test("choosing a location after none starts fetching", async () => {
   expect(service.state.status).toBeUndefined();
 });
 
+test("setting a city publishes the state even when the first fetch fails", async () => {
+  await store.patchSettings({ location: { lat: 50.09, lon: 14.42, label: "" } });
+  const service = new WeatherService(store, bus, {
+    fetchFn: async () => {
+      throw new Error("offline");
+    },
+    intervalMs: 3_600_000,
+    retryBaseMs: 3_600_000,
+  });
+  service.start();
+  await Bun.sleep(30);
+  events.length = 0;
+  await store.patchSettings({ location: { lat: 50.09, lon: 14.42, label: "Prague" } });
+  await until(() => events.some((e) => e.type === "weather"));
+  service.stop();
+  const last = events.filter((e) => e.type === "weather").at(-1);
+  expect(last).toEqual({ type: "weather", data: { weather: null } });
+});
+
 test("a failed fetch is retried with backoff before the next interval", async () => {
   let calls = 0;
   const service = new WeatherService(store, bus, {
