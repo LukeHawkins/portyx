@@ -193,3 +193,27 @@ test("a failed add keeps the typed text and shows the error inline", async () =>
     globalThis.fetch = origFetch;
   }
 });
+
+test("while a save runs the Add button reads Adding… and the input is read-only", async () => {
+  const origFetch = globalThis.fetch;
+  let release: () => void = () => {};
+  globalThis.fetch = (() =>
+    new Promise<Response>((resolve) => {
+      release = () => resolve(new Response(JSON.stringify({ todos: [] }), { status: 200 }));
+    })) as unknown as typeof fetch;
+  try {
+    renderWith([]);
+    fireEvent.click(screen.getByLabelText("Add to-do"));
+    const input = screen.getByLabelText<HTMLInputElement>("To-do title");
+    fireEvent.change(input, { target: { value: "A" } });
+    fireEvent.submit(input.closest("form") as HTMLFormElement);
+    const button = await screen.findByRole("button", { name: "Adding…" });
+    expect(button.getAttribute("aria-disabled")).toBe("true");
+    expect(input.readOnly).toBe(true);
+    release();
+    await waitFor(() => expect(screen.getByRole("button", { name: "Add" })).toBeTruthy());
+    expect(input.readOnly).toBe(false);
+  } finally {
+    globalThis.fetch = origFetch;
+  }
+});

@@ -29,7 +29,9 @@ export function restoreNotes(config: RestoreResponse): string[] {
     notes.push("Reconnect your AI backend in Settings: tokens are never stored in backups");
   }
   if (config.restoreNotes?.includes("gateway_not_restored")) {
-    notes.push("Set your AI gateway again in Settings: a backup restores only a gateway on this Mac");
+    notes.push(
+      "Set your AI gateway again in Settings: a backup restores only a gateway on this Mac",
+    );
   }
   const settings = config.settings;
   if (settings?.background?.mode === "image" && !settings.wallpapersDir) {

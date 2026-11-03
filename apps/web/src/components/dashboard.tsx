@@ -21,7 +21,7 @@ import {
 } from "@web/lib/api";
 import { cn } from "@web/lib/utils";
 import { useUiStore } from "@web/store/ui";
-import { type CSSProperties, type ReactNode, memo } from "react";
+import { type CSSProperties, memo, type ReactNode } from "react";
 
 // Cascade order. Each tile's entrance fires when its *own* query settles (see
 // useReveal); the index only spaces the cascade by 30ms steps so tiles that go
@@ -161,7 +161,11 @@ export function Dashboard({ onSettingsOpen }: { onSettingsOpen: () => void }) {
             <MemoWeatherTile {...tile(WEATHER, "tile-weather")} />
           </TileBoundary>
           <div className="live-wrap" data-live={live}>
-            <TileBoundary className="tile-now-playing" queryKey={["nowplaying"]} queryFn={fetchNowPlaying}>
+            <TileBoundary
+              className="tile-now-playing"
+              queryKey={["nowplaying"]}
+              queryFn={fetchNowPlaying}
+            >
               <MemoNowPlayingTile {...tile(NOW_PLAYING, "tile-now-playing")} />
             </TileBoundary>
           </div>

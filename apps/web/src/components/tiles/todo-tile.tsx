@@ -115,23 +115,27 @@ function AddTodoForm({ onAdd }: { onAdd: (title: string) => Promise<unknown> }) 
   const [error, setError] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const submitting = useRef(false);
+  const [pending, setPending] = useState(false);
 
   async function submit(event: FormEvent) {
     event.preventDefault();
     const trimmed = value.trim();
     if (!trimmed || submitting.current) return;
     submitting.current = true;
+    setPending(true);
     setError(null);
     try {
       await onAdd(trimmed);
     } catch (err) {
       submitting.current = false;
+      setPending(false);
       // Keep the typed text so the user can retry; say what went wrong.
       setError(err instanceof Error ? err.message : "Could not add the to-do");
       inputRef.current?.focus();
       return;
     }
     submitting.current = false;
+    setPending(false);
     // Clear on success only, and keep focus. Text typed while the add ran stays.
     setValue((current) => (current.trim() === trimmed ? "" : current));
     inputRef.current?.focus();
@@ -146,14 +150,15 @@ function AddTodoForm({ onAdd }: { onAdd: (title: string) => Promise<unknown> }) 
         onChange={(e) => setValue(e.target.value)}
         placeholder="What needs doing?"
         aria-label="To-do title"
+        readOnly={pending}
         className={`rounded-lg border border-border bg-foreground/[0.04] px-2.5 py-1.5 text-foreground text-sm placeholder:text-muted-foreground focus-visible:border-accent/40 ${focusRing}`}
       />
       <button
         type="submit"
-        aria-disabled={!value.trim()}
+        aria-disabled={pending || !value.trim()}
         className={`rounded-lg bg-accent/90 px-3 py-2 font-medium text-accent-foreground text-sm transition-colors hover:bg-accent ${focusRing} aria-disabled:opacity-50`}
       >
-        Add
+        {pending ? "Adding…" : "Add"}
       </button>
       {error && (
         <p role="alert" className="text-destructive text-xs">

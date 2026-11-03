@@ -49,7 +49,9 @@ export function NowPlayingTile({
         <Track track={track} busy={control.isPending} onControl={(c) => control.mutate(c)} />
       ) : unavailable ? (
         <div className="flex flex-1 flex-col items-center justify-center gap-2 text-center">
-          <p className="text-muted-foreground text-sm">Install media-control to see what is playing</p>
+          <p className="text-muted-foreground text-sm">
+            Install media-control to see what is playing
+          </p>
           <code className="select-all rounded-md bg-foreground/[0.06] px-2 py-1 font-mono text-foreground text-xs">
             brew install media-control
           </code>

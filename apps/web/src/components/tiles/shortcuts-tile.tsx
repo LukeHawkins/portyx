@@ -874,7 +874,7 @@ export function ShortcutForm({ shortcut, busy, existingCategories = [], onSubmit
         <span className={labelCls}>Icon</span>
         <IconPicker
           icon={icon ?? undefined}
-          iconUrl={iconUrl || resolvedIconUrl || undefined}
+          iconUrl={iconUrl || (iconDirty ? undefined : resolvedIconUrl) || undefined}
           onChange={(v: IconPickerValue) => {
             setIconDirty(true);
             if (v.icon !== undefined) setIcon(v.icon ?? null);

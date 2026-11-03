@@ -125,3 +125,12 @@ test("a stale no_location status does not hide the weather once a city is set", 
   expect(screen.getByText("9°")).toBeTruthy();
   expect(screen.queryByRole("button", { name: "Set your city to see the weather" })).toBeNull();
 });
+
+test("right after a city is picked, a stale no_location cache shows Loading, not unavailable", () => {
+  renderWithConfig(
+    { weather: null, status: "no_location" } as unknown as WeatherState,
+    "Lisbon, Portugal",
+  );
+  expect(screen.getByText("Loading…")).toBeTruthy();
+  expect(screen.queryByText("Weather unavailable")).toBeNull();
+});

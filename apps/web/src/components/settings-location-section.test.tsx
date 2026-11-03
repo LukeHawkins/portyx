@@ -149,7 +149,8 @@ test("the result list collapses after a pick", async () => {
 test("a failed city save shows the result list again", async () => {
   const base = globalThis.fetch;
   globalThis.fetch = mock((url: string, opts?: RequestInit) => {
-    if ((opts?.method ?? "GET") === "PATCH") return Promise.resolve(json({ error: "Disk is read-only" }, 500));
+    if ((opts?.method ?? "GET") === "PATCH")
+      return Promise.resolve(json({ error: "Disk is read-only" }, 500));
     return (base as unknown as (u: string, o?: RequestInit) => Promise<Response>)(url, opts);
   }) as never;
   renderSection();

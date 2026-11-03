@@ -664,3 +664,21 @@ test("saving an edited shortcut never sends the daemon-served favicon path as ic
   expect("icon" in calls[0]).toBe(false);
   expect(calls[0].name).toBe("Octo");
 });
+
+test("Clear icon on a shortcut with a cached custom icon removes the picker value", async () => {
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Number.POSITIVE_INFINITY } } });
+  queryClient.setQueryData(["config"], { settings: {} });
+  queryClient.setQueryData(["apps"], { apps: [] });
+  render(
+    <QueryClientProvider client={queryClient}>
+      <ShortcutForm
+        busy={false}
+        shortcut={{ id: "a", kind: "url", target: "https://github.com", category: "Dev", pinned: false, name: "GitHub", iconUrl: "/api/shortcuts/icons/abc.png" }}
+        existingCategories={["Dev"]}
+        onSubmit={() => {}}
+      />
+    </QueryClientProvider>,
+  );
+  fireEvent.click(screen.getByLabelText("Clear icon"));
+  await waitFor(() => expect(screen.queryByLabelText("Clear icon")).toBeNull());
+});

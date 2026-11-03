@@ -15,7 +15,7 @@ test("reduced motion removes the reveal animation entirely", () => {
 });
 
 test("every tile sits inside an error boundary", () => {
-  expect(src.match(/<TileBoundary /g)?.length).toBeGreaterThanOrEqual(7);
+  expect(src.match(/<TileBoundary\s/g)?.length).toBeGreaterThanOrEqual(7);
 });
 
 test("live tiles sit in data-live wrappers that the CSS dims while offline", () => {
@@ -27,6 +27,6 @@ test("live tiles sit in data-live wrappers that the CSS dims while offline", () 
 });
 
 test("each tile boundary resets on its own data", () => {
-  expect(src.match(/<TileBoundary [^>]*queryKey=\{/g)?.length).toBe(7);
+  expect(src.match(/<TileBoundary\s[^>]*queryKey=\{/g)?.length).toBe(7);
   expect(src.match(/resetKey=\{data\}/g)?.length).toBe(1);
 });

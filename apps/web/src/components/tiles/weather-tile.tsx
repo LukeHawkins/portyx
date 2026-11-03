@@ -31,6 +31,10 @@ export function WeatherTile({ style, className }: { style?: CSSProperties; class
       ? label === ""
       : (query.data as { status?: string } | undefined)?.status === "no_location";
   const weather = noLocation ? null : (query.data?.weather ?? null);
+  // A city was just picked: the cache still says no_location until the refetch lands.
+  const cachedNoLocation =
+    (query.data as { status?: string } | undefined)?.status === "no_location";
+  const loading = query.isLoading || (!!label && (cachedNoLocation || query.isFetching));
 
   return (
     <GlassCard className={cn("flex flex-col gap-4 p-6", className)} style={style}>
@@ -58,7 +62,7 @@ export function WeatherTile({ style, className }: { style?: CSSProperties; class
         </>
       ) : (
         <p className="py-2 text-muted-foreground/70 text-sm">
-          {query.isLoading ? "Loading…" : "Weather unavailable"}
+          {loading ? "Loading…" : "Weather unavailable"}
         </p>
       )}
     </GlassCard>

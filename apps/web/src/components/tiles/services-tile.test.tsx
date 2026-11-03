@@ -2,8 +2,12 @@ import { afterEach, expect, test } from "bun:test";
 import type { ServicesResponse } from "@shared";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import {
+  ServiceRow,
+  ServicesTile,
+  serviceRowPropsEqual,
+} from "@web/components/tiles/services-tile";
 import { useUiStore } from "@web/store/ui";
-import { ServiceRow, ServicesTile, serviceRowPropsEqual } from "@web/components/tiles/services-tile";
 
 // RTL's auto-cleanup doesn't fire under bun:test, so unmount between tests
 // ourselves — otherwise each render's rows pile up in the shared DOM and
@@ -67,14 +71,26 @@ const rows: ServicesResponse["services"] = [
 
 test("controls take their Tab slot from settings.tabPriority", () => {
   renderWith(rows, { tabPriority: ["search", "services"] });
-  for (const label of ["Pin a service by port", "Rename Pinned", "Set group for Pinned", "Unpin Pinned", "Pin Discovered"]) {
+  for (const label of [
+    "Pin a service by port",
+    "Rename Pinned",
+    "Set group for Pinned",
+    "Unpin Pinned",
+    "Pin Discovered",
+  ]) {
     expect(screen.getByLabelText(label).tabIndex).toBe(2);
   }
 });
 
 test("with services not listed, every control is reachable in page order (0, not -1)", () => {
   renderWith(rows, { tabPriority: ["search"] });
-  for (const label of ["Pin a service by port", "Rename Pinned", "Set group for Pinned", "Unpin Pinned", "Pin Discovered"]) {
+  for (const label of [
+    "Pin a service by port",
+    "Rename Pinned",
+    "Set group for Pinned",
+    "Unpin Pinned",
+    "Pin Discovered",
+  ]) {
     expect(screen.getByLabelText(label).tabIndex).toBe(0);
   }
 });
@@ -137,7 +153,9 @@ test("rows compare by value: a new but equal service object does not re-render, 
   };
   const svc = { port: 3000, name: "Vite", online: true, pinned: false, autoDiscovered: true };
   const a = { ...base, service: svc };
-  expect(serviceRowPropsEqual(a, { ...base, existingGroups: ["a"], service: { ...svc } })).toBe(true);
+  expect(serviceRowPropsEqual(a, { ...base, existingGroups: ["a"], service: { ...svc } })).toBe(
+    true,
+  );
   expect(serviceRowPropsEqual(a, { ...base, service: { ...svc, online: false } })).toBe(false);
   expect(serviceRowPropsEqual(a, { ...base, service: { ...svc, name: "Vite 2" } })).toBe(false);
   expect(serviceRowPropsEqual(a, { ...base, connected: false, service: svc })).toBe(false);

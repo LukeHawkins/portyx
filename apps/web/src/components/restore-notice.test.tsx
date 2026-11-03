@@ -113,7 +113,12 @@ test("Restore keeps focus while pending: aria-disabled, not disabled, one reques
 });
 
 test("after a restore that left out the AI token, the notice says to reconnect it", async () => {
-  restoreResponse = { services: [], shortcuts: [], settings: {}, restoreNotes: ["ai_token_not_restored"] };
+  restoreResponse = {
+    services: [],
+    shortcuts: [],
+    settings: {},
+    restoreNotes: ["ai_token_not_restored"],
+  };
   mount();
   fireEvent.click(await screen.findByText("Restore"));
   expect(
@@ -125,7 +130,12 @@ test("after a restore that left out the AI token, the notice says to reconnect i
 });
 
 test("after a restore with a gateway that is not on this Mac, the notice says to set it again", async () => {
-  restoreResponse = { services: [], shortcuts: [], settings: {}, restoreNotes: ["gateway_not_restored"] };
+  restoreResponse = {
+    services: [],
+    shortcuts: [],
+    settings: {},
+    restoreNotes: ["gateway_not_restored"],
+  };
   mount();
   fireEvent.click(await screen.findByText("Restore"));
   expect(
