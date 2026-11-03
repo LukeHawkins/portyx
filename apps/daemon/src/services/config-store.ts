@@ -75,6 +75,9 @@ function loginName(): string {
   }
 }
 
+/** A name suffix that can follow a comma: Jr, Sr, II to IV, PhD, MD, Esq (dot optional). */
+const NAME_SUFFIX = /^(jr|sr|ii|iii|iv|phd|md|esq)\.?$/i;
+
 /**
  * The first word of the macOS full name (`id -F`), else the login name. `runFullName` is
  * injectable for tests; the default runs `/usr/bin/id -F` with a short timeout.
@@ -89,12 +92,13 @@ export function resolveDisplayName(
 ): string {
   try {
     const full = runFullName().trim();
-    // "Last, First" (common on managed Macs): the given name is the first word after the comma,
-    // but only when the part before the comma is one word. "Sammy Davis, Jr." and
-    // "Luke Hawkins, PhD" are a full name plus a suffix: use the first word of the full name.
+    // "Last, First" (common on managed Macs, also "Van Dyke, Dick"): the given name is the first
+    // word after the comma. When the part after the comma is only a suffix ("Sammy Davis, Jr.",
+    // "Luke Hawkins, PhD"), the name before the comma is the full name: use its first word.
     const comma = full.indexOf(",");
-    const surnameOnly = comma >= 0 && full.slice(0, comma).trim().split(/\s+/).length === 1;
-    const given = surnameOnly ? full.slice(comma + 1).trim() : full;
+    const afterComma = comma >= 0 ? full.slice(comma + 1).trim() : "";
+    const suffixOnly = NAME_SUFFIX.test(afterComma);
+    const given = comma >= 0 && !suffixOnly ? afterComma : full;
     const first = given.split(/\s+/)[0]?.replace(/[\p{P}\s]+$/u, "");
     if (first) return first;
   } catch {
