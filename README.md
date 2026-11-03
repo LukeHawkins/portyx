@@ -35,6 +35,10 @@ A grid of rounded glass tiles floats over a soft gradient. A large clock and a s
 
 ![The portyx dashboard in the light theme](docs/screenshots/dashboard-light.png)
 
+On the first start, a short welcome card asks for your name, your city and a background. You can skip it.
+
+![The first-run welcome card with name, city and background choices](docs/screenshots/welcome-first-run.png)
+
 ### Why not a start-page extension, or Raycast?
 
 - **Start-page extensions** (such as Bonjourr, Tabliss or Momentum) live inside the browser. They cannot see your Mac. portyx can show which servers are up, what plays, and your Reminders, and it can open Mac apps.
