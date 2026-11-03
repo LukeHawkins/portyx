@@ -49,10 +49,13 @@ export interface RestoreRequest {
 }
 
 /**
- * A follow-up the user must do after a restore, as a stable code. `ai_token_not_restored`:
- * the restored gateway is not the default and no AI token is stored (backups never hold it).
+ * A follow-up the user must do after a restore, as a stable code.
+ * - `ai_token_not_restored`: the restored gateway is not the default and no AI token is
+ *   stored (backups never hold it).
+ * - `gateway_not_restored`: the backup named a gateway that is not empty and not on this Mac
+ *   (loopback). A file must never repoint the AI token, so this Mac's gateway was kept.
  */
-export type RestoreNote = "ai_token_not_restored";
+export type RestoreNote = "ai_token_not_restored" | "gateway_not_restored";
 
 /**
  * 200 body from `POST /api/config/restore`: the restored config, plus `restoreNotes` only
