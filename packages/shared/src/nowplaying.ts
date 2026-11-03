@@ -34,6 +34,11 @@ export interface NowPlayingTrack {
 export interface NowPlayingState {
   /** The current track, or `null` when nothing is playing / no media app is active. */
   track: NowPlayingTrack | null;
+  /**
+   * False when `media-control` is not installed or cannot run, so the tile can show
+   * a setup hint instead of "Nothing playing". The daemon always sets it.
+   */
+  available?: boolean;
 }
 
 /** Transport verbs the daemon will pass through to `media-control`. */

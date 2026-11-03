@@ -41,6 +41,11 @@ export interface Shortcut {
 export interface GeoLocation {
   lat: number;
   lon: number;
+  /**
+   * The place name shown in the Weather tile. An empty string means no location was
+   * chosen yet (a fresh install): the daemon fetches no weather and the tile asks the
+   * user to set a city.
+   */
   label: string;
   /** Whether location is kept in sync via IP-based auto-detection. */
   auto?: boolean;

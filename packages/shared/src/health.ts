@@ -20,9 +20,11 @@ export interface HealthWarning {
   /**
    * config_recovered: config.json was unreadable at start; it was moved aside (never
    * deleted) and defaults were loaded. config_read_only: the data folder cannot be
-   * written, so changes are not saved.
+   * written, so changes are not saved. config_edit_ignored: a hand or AI edit of
+   * config.json was refused (the message names the first problem); the file was kept
+   * as `file` before any later write, and the running config did not change.
    */
-  code: "config_recovered" | "config_read_only";
+  code: "config_recovered" | "config_read_only" | "config_edit_ignored";
   /** One plain sentence for the user. */
   message: string;
   /** Base name of the moved-aside file (config_recovered only), never a full path. */
