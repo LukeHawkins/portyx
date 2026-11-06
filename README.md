@@ -1,9 +1,9 @@
 <h1 align="center">portyx</h1>
 
 <p align="center">
-  <strong>Your new tab. Built by your AI.</strong><br>
+  <strong>Your homepage. Built by your AI.</strong><br>
   A glass dashboard for your Mac: shortcuts, search, music, weather, to-dos and your dev servers.<br>
-  Tell Claude Code, Codex, Cursor or ChatGPT how it should look. The tab changes while you watch.
+  Safari can also open it in every new tab.
 </p>
 
 <p align="center">
@@ -13,7 +13,7 @@
   <a href="https://github.com/LukeHawkins/portyx/releases"><img alt="Latest release" src="https://img.shields.io/github/v/release/LukeHawkins/portyx?include_prereleases&amp;label=release"></a>
 </p>
 
-<p align="center"><sub><strong>Free</strong> and open source. Mac only. Works in any browser. No account, no tracking. About 50 MB of memory and 0% CPU at idle. Install uses Terminal.</sub></p>
+<p align="center"><sub><strong>Free</strong> and open source. Mac only. Works in any browser as your homepage. No account, no tracking. Install uses Terminal.</sub></p>
 
 <p align="center">
   <img src="docs/screenshots/hero.jpg" width="900" alt="The portyx dashboard in the dark theme: a large serif clock reading 09:41, a search bar, and glass tiles for to-dos, local servers, shortcuts, weather and now playing over a dark red and amber gradient">
@@ -23,49 +23,40 @@
   <img src="docs/screenshots/themes.gif" width="900" alt="A looping cycle of the portyx looks: terminal, paper, neon, arctic, mono, sunset and forest. Each one replaces the last the moment its CSS file is saved.">
 </p>
 
-<p align="center">
-  <img src="docs/screenshots/quiet.jpg" width="560" alt="portyx kept quiet: only the greeting, the clock and the date on a dark gradient"><br>
-  <sub>Want it calm? Hide any tile, or keep only the clock. A few lines of CSS. <a href="docs/customise.md#hide-a-tile">How</a>.</sub>
-</p>
+Give this to Claude Code, Codex, Cursor, Gemini CLI or any agent that can write files (ChatGPT works too, [see below](#portyx-has-no-theme-store-it-has-your-ai)):
 
-portyx is a free, open-source homepage for your Mac. Open a tab and you see the time, the weather, your to-dos from Reminders, the song that is playing, your usual sites, and which dev servers are up.
+```text
+Read https://raw.githubusercontent.com/LukeHawkins/portyx/main/docs/customise.md
+Then make my portyx look like an old terminal.
+```
 
-- **Yours, completely.** The whole look is one CSS file, layout included. Tell your AI what you want, and the tab changes in about a second.
-- **Your Mac at a glance.** Every local dev server with one click to open it, plus Now Playing, Reminders and the weather.
-- **Light and local.** About 50 MB of memory and 0% CPU at idle. No account, no tracking.
+portyx is a free, open-source homepage for your Mac. Open a tab and you see the time, the weather, your to-dos from Reminders, the song that is playing, your usual sites, and which dev servers are up. The whole look is one CSS file, layout included. Tell your AI what you want, and the page changes in about a second. About 50 MB of memory and 0% CPU at idle.
 
-<sub>For Mac users who want a better homepage, and developers who want their servers in view. You do not need to code.</sub>
+**No code?** You paste two lines into Terminal once (three if you need Homebrew first). After that it is clicks, or you ask your AI. For Mac users who want a better homepage, and developers who want their servers in view.
+
+<p align="center"><img src="docs/screenshots/quiet-photo.jpg" width="560" alt="portyx kept quiet: your own photograph with only the greeting, the clock and the date on top"><br>  <sub>Want it calm? Hide any tile, or keep only the clock over your own photo. A few lines of CSS. <a href="docs/customise.md#hide-a-tile">How</a>.</sub></p>
 
 ---
 
 ## portyx has no theme store. It has your AI.
 
-The look is one CSS file, and that includes the layout at every screen size. The settings are one JSON file and a small API. A written guide tells your AI how each part works. You say what you want.
-
-Give this to Claude Code, Codex, Cursor, Gemini CLI or any agent that can write files:
-
-```text
-Read https://raw.githubusercontent.com/LukeHawkins/portyx/main/docs/customise.md
-Then make my portyx new tab look like an old terminal.
-```
-
-The page updates in about 0.2 seconds. No restart, no build.
+The look is one CSS file, and that includes the layout at every screen size. The settings are one JSON file and a small API. A written guide tells your AI how each part works. You say what you want. The page updates in about 0.2 seconds. No restart, no build.
 
 <p align="center">
   <img src="docs/screenshots/live-reload.gif" width="720" alt="A theme.css file is saved in an editor and the portyx tab restyles itself a moment later"><br>
-  <sub>Save <code>theme.css</code>. The tab changes. No reload.</sub>
+  <sub>Save <code>theme.css</code>. The page changes. No reload.</sub>
 </p>
 
 | You say | Your AI changes | File |
 |---|---|---|
-| "Make my new tab look like an old terminal." | Colours, fonts, glow, corners | `~/.config/portyx/theme.css` |
+| "Make my homepage look like an old terminal." | Colours, fonts, glow, corners | `~/.config/portyx/theme.css` |
 | "Make the clock bigger." or "Hide the weather tile." | The clock, or one tile | `theme.css` |
 | "Add my 5 work links." | 5 shortcuts in a "Work" category | The settings API |
 | "Tab to search first." | The keyboard order | The settings API |
 | "Add a tile with the price of one coin." | A new tile | The source code (a clone) |
 
 <details>
-<summary><strong>For rice fans:</strong> the tokens are plain CSS variables. A whole theme can be this short.</summary>
+<summary><strong>For CSS fans:</strong> the tokens are plain CSS variables. A whole theme can be this short.</summary>
 
 ```css
 :root {                                    /* dark */
@@ -80,11 +71,11 @@ The page updates in about 0.2 seconds. No restart, no build.
 .tile-weather { display: none; }                                  /* no weather tile */
 ```
 
-</details>
-
 Every token and hook is in [`docs/customise.md`](docs/customise.md#3-theming).
 
-**How it stays safe.** It only listens on this Mac. Websites cannot reach it, and neither can other devices. portyx only changes your new tab. A theme is CSS only, and a strict page policy blocks outside scripts, fonts and images. A bad edit is refused and the running look stays. To undo a theme, delete `~/.config/portyx/theme.css`. There is no password: like any app you install, a program you run on this Mac can use it. Details in [`SECURITY.md`](SECURITY.md).
+</details>
+
+**How it stays safe.** A theme is CSS only, and a strict page policy blocks outside scripts, fonts and images. A bad edit is refused and the running look stays. To undo a theme, delete `~/.config/portyx/theme.css`. How websites are kept out is in [What runs on your Mac](#what-runs-on-your-mac).
 
 **ChatGPT in the browser?** A free account is enough. Paste only the [Theming section](docs/customise.md#3-theming) of `docs/customise.md` and ask for a `theme.css`. Then open Settings > Background, click **Open folder**, and save the CSS there as `theme.css`. In TextEdit choose **Format > Make Plain Text** first. No Terminal. [Step by step](docs/with-ai.md#3-paste-the-chat-prompt-chat-only). **Cursor?** Open `~/.config/portyx` as a workspace, and run `git init` there for history.
 
@@ -94,27 +85,23 @@ Every token and hook is in [`docs/customise.md`](docs/customise.md#3-theming).
   <img src="docs/screenshots/themes-strip.jpg" width="900" alt="The default look and seven AI-made looks side by side: terminal, paper, neon, arctic, mono, sunset and forest">
 </p>
 
-Each is one file in [`examples/themes`](examples/themes/README.md). Copy a file, or give your AI its prompt:
+Each is one file in [`examples/themes`](examples/themes/README.md), open to your themes ([Contributing](docs/contributing.md#share-a-theme)). Copy a file, or give your AI its prompt:
 
-- **terminal:** "Make my portyx new tab look like a green terminal. Use monospace, green on near-black and crisp corners."
-- **paper:** "Make my portyx new tab look like a warm editorial page. Use ink on cream and serif accents."
-- **neon:** "Make my portyx new tab a synthwave dusk. Use magenta and cyan glow."
-- **arctic:** "Make my portyx new tab calm and cool. Use frosted blue-grey and light glass."
-- **mono:** "Make my portyx new tab stark and brutalist. Use black and white, hard square edges, no glass and no blur."
-- **sunset:** "Make my portyx new tab look like the 1970s. Use burnt orange, cream and brown, with rounded shapes."
-- **forest:** "Make my portyx new tab calm and green. Use sage and forest green with soft glass. It must look right in both light and dark mode."
+- **terminal:** "Make my portyx homepage look like a green terminal. Use monospace, green on near-black and crisp corners."
+- **paper:** "Make my portyx homepage look like a warm editorial page. Use ink on cream and serif accents."
+- **neon:** "Make my portyx homepage a synthwave dusk. Use magenta and cyan glow."
+- **arctic:** "Make my portyx homepage calm and cool. Use frosted blue-grey and light glass."
+- **mono:** "Make my portyx homepage stark and brutalist. Use black and white, hard square edges, no glass and no blur."
+- **sunset:** "Make my portyx homepage look like the 1970s. Use burnt orange, cream and brown, with rounded shapes."
+- **forest:** "Make my portyx homepage calm and green. Use sage and forest green with soft glass. It must look right in both light and dark mode."
 
-More prompts, the undo steps and a safe way to test: [Customise with your AI](docs/with-ai.md). `examples/themes` is open to your themes: see [Contributing](docs/contributing.md#share-a-theme).
+More prompts, the undo steps and a safe way to test: [Customise with your AI](docs/with-ai.md).
 
 ---
 
 ## Why I made it
 
-I wanted a homepage I could shape completely. Start pages give you a theme store and a few switches. I wanted to describe the look in my head and get exactly that. So portyx keeps its whole look in one CSS file, with a guide your AI can read. Every theme in this README was written by an AI from a short prompt.
-
-I am also a front-end developer, and I always have a few dev servers running. I wanted every local port in one place, one click from each. That is where the name comes from: ports. You do not have to use it. Hide the Localhost tile, and portyx is a calm homepage that is all yours.
-
-I also wired in two AI tools, an assistant and a meeting-notes helper, that run on my Claude Code subscription through [claude-code-proxy](https://github.com/i-am-logger/claude-code-proxy), a separate project by i-am-logger. That part is optional and off by default. portyx works fully without it, and the tools can use any OpenAI-compatible endpoint instead. See [AI tools](docs/ai-backend.md).
+I wanted a homepage I could shape completely. Start pages give you a theme store and a few switches. I wanted to describe the look in my head and get exactly that. So portyx keeps its whole look in one CSS file, with a guide your AI can read. Every theme in this README was written by an AI from a short prompt. I am also a front-end developer, and I always have a few dev servers running. I wanted every local port in one place, one click from each. That is where the name comes from: ports. You do not have to use it. Hide the Localhost tile, and portyx is a calm homepage that is all yours. Two optional AI tools, an assistant and a meeting-notes helper, are off by default and use any OpenAI-compatible endpoint ([AI tools](docs/ai-backend.md)).
 
 ## How it compares
 
@@ -122,49 +109,45 @@ I also wired in two AI tools, an assistant and a meeting-notes helper, that run 
 - **Not Raycast.** Raycast waits for a hotkey. portyx is already there in every new tab, with no keystroke. Use both.
 - **Not Homepage or Glance.** Those run on a server and watch a home lab. portyx runs on your Mac and watches your Mac. Its config is two plain files, `~/Library/Application Support/portyx/config.json` and `~/.config/portyx/theme.css`, so you can keep both in git. It cannot run on a Pi or reach other devices.
 
-## Install
+## What runs on your Mac
 
-**1. Check your Mac.** Apple menu > **About This Mac** > **Chip** must start with "Apple M". Intel Mac? portyx needs Apple silicon: stop here. You need macOS 13 or later.
+| Part | Detail |
+|---|---|
+| **Process** | One `portyx` binary (Bun + Hono, about 63 MB), started at login by a launchd agent (`homebrew.mxcl.portyx`). It runs as you. portyx needs no admin password. About 50 MB of memory, 0% CPU at idle. |
+| **Listens on** | `127.0.0.1:5050` only. Nothing on your network can reach it. |
+| **Files** | Data in `~/Library/Application Support/portyx`, your look in `~/.config/portyx`, icon cache in `~/Library/Caches/portyx`, log in `$(brew --prefix)/var/log/portyx.log`. |
+| **Runs** | `lsof` (ports), `open` (apps), `osascript` (Reminders), `sips` (wallpapers), `media-control` (Now Playing). |
+| **Outbound** | Open-Meteo (weather and city search, coordinates rounded to 2 decimals). `ipwho.is`, only if you click Detect my location or switch on auto-update. The site of each shortcut you add (title and icon), a CDN that site names, or an icon address you set. Your own AI endpoint, only if you set one. No analytics, no telemetry, no update checks. |
 
-**2. Open Terminal.** Press ⌘ Space, type `Terminal`, press Return.
+**Keeping websites out.** Websites cannot reach it: it checks every request's host and origin ([how](SECURITY.md#what-the-daemon-defends-against)). **The one honest limit:** there is no password, so like any app you install, a program you run on this Mac can use the API.
 
-**3. Get Homebrew** (the standard Terminal installer for Mac apps) if `brew --version` says `command not found`. Paste this official line (from [brew.sh](https://brew.sh)). It asks for your Mac password once (nothing shows as you type; that is normal). Follow what it prints:
-
-```bash
-/bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
+```text
+Your browser -> localhost:5050 -> daemon (Bun + Hono, one binary)
+  macOS: lsof, open, osascript, media-control
+  outside: Open-Meteo, site icons, opt-in ipwho.is, your AI endpoint
 ```
 
-**4. Paste these two lines:**
+<details open>
+<summary><strong>On a work Mac?</strong></summary>
 
-```bash
-brew install lukehawkins/tap/portyx
-brew services start portyx
-```
+- portyx needs no admin password. Only the Homebrew installer asks for one. A managed Mac may block Homebrew or a third-party tap (`LukeHawkins/homebrew-tap`): ask your admin. There is no installer package for MDM.
+- Hosts to allow: `api.open-meteo.com`, `geocoding-api.open-meteo.com`, and `ipwho.is` if you use auto-location. Shortcut icons come from the sites you add.
+- The release binary is signed ad hoc unless a Developer ID certificate is configured. It is not notarised yet.
+- Report a security problem privately through GitHub: [Security > Report a vulnerability](SECURITY.md#report-a-problem).
+- MIT licence, no bundled non-commercial code. One maintainer. Fixes ship through `brew upgrade portyx` (`portyx update` prints the commands).
 
-Open <http://localhost:5050>. A short welcome card asks for your name, your city and a background. That is it. It takes about 2 minutes. The formula, from the tap [`LukeHawkins/homebrew-tap`](https://github.com/LukeHawkins/homebrew-tap), installs the prebuilt, checksummed [release](https://github.com/LukeHawkins/portyx/releases) binary. Nothing builds on your Mac.
+</details>
 
-**5. Make it your homepage.** In Safari: **Settings** > **General**. Set **Homepage** to `http://localhost:5050`, and set **New windows open with** and **New tabs open with** to **Homepage**. Press ⌘T. Run `portyx doctor` to check the setup. It changes nothing.
+## On your Mac
 
-**Chrome, Edge, Brave, Firefox or Arc:** set `http://localhost:5050` as the homepage or startup page ([steps](docs/install.md#other-browsers)). Safari is the one browser that can also open it in every new tab.
-
-**What it installs.** The `portyx` program, `media-control` (for Now Playing), and one small background program that macOS starts at login (a launchd agent, `homebrew.mxcl.portyx`). It uses port 5050 on your Mac only. Your data is in `~/Library/Application Support/portyx`, and the log is `$(brew --prefix)/var/log/portyx.log`. macOS asks if portyx may control Reminders, after the install and again after an update. Only the Homebrew installer asks for your password; portyx itself needs none. A managed Mac may block Homebrew or a third-party tap: ask your admin ([details](docs/install.md#what-it-installs)).
-
-**Remove it:**
-
-```bash
-brew services stop portyx && brew uninstall portyx
-```
-
-Your data stays. To delete it too, remove `~/Library/Application Support/portyx`, `~/.config/portyx`, `~/Library/Caches/portyx` and the log `$(brew --prefix)/var/log/portyx.log`.
-
----
-
-## What it shows
-
-- **Shortcuts, Quick Launch and Search.** Open a site or a Mac app in one click. Search finds shortcuts and running servers, with typos and initials. History stays on your Mac and you can turn it off.
-- **Now Playing.** Artwork, play, pause and skip. It reads what macOS reports as Now Playing, through `media-control`: Apple Music, browser media and more. When the playing app changes, it can show the last app's track until you reload the tab.
-- **To-dos and weather.** To-dos sync with Apple Reminders, so they show on your iPhone too. Weather comes from Open-Meteo, no API key.
-- **Backup and keyboard.** Pick a folder, for example in iCloud Drive, and portyx saves your setup there after each change. Every control is on the Tab key, in an order you set.
+| Part | Detail |
+|---|---|
+| **Reminders** | Your to-dos sync both ways with Apple Reminders, so they show on your iPhone. macOS asks if portyx may control Reminders, after the install and again after an update. |
+| **Now Playing** | Artwork, play, pause and skip for any app that reports to macOS, through `media-control`. When the playing app changes, it can show the last app's track until you reload the page. |
+| **Backup** | Pick a folder, for example in iCloud Drive. portyx saves your setup there after each change. |
+| **Weather** | From Open-Meteo, no API key. |
+| **Also** | Shortcuts and Quick Launch open a site or a Mac app in one click. Search finds shortcuts and running servers, with typos and initials. Every control is on the Tab key, in an order you set. |
+| **Not there** | No Calendar tile, no menu bar icon, no global hotkey. Neither of the last two is planned. |
 
 <table>
 <tr>
@@ -173,50 +156,67 @@ Your data stays. To delete it too, remove `~/Library/Application Support/portyx`
 </tr>
 </table>
 
-### Dark, light, or your own picture
+## Install
+
+**1. Check your Mac, then open Terminal.** Apple menu > **About This Mac** > **Chip** must start with "Apple M". Intel Mac? portyx needs Apple silicon: stop here. You need macOS 13 or later. Open Terminal: press ⌘ Space, type `Terminal`, press Return.
+
+**2. Get Homebrew** (the standard Terminal installer for Mac apps) if `brew --version` says `command not found`. Paste this official line (from [brew.sh](https://brew.sh)). It asks for your Mac password once (nothing shows as you type; that is normal). Follow what it prints:
+
+```bash
+/bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
+```
+
+**3. Paste these two lines:**
+
+```bash
+brew install lukehawkins/tap/portyx
+brew services start portyx
+```
+
+<p align="center"><img src="docs/screenshots/terminal-install.jpg" width="560" alt="A Terminal window with the two install lines pasted and finished"><br>  <sub>This is all the Terminal you need.</sub></p>
+
+Open <http://localhost:5050>. A short welcome card asks for your name, your city and a background. That is it. It takes about 2 minutes. The formula, from the tap [`LukeHawkins/homebrew-tap`](https://github.com/LukeHawkins/homebrew-tap), checks the SHA-256 of the prebuilt [release](https://github.com/LukeHawkins/portyx/releases) binary, and CI builds that binary from the tagged commit. Nothing builds on your Mac. The binary is signed ad hoc and not notarised yet. Homebrew downloads have no quarantine flag, so macOS runs it without a Gatekeeper prompt. Check it yourself: `shasum -a 256` on the release file must match the release page.
+
+**4. Make it your homepage.** In Safari: **Settings** > **General**. Set **Homepage** to `http://localhost:5050`, and set **New windows open with** and **New tabs open with** to **Homepage**. Press ⌘T. Run `portyx doctor` to check the setup. It changes nothing.
+
+**Chrome, Edge, Brave, Firefox or Arc:** set `http://localhost:5050` as the homepage or startup page ([steps](docs/install.md#other-browsers)). Safari is the one browser that can also open it in every new tab.
+
+**Remove it completely** (this also deletes your data, theme, cache and log):
+
+```bash
+brew services stop portyx && brew uninstall portyx && rm -rf ~/Library/Application\ Support/portyx ~/.config/portyx ~/Library/Caches/portyx "$(brew --prefix)/var/log/portyx.log"
+```
+
+`brew services stop` also removes the launch agent file. macOS keeps the Reminders permission: remove it in System Settings > Privacy & Security > Automation. To keep your data, run only the first two commands.
+
+## Dark, light, or your own picture
 
 <p align="center">
   <img src="docs/screenshots/wallpaper.jpg" width="900" alt="portyx over a misty mountain lake photograph taken from the user's own image folder, with the tiles in light glass">
   <br>
-  <sub><strong>portyx ships no wallpapers.</strong> You pick a folder of your own images in Settings > Background. It reads .jpg, .jpeg, .png, .webp and .heic, any number of them. One picture shows at a time and it does not rotate. <a href="docs/screenshots/CREDITS.md">Photo credit</a>.</sub>
+  <sub><strong>portyx ships no wallpapers.</strong> You pick a folder of your own images in Settings > Background. It reads .jpg, .jpeg, .png, .webp and .heic, any number of them, and shrinks the one you pick to 2560 px on its long edge. One picture shows at a time and it does not rotate. <a href="docs/screenshots/CREDITS.md">Photo credit</a>.</sub>
 </p>
 
-<p align="center">
-  <img src="docs/screenshots/light.jpg" width="900" alt="The portyx dashboard in the light theme with a light gradient">
-</p>
+<table>
+<tr>
+<td width="50%" align="center"><img src="docs/screenshots/settings-background.jpg" alt="Settings, Background: pick your own image folder and see its thumbnails, with the Open folder button"><br><sub>Settings > Background: pick your folder, see thumbnails.</sub></td>
+<td width="50%" align="center"><img src="docs/screenshots/light.jpg" alt="The portyx dashboard in the light theme with a light gradient"><br><sub>The light theme.</sub></td>
+</tr>
+</table>
 
 ## Honest limits
 
 - **Mac only, and Apple silicon only.** portyx reads ports, music and Reminders with macOS tools. There is no Intel build.
-- **You install it in Terminal, with Homebrew.** Two lines, about 2 minutes. There is no app to drag.
-- **It is a web page, not a native app.** A small helper runs in the background and serves it. There is no global hotkey and no menu bar icon, and none is planned.
-- **Early preview.** Expect rough edges. There is no calendar tile.
-- **A theme can restyle, hide, reorder and move tiles.** A new tile needs the source code. [AGENTS.md](AGENTS.md) tells an AI every step.
+- **It is a web page, not a native app.** A small helper runs in the background and serves it.
+- **Version 0.1.** It is new, and one person maintains it. The author uses it every day.
 
-## Privacy
-
-No account, no analytics, no telemetry, no update checks. Exactly what leaves your Mac: weather and city search go to Open-Meteo (coordinates rounded to 2 decimals). A location lookup by IP (`ipwho.is`) runs only when you click Detect my location (one request), or at each start if you switch on auto-update. Icons and titles come from the site of each shortcut you add, a CDN that site names, or an icon address you set. AI tools use only an endpoint you set up yourself: portyx has no AI inside, and the AI that customises it is your own tool, under its own terms. Details: [Privacy](docs/privacy.md).
-
-## Contributing
-
-```text
-Your browser -> http://localhost:5050 -> daemon (Bun + Hono, one binary)
-                                    |- macOS: lsof, open, osascript (Reminders), media-control
-                                    '- outside: Open-Meteo (weather), site icons,
-                                       opt-in ipwho.is, optional AI endpoint
-```
-
-Fork, then `bun install`, `bun run dev` (live reload at `http://localhost:37293`), and `bun run typecheck && bun run test`. CI runs the same two checks on every push to main and every pull request. Made with Bun, TypeScript, React, Vite, Tailwind and Hono. [Contributing guide](docs/contributing.md). Found a bug? [Open an issue](https://github.com/LukeHawkins/portyx/issues).
+**Contributing.** Fork, then `bun install`, `bun run dev` (live reload at `http://localhost:37293`), and `bun run typecheck && bun run test`. CI runs the same two checks on every push to main and every pull request. Made with Bun, TypeScript, React, Vite, Tailwind and Hono. [Contributing guide](docs/contributing.md). Found a bug? [Open an issue](https://github.com/LukeHawkins/portyx/issues).
 
 ## Docs
 
 [Customise with your AI](docs/with-ai.md) · [Customise reference](docs/customise.md) (tokens, recipes, settings API) · [Install](docs/install.md) (Terminal and Homebrew help, browsers, update, uninstall) · [Privacy and security](docs/privacy.md) · [FAQ](docs/faq.md) · [Comparison](docs/comparison.md) · [Data and backup](docs/data-and-backup.md) · [Build from source](docs/install-from-source.md) · [AI backend](docs/ai-backend.md) · [For AI agents](AGENTS.md) · [Architecture](ARCHITECTURE.md) · [DevOps](DEVOPS.md)
 
-## Write about portyx
-
-> portyx is a free, open-source new-tab dashboard for the Mac. It has no theme store: you tell your own AI how it should look, and it rewrites one CSS file.
-
-Press image (1280 by 640): [`social.png`](docs/screenshots/social.png).
+**Writing about portyx?** "portyx is a free, open-source homepage for the Mac. It has no theme store: you tell your own AI how it should look, and it rewrites one CSS file." Press image (1280 by 640): [`social.png`](docs/screenshots/social.png).
 
 ## Licence
 

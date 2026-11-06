@@ -32,7 +32,7 @@
 
 **Does it track me?** No. See [Privacy](privacy.md).
 
-**Is it stable?** It is an early preview. About 110 test files cover the daemon and the dashboard. A CI workflow ([`ci.yml`](../.github/workflows/ci.yml)) runs the typecheck and the tests on every push to `main` and every pull request. A release workflow builds the binary when a version tag is pushed. Expect rough edges.
+**Is it stable?** It is version 0.1: new, with one maintainer, and the author uses it every day. About 110 test files cover the daemon and the dashboard. A CI workflow ([`ci.yml`](../.github/workflows/ci.yml)) runs the typecheck and the tests on every push to `main` and every pull request. A release workflow builds the binary when a version tag is pushed.
 
 ## Problems
 

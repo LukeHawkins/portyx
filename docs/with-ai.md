@@ -19,7 +19,7 @@ What an AI can change:
 
 | You say | Your AI changes | Where |
 |---|---|---|
-| "Make my new tab look like an old terminal." | Colours, fonts, glow, corners | `~/.config/portyx/theme.css` |
+| "Make my homepage look like an old terminal." | Colours, fonts, glow, corners | `~/.config/portyx/theme.css` |
 | "Make the clock bigger." | The clock size | `theme.css` |
 | "Hide the weather tile." | A tile | `theme.css` |
 | "Add my 5 work links." | Shortcuts in a "Work" category | The settings API |
@@ -85,13 +85,13 @@ Each is one `theme.css` file in [`examples/themes`](../examples/themes/README.md
 
 | Theme | Prompt |
 |---|---|
-| terminal | "Make my portyx new tab look like a green terminal. Use monospace, green on near-black and crisp corners." |
-| paper | "Make my portyx new tab look like a warm editorial page. Use ink on cream and serif accents." |
-| neon | "Make my portyx new tab a synthwave dusk. Use magenta and cyan glow." |
-| arctic | "Make my portyx new tab calm and cool. Use frosted blue-grey and light glass." |
-| mono | "Make my portyx new tab stark and brutalist. Use black and white, hard square edges, no glass and no blur." |
-| sunset | "Make my portyx new tab look like the 1970s. Use burnt orange, cream and brown, with rounded shapes." |
-| forest | "Make my portyx new tab calm and green. Use sage and forest green with soft glass. It must look right in both light and dark mode." |
+| terminal | "Make my portyx homepage look like a green terminal. Use monospace, green on near-black and crisp corners." |
+| paper | "Make my portyx homepage look like a warm editorial page. Use ink on cream and serif accents." |
+| neon | "Make my portyx homepage a synthwave dusk. Use magenta and cyan glow." |
+| arctic | "Make my portyx homepage calm and cool. Use frosted blue-grey and light glass." |
+| mono | "Make my portyx homepage stark and brutalist. Use black and white, hard square edges, no glass and no blur." |
+| sunset | "Make my portyx homepage look like the 1970s. Use burnt orange, cream and brown, with rounded shapes." |
+| forest | "Make my portyx homepage calm and green. Use sage and forest green with soft glass. It must look right in both light and dark mode." |
 
 ### Look
 

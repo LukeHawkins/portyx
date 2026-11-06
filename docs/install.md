@@ -25,7 +25,7 @@ brew services start portyx
 
 Open <http://localhost:5050>. You see the dashboard.
 
-The formula comes from the tap [`LukeHawkins/homebrew-tap`](https://github.com/LukeHawkins/homebrew-tap). It installs the prebuilt `portyx` binary from the tagged GitHub release (`portyx-<version>-darwin-arm64.tar.gz`). The formula holds the file's sha256, and Homebrew checks it. The release workflow builds the file. Nothing builds on your Mac, and the binary needs no Bun at run time. The formula has one dependency, `media-control`, for the Now Playing tile.
+The formula comes from the tap [`LukeHawkins/homebrew-tap`](https://github.com/LukeHawkins/homebrew-tap). It installs the prebuilt `portyx` binary from the tagged GitHub release (`portyx-<version>-darwin-arm64.tar.gz`). The formula holds the file's sha256, and Homebrew checks it. The release workflow builds the file. Nothing builds on your Mac, and the binary needs no Bun at run time. The binary is signed ad hoc, not with a Developer ID, and it is not notarised yet. A Homebrew download has no quarantine flag, so macOS runs it without a Gatekeeper prompt (see DEVOPS.md). Check it yourself: run `shasum -a 256` on the release file and compare it with the release page. The formula has one dependency, `media-control`, for the Now Playing tile.
 
 ## What it installs
 
@@ -86,21 +86,22 @@ It prints `brew update && brew upgrade portyx && brew services restart portyx` a
 
 ## Stop or uninstall
 
+To remove the program and keep your data:
+
 ```bash
 brew services stop portyx && brew uninstall portyx
 ```
 
-- `brew services stop` unloads the launch agent. Check that `~/Library/LaunchAgents/homebrew.mxcl.portyx.plist` is gone. If it is not, delete it.
-- `brew uninstall` removes the program and its `portyx` link. It leaves your data and the log file.
+To remove everything, including your data, theme, cache and log, run this instead. It deletes those folders:
 
-To delete your data too, remove these folders:
+```bash
+brew services stop portyx && brew uninstall portyx && rm -rf ~/Library/Application\ Support/portyx ~/.config/portyx ~/Library/Caches/portyx "$(brew --prefix)/var/log/portyx.log"
+```
 
-- `~/Library/Application Support/portyx/` (shortcuts, settings, to-dos, history)
-- `~/.config/portyx/` (your `theme.css`)
-- `~/Library/Caches/portyx/` (the cache)
-- `$(brew --prefix)/var/log/portyx.log` (the log file)
-
-Your backup folder is never touched. Set your Safari homepage back.
+- `brew services stop` unloads the launch agent and removes its file, `~/Library/LaunchAgents/homebrew.mxcl.portyx.plist`. If you still see that file, delete it.
+- `brew uninstall` removes the program and its `portyx` link.
+- macOS keeps the Reminders permission. Remove it in System Settings > Privacy & Security > Automation.
+- Your backup folder is never touched. Set your Safari homepage back.
 
 ## Where things are
 
