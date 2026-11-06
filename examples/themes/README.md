@@ -7,6 +7,9 @@ Each theme is one `theme.css` file. Each theme looks the same in the dark and th
 | `terminal` | Green monospace text on near-black, with sharp edges and a soft glow. |
 | `paper` | Dark ink on warm cream, with italic serif accents. |
 | `neon` | A synthwave dusk, with magenta and cyan glow on glass tiles. |
+| `arctic` | Calm, frosted blue-grey with light glass tiles. |
+| `mono` | Stark black and white, with hard square edges, no glass and no blur. |
+| `sunset` | Warm 1970s retro: burnt orange stripes, cream tiles and brown ink. |
 
 ## Prompts
 
@@ -15,6 +18,9 @@ Give one of these prompts to your AI.
 - `terminal`: "Make my portyx new tab look like a green terminal. Use monospace, green on near-black and crisp corners."
 - `paper`: "Make my portyx new tab look like a warm editorial page. Use ink on cream and serif accents."
 - `neon`: "Make my portyx new tab a synthwave dusk. Use magenta and cyan glow."
+- `arctic`: "Make my portyx new tab calm and cool. Use frosted blue-grey and light glass."
+- `mono`: "Make my portyx new tab stark and brutalist. Use black and white, hard square edges, no glass and no blur."
+- `sunset`: "Make my portyx new tab look like the 1970s. Use burnt orange, cream and brown, with rounded shapes."
 
 Tell your AI to read `docs/customise.md` first. Tell it to keep text contrast at 4.5:1 or better.
 

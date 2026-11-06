@@ -1,0 +1,77 @@
+/* sunset: warm 1970s retro. Burnt orange, cream and brown, with rounded shapes.
+   One look for both themes: the dark values match the light values. */
+
+:root,
+:root.light {
+  color-scheme: light;
+
+  --font-sans: "Avenir Next", "Trebuchet MS", system-ui, sans-serif;
+  --font-display: "Rockwell", "Cooper Black", Georgia, serif;
+  --font-mono: ui-monospace, "SF Mono", Menlo, monospace;
+
+  --background: oklch(0.94 0.04 85);
+  --foreground: oklch(0.27 0.05 50);
+  --muted: oklch(0.88 0.05 80);
+  --muted-foreground: oklch(0.38 0.06 50);
+  --accent: oklch(0.5 0.15 45);
+  --accent-foreground: oklch(0.97 0.03 85);
+  --secondary: oklch(0.89 0.05 80);
+  --popover: oklch(0.96 0.03 85);
+  --surface-solid: oklch(0.96 0.03 85);
+  --input: oklch(0.3 0.05 50 / 0.14);
+  --destructive: oklch(0.45 0.17 28);
+
+  --glass-fill: oklch(0.96 0.035 86);
+  --glass-border: oklch(0.32 0.06 50);
+  --glass-highlight: oklch(1 0.02 90 / 0.7);
+  --glass-blur: 0px;
+  --radius: 1.75rem;
+  --space-bento: 1rem;
+  --space-page: 1.5rem;
+}
+
+/* Sun-up stripes across a burnt orange sky. */
+[data-background-mode] {
+  background:
+    linear-gradient(to bottom,
+      oklch(0.62 0.17 48) 0 46%,
+      oklch(0.72 0.16 60) 46% 56%,
+      oklch(0.81 0.14 80) 56% 64%,
+      oklch(0.9 0.08 90) 64% 70%,
+      oklch(0.47 0.1 45) 70% 80%,
+      oklch(0.36 0.07 45) 80% 100%) !important;
+}
+
+.wallpaper-scrim {
+  backdrop-filter: none;
+  background: radial-gradient(130% 110% at 50% 45%, transparent 60%, oklch(0.2 0.05 45 / 0.35));
+}
+
+.glass {
+  border-width: 3px;
+  box-shadow: 0 6px 0 0 oklch(0.25 0.05 45 / 0.85);
+}
+
+.clock-time {
+  font-weight: 800;
+  font-size: clamp(4rem, 9.5vw, 7.5rem);
+  letter-spacing: -0.03em;
+  color: oklch(0.45 0.16 42);
+  text-shadow: 3px 3px 0 oklch(0.82 0.13 78);
+}
+
+.clock-greeting {
+  font-family: var(--font-display);
+  font-size: 1.35rem;
+  font-weight: 700;
+  margin-bottom: 0.6rem;
+}
+
+/* The dashboard fades some small text with an opacity suffix (text-muted-foreground/50).
+   These two rules keep that text at full strength, so the contrast stays at 4.5:1 or better. */
+[class*="text-muted-foreground/"] {
+  color: var(--muted-foreground);
+}
+[class*="text-foreground/"] {
+  color: var(--foreground);
+}
