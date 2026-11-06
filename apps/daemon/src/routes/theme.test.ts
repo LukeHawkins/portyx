@@ -1,13 +1,14 @@
 import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
 import { constants } from "node:fs";
 import * as fsPromises from "node:fs/promises";
-import { mkdir, mkdtemp, rename, rm, symlink, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, rename, rm, stat, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createApp } from "@daemon/app";
 import { ConfigStore, EventBus, ThemeService } from "@daemon/services";
 import { THEME_MAX_BYTES, type ThemeState } from "@shared";
 import type { Hono } from "hono";
+import type { SpawnFn } from "./system";
 
 let root: string;
 let rice: string;
@@ -227,4 +228,46 @@ test("the SSE stream carries the theme snapshot on connect", async () => {
   }
   await reader.cancel();
   expect(text).toContain("event: theme");
+});
+
+function revealApp(spawn: SpawnFn): Hono {
+  return createApp(new ConfigStore(join(root, "config")), bus, { theme, spawn });
+}
+const revealPost = (a: Hono) =>
+  a.request("/api/theme/reveal", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: "{}",
+  });
+
+test("reveal creates a missing folder and opens it with /usr/bin/open, no shell", async () => {
+  const calls: string[][] = [];
+  const a = revealApp(async (cmd) => {
+    calls.push(cmd);
+    return { code: 0, stdout: "", stderr: "" };
+  });
+  const res = await revealPost(a);
+  expect(res.status).toBe(204);
+  expect(calls).toEqual([["/usr/bin/open", rice]]);
+  expect(calls[0]?.some((p) => /sh$/.test(p))).toBe(false);
+  expect(((await stat(rice)).mode & 0o777).toString(8)).toBe("700");
+});
+
+test("reveal leaves an existing folder untouched", async () => {
+  await mkdir(rice, { recursive: true, mode: 0o755 });
+  await writeFile(join(rice, "theme.css"), "a{}");
+  const a = revealApp(async () => ({ code: 0, stdout: "", stderr: "" }));
+  expect((await revealPost(a)).status).toBe(204);
+  expect(((await stat(rice)).mode & 0o777).toString(8)).toBe("755");
+  expect(await readdir(rice)).toEqual(["theme.css"]);
+});
+
+test("reveal returns the error shape when open fails", async () => {
+  const a = revealApp(async () => ({ code: 1, stdout: "", stderr: "x" }));
+  const res = await revealPost(a);
+  expect(res.status).toBe(500);
+  expect(await res.json()).toEqual({
+    error: "could not open the theme folder",
+    code: "reveal_failed",
+  });
 });

@@ -1,6 +1,6 @@
-import { afterEach, expect, test } from "bun:test";
+import { afterEach, expect, spyOn, test } from "bun:test";
 import type { ThemeState } from "@shared";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { ThemeLineView } from "@web/components/settings-theme-line";
 
 afterEach(cleanup);
@@ -37,4 +37,36 @@ test("shows the error", () => {
     />,
   );
   expect(screen.getByRole("alert").textContent).toBe("File is too large.");
+});
+
+test("Open folder posts to the reveal route", async () => {
+  const fetchSpy = spyOn(globalThis, "fetch").mockResolvedValue(
+    new Response(null, { status: 204 }),
+  );
+  try {
+    render(<ThemeLineView state={base} />);
+    fireEvent.click(screen.getByRole("button", { name: "Open folder" }));
+    await waitFor(() => expect(fetchSpy).toHaveBeenCalledTimes(1));
+    const [url, init] = fetchSpy.mock.calls[0] as [string, RequestInit];
+    expect(url).toBe("/api/theme/reveal");
+    expect(init.method).toBe("POST");
+    expect(screen.queryByRole("alert")).toBeNull();
+  } finally {
+    fetchSpy.mockRestore();
+  }
+});
+
+test("Open folder shows an inline error when the call fails", async () => {
+  const fetchSpy = spyOn(globalThis, "fetch").mockResolvedValue(
+    new Response(JSON.stringify({ error: "could not open the theme folder" }), { status: 500 }),
+  );
+  try {
+    render(<ThemeLineView state={base} />);
+    fireEvent.click(screen.getByRole("button", { name: "Open folder" }));
+    await waitFor(() =>
+      expect(screen.getByRole("alert").textContent).toBe("could not open the theme folder"),
+    );
+  } finally {
+    fetchSpy.mockRestore();
+  }
 });

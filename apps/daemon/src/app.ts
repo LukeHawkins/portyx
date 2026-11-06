@@ -252,7 +252,7 @@ export function createApp(store: ConfigStore, bus: EventBus, options: AppOptions
   app.route("/api/shortcuts", shortcutRoutes(store, bus, shortcutMonitor, shortcutIcons));
   app.route("/api/nowplaying", nowPlayingRoutes(nowPlaying));
   app.route("/api/system", systemRoutes(options.spawn, options.dialogTimeoutMs));
-  app.route("/api", themeRoutes(theme));
+  app.route("/api", themeRoutes(theme, options.spawn));
   app.route("/api/todos", todoRoutes(todos));
   app.route("/api/wallpapers", wallpaperRoutes(wallpapers));
   app.route("/api/weather", weatherRoutes(weather));

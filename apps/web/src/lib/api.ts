@@ -44,6 +44,16 @@ export async function fetchConfig(): Promise<PortyxConfig> {
   return (await res.json()) as PortyxConfig;
 }
 
+/** Ask the daemon to open the rice folder in Finder (creates it when missing). */
+export async function revealThemeFolder(): Promise<void> {
+  const res = await fetch("/api/theme/reveal", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: "{}",
+  });
+  if (!res.ok) return throwApiError(res, "Could not open the folder");
+}
+
 /** Fetch the user theme file state (path, exists, version, error). */
 export async function fetchTheme(): Promise<ThemeState> {
   const res = await fetch("/api/theme");

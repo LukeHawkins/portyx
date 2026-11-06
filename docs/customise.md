@@ -24,7 +24,8 @@ This file describes portyx 0.1.0.
 
 - `config.json` does not exist until portyx first saves something (the welcome card or any change in Settings saves it). Until then portyx uses its defaults. To get a starting file, run this once. Run it only if the file does not exist, because it replaces the file:
   `mkdir -p ~/Library/Application\ Support/portyx && curl -s http://127.0.0.1:5050/api/config > ~/Library/Application\ Support/portyx/config.json`
-- portyx never creates the rice folder. Run `mkdir -p ~/.config/portyx` to make it.
+- portyx never creates the rice folder by itself. Run `mkdir -p ~/.config/portyx` to make it.
+- Settings > Background > Open folder opens it in Finder.
 - To open the data folder, run `open ~/Library/Application\ Support/portyx`.
 - Never edit `ai-token` by hand and never put it in a repo. Use Settings > Advanced > AI backend.
 

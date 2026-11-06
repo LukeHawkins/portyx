@@ -58,6 +58,11 @@ export class ThemeService {
     this.watch = new DirWatch(this.dir, [THEME_FILE], () => this.schedule());
   }
 
+  /** Absolute path of the rice folder. */
+  get folder(): string {
+    return this.dir;
+  }
+
   /** Observe every state change (the app publishes it as a `theme` event). */
   onChange(listener: (state: ThemeState) => void): void {
     this.listeners.add(listener);
