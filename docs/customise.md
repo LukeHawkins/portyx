@@ -298,11 +298,13 @@ Check a change by reading the config back. For example: `curl -s http://127.0.0.
 
 Do not put the AI token in a command. Shell history keeps it. Use Settings > Advanced > AI backend.
 
-A request from a script has no `Origin` header, so it passes. A request from a web page on another site is refused. See [`SECURITY.md`](../SECURITY.md).
+A request from a script has no `Origin` header, so it passes. If you do send `Origin`, it must be `http://` plus the same host and port as the URL (for example `Origin: http://127.0.0.1:5050` for `http://127.0.0.1:5050`). Any other value gets `403` with `"code": "cross_origin"`. A request from a web page on another site is refused. See [`SECURITY.md`](../SECURITY.md).
 
 ## 3. Theming
 
 portyx reads one CSS file, `theme.css`, in the rice folder (`~/.config/portyx/theme.css`). It loads after the built-in styles. An edit shows within a fraction of a second, with no reload. Settings > Background shows "Custom theme: active" or "none", and any error.
+
+To test a theme without touching your own setup, start a second daemon with its own folders: `PORTYX_CONFIG_DIR=/tmp/p/cfg PORTYX_CACHE_DIR=/tmp/p/cache PORTYX_BACKUP_DIR=/tmp/p/bak PORTYX_RICE_DIR=/tmp/p/rice PORTYX_DISABLE_REMINDERS=1 portyx serve --port 5094`. Open `http://127.0.0.1:5094`.
 
 Start from this example. It works in the dark and the light theme.
 
@@ -336,6 +338,23 @@ Tokens come from `apps/web/src/index.css`.
 - **Fonts:** `--font-sans`, `--font-display`, `--font-mono`.
 - Do not override the `--color-*` names. They are internal.
 - Keep `--foreground` on `--glass-fill` at a contrast of 4.5:1 or better.
+
+### Other hooks (selectors)
+
+Tokens do not reach everything. Use these selectors for the rest. The theme file loads after the built-in styles, so a plain rule wins. Only an inline style needs `!important`.
+
+| Selector | What it is |
+|---|---|
+| `[data-background-mode]` | The full-page background. Its colour or gradient is an inline style, so a theme must use `background: ... !important` here. |
+| `.wallpaper-scrim` | The dark (or light) cover over the background. Replace its `background` to change it. |
+| `.glass` | Every tile. Change `box-shadow`, `border` or `backdrop-filter` here. |
+| `.clock-time`, `.clock-greeting` | The big clock and the greeting. |
+| `.tile-todo`, `.tile-services`, `.tile-pinned`, `.tile-clock`, `.tile-weather`, `.tile-now-playing`, `.tile-shortcuts` | One class for each tile. |
+
+- Some small text is faded with a class such as `text-muted-foreground/50`. Its contrast can fall below 4.5:1 even with a good `--muted-foreground`. To keep it at full strength, add `[class*="text-muted-foreground/"] { color: var(--muted-foreground); }`.
+- To give a theme one look in both modes, put the same values in `:root, :root.light { ... }` and set `color-scheme: dark` (or `light`) there.
+- The Gmail fallback icon (a white "G" on green) has a fixed colour. A theme cannot change it.
+- Ready-made themes (`terminal`, `paper`, `neon`) are in [`examples/themes/`](../examples/themes/README.md). Copy one as a start.
 
 ### What the page security policy blocks
 

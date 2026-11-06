@@ -1,0 +1,69 @@
+/* neon: synthwave dusk with magenta and cyan glow.
+   One look for both themes: the light values match the dark values. */
+
+:root,
+:root.light {
+  color-scheme: dark;
+
+  --font-sans: "Avenir Next", "Helvetica Neue", system-ui, sans-serif;
+  --font-display: "Futura", "Avenir Next", system-ui, sans-serif;
+  --font-mono: ui-monospace, "SF Mono", Menlo, monospace;
+
+  --background: oklch(0.15 0.06 295);
+  --foreground: oklch(0.97 0.02 330);
+  --muted: oklch(0.27 0.08 295);
+  --muted-foreground: oklch(0.82 0.07 310);
+  --accent: oklch(0.85 0.14 200);
+  --accent-foreground: oklch(0.16 0.05 295);
+  --secondary: oklch(0.26 0.08 295);
+  --popover: oklch(0.19 0.07 295);
+  --surface-solid: oklch(0.19 0.07 295);
+  --input: oklch(0.85 0.1 330 / 0.16);
+
+  --glass-fill: oklch(0.17 0.07 295 / 0.62);
+  --glass-border: oklch(0.72 0.25 340 / 0.55);
+  --glass-highlight: oklch(0.9 0.1 330 / 0.12);
+  --glass-blur: 18px;
+  --radius: 1rem;
+}
+
+/* Dusk sky, a magenta sun glow and a cyan grid floor. */
+[data-background-mode] {
+  background:
+    linear-gradient(to bottom, transparent 62%, oklch(0.2 0.1 300 / 0.6) 100%),
+    repeating-linear-gradient(to right, oklch(0.8 0.15 200 / 0.18) 0 1px, transparent 1px 64px) bottom / 100% 38% no-repeat,
+    repeating-linear-gradient(to bottom, oklch(0.8 0.15 200 / 0.18) 0 1px, transparent 1px 44px) bottom / 100% 38% no-repeat,
+    radial-gradient(60% 50% at 50% 66%, oklch(0.62 0.27 350 / 0.7), transparent 70%),
+    radial-gradient(70% 55% at 0% 0%, oklch(0.5 0.17 220 / 0.55), transparent 65%),
+    linear-gradient(to bottom, oklch(0.13 0.07 285), oklch(0.2 0.1 310)) !important;
+}
+
+.wallpaper-scrim {
+  backdrop-filter: none;
+  background: radial-gradient(130% 110% at 50% 45%, transparent 55%, oklch(0.08 0.04 290 / 0.6));
+}
+
+.glass {
+  box-shadow:
+    inset 0 1px 0 0 var(--glass-highlight),
+    0 0 0 1px oklch(0.72 0.25 340 / 0.18),
+    0 0 26px -6px oklch(0.68 0.27 345 / 0.5),
+    0 0 60px -20px oklch(0.8 0.15 200 / 0.5);
+}
+
+.clock-time {
+  font-weight: 500;
+  letter-spacing: 0.01em;
+  text-shadow:
+    0 0 10px oklch(0.8 0.15 200 / 0.8),
+    0 0 34px oklch(0.68 0.27 345 / 0.75);
+}
+
+/* The dashboard fades some small text with an opacity suffix (text-muted-foreground/50).
+   These two rules keep that text at full strength, so the contrast stays at 4.5:1 or better. */
+[class*="text-muted-foreground/"] {
+  color: var(--muted-foreground);
+}
+[class*="text-foreground/"] {
+  color: var(--foreground);
+}

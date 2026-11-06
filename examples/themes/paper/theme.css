@@ -1,0 +1,72 @@
+/* paper: ink on warm cream, with serif accents.
+   One look for both themes: the dark values match the light values. */
+
+:root,
+:root.light {
+  color-scheme: light;
+
+  --font-sans: "Avenir Next", "Helvetica Neue", system-ui, sans-serif;
+  --font-display: "Iowan Old Style", "New York", Georgia, serif;
+  --font-mono: ui-monospace, "SF Mono", Menlo, monospace;
+
+  --background: oklch(0.95 0.025 85);
+  --foreground: oklch(0.25 0.025 60);
+  --muted: oklch(0.9 0.03 85);
+  --muted-foreground: oklch(0.42 0.035 65);
+  --accent: oklch(0.48 0.15 38);
+  --accent-foreground: oklch(0.98 0.01 85);
+  --secondary: oklch(0.91 0.03 85);
+  --popover: oklch(0.975 0.015 85);
+  --surface-solid: oklch(0.975 0.015 85);
+  --input: oklch(0.3 0.03 65 / 0.14);
+  --destructive: oklch(0.48 0.17 28);
+
+  --glass-fill: oklch(0.985 0.014 88 / 0.92);
+  --glass-border: oklch(0.35 0.04 65 / 0.2);
+  --glass-highlight: oklch(1 0 0 / 0.8);
+  --glass-blur: 0px;
+  --radius: 0.45rem;
+  --space-bento: 1rem;
+  --space-page: 1.5rem;
+}
+
+[data-background-mode] {
+  background:
+    radial-gradient(80% 60% at 15% 0%, oklch(0.97 0.04 80 / 0.9), transparent 70%),
+    radial-gradient(70% 60% at 100% 100%, oklch(0.9 0.05 60 / 0.7), transparent 70%),
+    oklch(0.93 0.03 85) !important;
+}
+
+/* No dark overlay: the page stays warm and light. */
+.wallpaper-scrim {
+  backdrop-filter: none;
+  background: radial-gradient(130% 110% at 50% 45%, transparent 60%, oklch(0.6 0.06 60 / 0.18));
+}
+
+.glass {
+  box-shadow:
+    inset 0 1px 0 0 var(--glass-highlight),
+    0 1px 0 0 oklch(0.35 0.04 65 / 0.12),
+    0 14px 30px -18px oklch(0.35 0.05 60 / 0.4);
+}
+
+.clock-time {
+  font-weight: 400;
+  letter-spacing: -0.03em;
+  font-style: italic;
+}
+
+.clock-greeting {
+  font-family: var(--font-display);
+  font-style: italic;
+  font-size: 1.35rem;
+}
+
+/* The dashboard fades some small text with an opacity suffix (text-muted-foreground/50).
+   These two rules keep that text at full strength, so the contrast stays at 4.5:1 or better. */
+[class*="text-muted-foreground/"] {
+  color: var(--muted-foreground);
+}
+[class*="text-foreground/"] {
+  color: var(--foreground);
+}
