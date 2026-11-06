@@ -131,3 +131,13 @@ test("returning to a hidden tab snaps the hand to the true position", () => {
     c.restore();
   }
 });
+
+test("the clock and the temperature use lining digits, so no digit drops below the line", async () => {
+  // Safari draws the clock in New York (lining digits). Browsers without ui-serif fall back
+  // to Georgia, whose default digits are old-style: 3, 4, 5, 7 and 9 drop below the line.
+  const { readFileSync } = await import("node:fs");
+  const clock = readFileSync(new URL("./clock-tile.tsx", import.meta.url), "utf8");
+  const weather = readFileSync(new URL("./weather-tile.tsx", import.meta.url), "utf8");
+  expect(clock).toMatch(/clock-time[^"]*\blining-nums\b/);
+  expect(weather).toMatch(/font-display text-4xl[^"]*\blining-nums\b/);
+});

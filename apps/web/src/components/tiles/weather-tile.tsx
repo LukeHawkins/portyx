@@ -76,7 +76,7 @@ function CurrentConditions({ weather }: { weather: WeatherResponse }) {
     <div className="flex items-center gap-4">
       <Icon className="size-10 shrink-0 text-foreground/80" />
       <div>
-        <div className="font-display text-4xl leading-none text-foreground">
+        <div className="font-display text-4xl leading-none text-foreground lining-nums">
           {Math.round(current.temperatureC)}°
         </div>
         <div className="mt-1 text-muted-foreground text-sm">{current.condition}</div>

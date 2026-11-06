@@ -218,7 +218,7 @@ export function ClockTile() {
         </p>
         <time
           dateTime={now.toISOString()}
-          className="clock-time font-display text-[clamp(4.5rem,11vw,8.5rem)] text-foreground leading-[0.9] tracking-tight tabular-nums"
+          className="clock-time font-display text-[clamp(4.5rem,11vw,8.5rem)] text-foreground leading-[0.9] tracking-tight tabular-nums lining-nums"
         >
           {clock}
         </time>
