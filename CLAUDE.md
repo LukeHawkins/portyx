@@ -14,6 +14,7 @@
 | [`STACK.md`](STACK.md) | Every technology choice and *why* (plus what was rejected). |
 | [`DESIGN.md`](DESIGN.md) | Visual language and art direction. Read for any UI work. |
 | [`DEVOPS.md`](DEVOPS.md) | macOS launchd agents, the LLM gateway (Caddy is optional). Read for anything infra. |
+| [`docs/`](docs/) | User docs linked from the README (install, with-ai, customise, privacy, faq, comparison, contributing, data-and-backup, ai-backend). Keep them true when behaviour changes. `docs/customise.md` promises theme hooks (`.tile-*`, `.clock-time`, `.search-bar`, `.controls-strip` and more) to user themes: renaming one is a breaking change (`apps/web/src/theme-hooks.test.ts`). |
 | [`.claude/COMMANDS.md`](.claude/COMMANDS.md) | All dev/test/build/run commands with their gotchas. |
 | [`.claude/CONVENTIONS.md`](.claude/CONVENTIONS.md) | TypeScript, API, UI, state, formatting rules. |
 | [`.claude/AI_WORKFLOW.md`](.claude/AI_WORKFLOW.md) | Phase execution protocol, file structure, reading code first. |

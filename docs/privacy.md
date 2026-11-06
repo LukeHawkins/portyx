@@ -1,0 +1,51 @@
+# Privacy and security
+
+The short version: portyx runs on your Mac, listens on `127.0.0.1` only, and has no account and no tracking.
+
+portyx runs on your Mac. It has no account, no analytics, no telemetry and no update checks. It loads no fonts and uses no CDNs. It does not read your Safari history or bookmarks.
+
+## What leaves your Mac
+
+| What | Where it goes | When |
+|---|---|---|
+| Weather | Open-Meteo, with your coordinates rounded to 2 decimals | Every 15 minutes by default, while the daemon runs. Change it in Settings > Advanced > Intervals (minimum 60 seconds). |
+| Place search | Open-Meteo geocoding (`geocoding-api.open-meteo.com`), over HTTPS | Only when you press Search for a city. The query is 2 to 100 characters. |
+| IP auto-detect | `ipwho.is`, over HTTPS. That service sees your public IP address. | **Off by default.** Only after you click "Detect my location" in the welcome card, or switch on "Keep my location up to date from my IP address" in Settings > Weather Location. When on, it also runs once at each daemon start. |
+| Shortcut titles and icons | The shortcut's own site | When you add a shortcut. The daemon fetches the page and its favicon. It follows up to 3 redirects and never follows one to a private address on another origin. The browser loads no remote images. |
+| AI requests | The endpoint you chose | Only if you connect an [AI backend](ai-backend.md). The opt-in Claude Code gateway passes your prompts to Anthropic. |
+
+Nothing else. The optional AI row sends nothing until you set it up yourself.
+
+**Your own AI tool is separate.** When you ask Claude, ChatGPT or another assistant to restyle portyx, that tool gets the files you give it, under its own terms. portyx has no AI inside and never sees your chat.
+
+## How the daemon protects itself
+
+- It listens on `127.0.0.1` only. Other devices on your network cannot reach it.
+- **Host check, every request:** the `Host` header must be `localhost`, `127.0.0.1` or `[::1]`. This blocks DNS-rebinding attacks.
+- **Origin check, every write (POST, PUT, PATCH, DELETE):** a request with an `Origin` header must come from the daemon's own address. A website you visit cannot change your setup or launch apps. `curl` and your own scripts send no `Origin` and pass.
+- **JSON only:** every change must be `application/json`. A plain web form cannot send that.
+- **No CORS in production:** a page on another port cannot read your config, to-dos or search history.
+- **No framing:** every response carries `X-Frame-Options: DENY`.
+- **Wallpaper files:** the daemon serves only image files directly inside the folder you chose. A name with a path in it is refused. A symlink must point inside that folder.
+- **Input checks:** a shortcut opens only `http` and `https` addresses or an app name, through `open` with a fixed argument list and no shell. Reminders text goes to `osascript` as data, never as code.
+- **The AI token never reaches the browser.** The daemon adds it to the request. It is not in `config.json`, exports, backups or logs.
+- **No password.** Programs that already run on your Mac as you can call the API, like any local tool.
+
+The full list, with the known limits, is in [`SECURITY.md`](../SECURITY.md).
+
+## What the daemon can do
+
+The daemon is the only part that touches your Mac. It runs `lsof` to find listening ports, `open` to launch a site or an app you saved, `osascript` to sync Reminders, `sips` to shrink wallpaper images, and `media-control` to read Now Playing. It runs as you. It has no admin rights and runs no shell on your input.
+
+It has no password. Any program that already runs on your Mac as you can call it. A web page you visit cannot: the Host and Origin checks above refuse it.
+
+## Permissions it asks for
+
+- **Automation for Reminders**, to sync to-dos. Optional. After an update, macOS can ask again.
+- A folder dialog, when you click "Choose..." in Settings.
+
+It needs no Full Disk Access, no Accessibility access and no admin password.
+
+## Report a problem
+
+Report a security bug privately: on GitHub, open **Security**, then **Report a vulnerability**. Details are in [`SECURITY.md`](../SECURITY.md).

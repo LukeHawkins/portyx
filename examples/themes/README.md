@@ -2,15 +2,15 @@
 
 Each theme is one `theme.css` file. Most themes look the same in the dark and the light mode. `forest` has a separate dark look and light look.
 
-| Theme | Look |
-|---|---|
-| `terminal` | Green monospace text on near-black, with sharp edges and a soft glow. |
-| `paper` | Dark ink on warm cream, with italic serif accents. |
-| `neon` | A synthwave dusk, with magenta and cyan glow on glass tiles. |
-| `arctic` | Calm, frosted blue-grey with light glass tiles. |
-| `mono` | Stark black and white, with hard square edges, no glass and no blur. |
-| `sunset` | Warm 1970s retro: burnt orange stripes, cream tiles and brown ink. |
-| `forest` | Calm sage and forest green with soft glass. It has a true dark look and a true light look. |
+| Theme | Look | Picture |
+|---|---|---|
+| `terminal` | Green monospace text on near-black, with sharp edges and a soft glow. | <img src="../../docs/screenshots/theme-terminal.jpg" alt="The terminal theme" width="280"> |
+| `paper` | Dark ink on warm cream, with italic serif accents. | <img src="../../docs/screenshots/theme-paper.jpg" alt="The paper theme" width="280"> |
+| `neon` | A synthwave dusk, with magenta and cyan glow on glass tiles. | <img src="../../docs/screenshots/theme-neon.jpg" alt="The neon theme" width="280"> |
+| `arctic` | Calm, frosted blue-grey with light glass tiles. | <img src="../../docs/screenshots/theme-arctic.jpg" alt="The arctic theme" width="280"> |
+| `mono` | Stark black and white, with hard square edges, no glass and no blur. | <img src="../../docs/screenshots/theme-mono.jpg" alt="The mono theme" width="280"> |
+| `sunset` | Warm 1970s retro: burnt orange stripes, cream tiles and brown ink. | <img src="../../docs/screenshots/theme-sunset.jpg" alt="The sunset theme" width="280"> |
+| `forest` | Calm sage and forest green with soft glass. It has a true dark look and a true light look. | <img src="../../docs/screenshots/theme-forest.jpg" alt="The forest theme" width="280"> |
 
 ## Prompts
 

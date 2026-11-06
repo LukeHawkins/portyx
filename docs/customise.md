@@ -13,6 +13,20 @@ Settings (the gear icon on the dashboard) covers the common cases with no file o
 
 This file describes portyx 0.1.0.
 
+**Using an AI?** This file is written for it. Give your AI this file, then say what you want. Prompts, the chat-only route and the undo steps are in [Customise with your AI](with-ai.md).
+
+**Quick recipe for an AI that changes the look (no code, no restart):**
+1. Run `mkdir -p ~/.config/portyx`.
+2. Write CSS to `~/.config/portyx/theme.css`. Start from [Theming](#3-theming) or from [`examples/themes/`](../examples/themes/README.md).
+3. Scope light-theme values under `:root.light`. Keep text contrast at 4.5:1 or better. Use only fonts on the Mac. An accent colour the user picked in Settings beats the theme accent: if the accent does not change, ask the user to pick "Default".
+4. The dashboard updates by itself. **Verify the change:** open `http://localhost:5050`, look at it, and check Settings > Background for "Custom theme: active" or an error. Do not report "done" before you do.
+5. To undo, delete `theme.css`.
+
+**Ask before you guess.** If the request needs facts you do not have, ask the user. Ask for the 5 web addresses of the links. Ask where a tile should go. Do not invent either.
+
+Common jobs, each with a tested recipe:
+[bigger clock](#make-the-clock-bigger), [hide a tile](#hide-a-tile), [move a tile](#move-a-tile), [add 5 shortcuts to a "Work" category](#add-several-shortcuts-in-one-category), [change the Tab order](#2-the-settings-api).
+
 ## 1. Edit files
 
 ### Where the files are
@@ -283,7 +297,7 @@ Other examples:
 -d '{"gateway":{"baseUrl":"http://localhost:8787"}}'
 ```
 
-Add a shortcut and pin a service:
+Add a shortcut and pin a service. `POST /api/shortcuts` makes the `id` for you. Send `kind`, `target`, `category` and `pinned`. `name` is optional:
 
 ```bash
 curl -s -X POST http://127.0.0.1:5050/api/shortcuts \
@@ -294,6 +308,21 @@ curl -s -X POST http://127.0.0.1:5050/api/services \
   -H 'Content-Type: application/json' \
   -d '{"port":3000,"name":"My API"}'
 ```
+
+#### Add several shortcuts in one category
+
+One call adds one shortcut. To add 5 shortcuts to a "Work" category, send 5 calls. Ask the user for the addresses first. This example uses placeholders.
+
+```bash
+for site in "Linear|https://linear.app" "Figma|https://www.figma.com" "Notion|https://www.notion.so" "GitHub|https://github.com" "Slack|https://slack.com"; do
+  curl -s -X POST http://127.0.0.1:5050/api/shortcuts \
+    -H 'Content-Type: application/json' \
+    -d "{\"kind\":\"url\",\"target\":\"${site#*|}\",\"name\":\"${site%%|*}\",\"category\":\"Work\",\"pinned\":false}" > /dev/null
+done
+curl -s http://127.0.0.1:5050/api/shortcuts    # read the list back
+```
+
+The shortcuts show together under a "Work" heading in the Shortcuts tile. Set `"pinned": true` on any of them to add it to the Quick Launch row too. portyx fetches each site's icon by itself. This works the same on a Homebrew install and on a clone. No source edit.
 
 Check a change by reading the config back. For example: `curl -s http://127.0.0.1:5050/api/config | python3 -m json.tool | grep -A3 tabPriority`.
 
@@ -350,12 +379,139 @@ Tokens do not reach everything. Use these selectors for the rest. The theme file
 | `.wallpaper-scrim` | The dark (or light) cover over the background. Replace its `background` to change it. |
 | `.glass` | Every tile. Change `box-shadow`, `border` or `backdrop-filter` here. |
 | `.clock-time`, `.clock-greeting` | The big clock and the greeting. |
+| `.search-bar` | The search form inside the clock card. A stable hook. Hide it with `display: none`. |
+| `.controls-strip` | The theme, info and Settings buttons in the corner of the clock card. A stable hook. See the warning under [the quiet page](#hide-a-tile). |
 | `.tile-todo`, `.tile-services`, `.tile-pinned`, `.tile-clock`, `.tile-weather`, `.tile-now-playing`, `.tile-shortcuts` | One class for each tile. |
 
 - Some small text is faded with a class such as `text-muted-foreground/50`. Its contrast can fall below 4.5:1 even with a good `--muted-foreground`. To keep it at full strength, add `[class*="text-muted-foreground/"] { color: var(--muted-foreground); }`.
 - To give a theme one look in both modes, put the same values in `:root, :root.light { ... }` and set `color-scheme: dark` (or `light`) there.
 - The Gmail fallback icon (a white "G" on green) has a fixed colour. A theme cannot change it.
-- Ready-made themes (`terminal`, `paper`, `neon`) are in [`examples/themes/`](../examples/themes/README.md). Copy one as a start.
+- Ready-made themes (`terminal`, `paper`, `neon`, `arctic`, `mono`, `sunset`, `forest`) are in [`examples/themes/`](../examples/themes/README.md). Copy one as a start.
+
+### Make the clock bigger
+
+Add this to `theme.css`. It works in the dark and the light theme, so it needs no `:root.light` twin. It needs no `!important` and no source edit.
+
+```css
+.clock-time { font-size: clamp(5rem, min(14vw, 20vh), 12rem); }
+```
+
+The built-in size is `clamp(4.5rem, 11vw, 8.5rem)`, at most 136 px. The rule above gives 180 px in a 1440 by 900 window and 144 px in a 1280 by 720 window. The `20vh` part ties the size to the window height. A fixed large size crowds the search bar on a short window, because your rule also replaces the built-in compact size. To shrink the clock, lower the numbers. The greeting is `.clock-greeting`.
+
+**Check the size.** Open `http://localhost:5050` and look at the clock. To read the number, run `getComputedStyle(document.querySelector('.clock-time')).fontSize` in the page console (it prints `180px` at 1440 by 900). A screenshot of the page is also a valid check. **To undo,** delete the rule.
+
+### Hide a tile
+
+Hiding a tile is `theme.css` only. Each tile has a class: `.tile-pinned` (Quick Launch), `.tile-clock`, `.tile-weather`, `.tile-now-playing`, `.tile-todo`, `.tile-services` (Localhost) and `.tile-shortcuts`.
+
+```css
+.tile-weather { display: none; }
+```
+
+The tile that stays does not stretch by itself. Add the line for the tile you hid:
+
+| You hid | Add this so the rest fills the space |
+|---|---|
+| `.tile-weather` or `.tile-now-playing` | `.bento-centre-top { grid-template-columns: minmax(0, 1fr); }` |
+| `.tile-todo` or `.tile-services` | `.bento-left { grid-template-rows: minmax(0, 1fr); }` |
+| `.tile-pinned` | `.bento-centre { grid-template-rows: minmax(0, 1fr) auto; }` |
+| `.tile-shortcuts` | Nothing. The right column stays empty. |
+
+A hidden tile skips the Tab key, because a tile with `display: none` cannot take focus. It is hidden, not removed: it still loads its data, so the weather request still runs. Hiding the clock tile is not covered here.
+
+**A quiet page with only the clock.** This is the look in `docs/screenshots/quiet.jpg`: the clock and the date on the background, with no card, no search bar, no corner buttons and no tick marks. Put this in `theme.css`:
+
+```css
+.tile-pinned, .tile-weather, .tile-now-playing,
+.tile-todo, .tile-services, .tile-shortcuts { display: none; }
+.bento-centre { grid-template-rows: auto; align-content: center; }
+
+/* Take the card away from the clock */
+.tile-clock { background: transparent; border-color: transparent; box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none; }
+.tile-clock::before, .tile-clock::after { display: none; }
+.tile-clock .search-bar, .tile-clock .controls-strip { display: none; }
+```
+
+The tick marks around the clock are a setting, not CSS. Turn them off in Settings > Effects > Clock sweep, or send `curl -s -X PATCH http://127.0.0.1:5050/api/config -H 'Content-Type: application/json' -d '{"showClockSweep":false}'`. Tested on a built binary: the search form and the corner buttons compute to `display: none`, and the page matches the screenshot.
+
+**Warning.** `.controls-strip` holds the Settings button. With it hidden, you cannot open Settings from the page, and `⌘K` has nothing to focus, because the search bar is hidden too. There is no other keyboard shortcut for Settings. To get back, delete or move `~/.config/portyx/theme.css` (`mv ~/.config/portyx/theme.css ~/theme.css.bak`), or remove the `.controls-strip` rule. To keep Settings reachable, leave `.controls-strip` out of the rule. The clock card then keeps its three buttons.
+
+To bring a tile back, delete its line.
+
+### Move a tile
+
+On a wide window (above 1100 px) the page is 3 columns: the left rail (`.bento-left`: To do over Localhost), the centre (`.bento-centre`: Quick Launch, clock, then Weather beside Now Playing) and the Shortcuts tile. You can reorder things that sit side by side in `theme.css` with `order`. Two tested examples:
+
+```css
+/* Swap the left and right columns. Wide windows only. */
+@media (min-width: 68.8rem) {
+  .tile-shortcuts { order: 1; }
+  .bento-centre   { order: 2; }
+  .bento-left     { order: 3; }
+}
+
+/* Put Now Playing on the left and Weather on the right. Wide windows only. */
+@media (min-width: 68.8rem) {
+  .tile-weather { order: 2; }
+}
+```
+
+**Ask the user where the tile should go** before you write anything. "Move the weather tile" has no single answer.
+
+#### Move a tile to another column (still `theme.css` only)
+
+`order` only reorders tiles that share a wrapper. To move a tile across columns, turn the three wrappers into `display: contents`. The tiles then sit straight in the page grid, and you place each one with `grid-column` and `grid-row`. This example puts Weather in the left rail, under Localhost, and gives Now Playing the whole row under the clock:
+
+```css
+@media (min-width: 68.8rem) {
+  .bento-left, .bento-centre, .bento-centre-top { display: contents; }
+  .bento { grid-template-rows: auto minmax(0, 1fr) minmax(0, 1fr) auto; }
+  .tile-pinned      { grid-column: 2; grid-row: 1; }
+  .tile-clock       { grid-column: 2; grid-row: 2 / 4; }
+  .tile-now-playing { grid-column: 2; grid-row: 4; }
+  .tile-todo        { grid-column: 1; grid-row: 1 / 3; }
+  .tile-services    { grid-column: 1; grid-row: 3; }
+  .tile-weather     { grid-column: 1; grid-row: 4; }
+  .tile-shortcuts   { grid-column: 3; grid-row: 1 / -1; }
+}
+```
+
+**To undo,** delete the whole block. The built-in layout returns at once. This is tested at 1440 by 900. List every tile in the block. A tile you leave out takes a free cell. Columns are 1, 2 and 3 from the left, and the middle column is the wide one.
+
+A second target, tested the same way: Weather in the right column, under Shortcuts, with Localhost taking the full left column below To do.
+
+```css
+@media (min-width: 68.8rem) {
+  .bento-left, .bento-centre, .bento-centre-top { display: contents; }
+  .bento { grid-template-rows: auto minmax(0, 1fr) minmax(0, 1fr) auto; }
+  .tile-pinned      { grid-column: 2; grid-row: 1; }
+  .tile-clock       { grid-column: 2; grid-row: 2 / 4; }
+  .tile-now-playing { grid-column: 2; grid-row: 4; }
+  .tile-todo        { grid-column: 1; grid-row: 1 / 3; }
+  .tile-services    { grid-column: 1; grid-row: 3 / 5; }
+  .tile-shortcuts   { grid-column: 3; grid-row: 1 / 4; }
+  .tile-weather     { grid-column: 3; grid-row: 4; }
+}
+```
+
+Moving a tile does not change the Tab order. That is the `tabPriority` setting.
+
+#### Tablet and phone widths
+
+The block above leaves tablet (801 to 1100 px) and phone (800 px and below) alone, because it sits in a `min-width: 68.8rem` query. Those widths use their own `order` lists in `apps/web/src/index.css`. A theme can override them with the same selectors. These two overrides are tested at 1000 px and 600 px wide. They put Weather and Now Playing at the top:
+
+```css
+@media (50.0625rem <= width <= 68.75rem) {
+  .tile-weather, .tile-now-playing { order: 0; }
+}
+@media (max-width: 50rem) {
+  .bento-centre-top { order: 0; }   /* the Weather and Now Playing pair */
+}
+```
+
+On a phone the Weather and Now Playing pair is one block (`.bento-centre-top`). It moves as one. To move a tile to a place a theme cannot reach, for example into a new wrapper, make a **source edit** in a clone ([Widgets](#4-widgets)). Move its `TileBoundary` block in `apps/web/src/components/dashboard.tsx`, then adjust the `.bento-*` rules in `apps/web/src/index.css`.
+
+The Tab order is a separate setting (`tabPriority`, see [The settings API](#2-the-settings-api)). Moving a tile does not change it.
 
 ### What the page security policy blocks
 
@@ -381,7 +537,7 @@ bun install
 bun run dev        # live reload: open http://localhost:37293
 ```
 
-To run your build as the new tab, stop the Homebrew service (`brew services stop portyx`) and run `bash ops/install.sh`. Both use port 5050. See the Install section of the [README](../README.md). Your config and theme files stay the same.
+To run your build as the new tab, stop the Homebrew service (`brew services stop portyx`) and run `bash ops/install.sh`. Both use port 5050. See [Build from source](install-from-source.md). Your config and theme files stay the same.
 
 ### The touch points
 
@@ -399,7 +555,7 @@ Copy the weather tile. It has every part. Do these in order:
    - Place it in the grid. The rails and the centre stack are `.bento-left`, `.bento-centre` and `.bento-centre-top` in `apps/web/src/index.css`. Add its `tile-<name>` class to the `order` lists in the tablet and mobile `@media` blocks of that file. Without it, the tile has no place on a small screen.
 6. **A setting for your widget (only if it needs one).** Add the field to `Settings` and `SettingsPatch` in `packages/shared/src/config.ts`. Add its default and merge in `apps/daemon/src/services/config-store.ts` (`defaultConfig`, `withDefaults`, `mergeSettings`). Add its check to `validateSettingsPatch` in `apps/daemon/src/routes/config-validation.ts`. Add its name to `SETTINGS_KEYS` in `apps/daemon/src/routes/config-import-validation.ts`, so export and import keep it. Add a Settings section in `apps/web/src/components/`.
 7. **Keyboard.** To give the tile a Tab stop, add its name to `TAB_TARGETS` in `packages/shared/src/keyboard.ts`. Add its label in `apps/web/src/components/settings-keyboard-section.tsx`. Call `useTabIndex(target)` in the tile. Never write a fixed `tabIndex`.
-8. **Outside API.** Prefer one with no key. Use HTTPS. Poll no faster than the API allows. A key goes in `.env.local`, never in a `VITE_` name, and you add it to `.env.example` with no value. List the new host in the README section "What leaves your Mac".
+8. **Outside API.** Prefer one with no key. Use HTTPS. Poll no faster than the API allows. A key goes in `.env.local`, never in a `VITE_` name, and you add it to `.env.example` with no value. List the new host in [Privacy](privacy.md), section "What leaves your Mac".
 
 Check your work with `bun run typecheck` and `bun run test`. [`AGENTS.md`](../AGENTS.md) has the rules an AI agent must follow.
 
