@@ -1,5 +1,4 @@
 import { buildInfo } from "@daemon/build-info";
-import { nextSteps, writeExtension } from "./chrome-extension";
 import { doctorExitCode, formatChecks, realDoctorDeps, runDoctor } from "./doctor";
 import { assertKnownOptions, hasFlag, resolvePort, UsageError } from "./options";
 import { serve } from "./serve";
@@ -15,8 +14,6 @@ Commands:
   serve [--port N]    Run the daemon and the dashboard (the default command)
   version             Print the version
   doctor [--port N]   Check media-control, the data and rice folders, the port and Safari
-  chrome-extension [--port N] [--out DIR]
-                      Write a new tab extension for Chrome, Edge and Brave
   update [--yes]      Upgrade with Homebrew and restart the service (asks first)
   help                Print this help
 
@@ -26,7 +23,6 @@ The port is --port, else DAEMON_PORT, else 5050.`;
 const OPTIONS = {
   serve: { valued: ["port"] },
   doctor: { valued: ["port"] },
-  "chrome-extension": { valued: ["port", "out"] },
   update: { flags: ["--yes", "-y"] },
 } as const;
 
@@ -63,9 +59,6 @@ export async function main(argv: readonly string[]): Promise<number | null> {
         console.log(formatChecks(checks));
         return doctorExitCode(checks);
       }
-      case "chrome-extension":
-        console.log(nextSteps(await writeExtension(args, process.env, buildInfo().version)));
-        return 0;
       case "update":
         return await runUpdate(hasFlag(args, "--yes", "-y"), realUpdateDeps());
       case "help":
