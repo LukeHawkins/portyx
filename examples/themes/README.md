@@ -1,6 +1,6 @@
 # Example themes
 
-Each theme is one `theme.css` file. Each theme looks the same in the dark and the light mode.
+Each theme is one `theme.css` file. Most themes look the same in the dark and the light mode. `forest` has a separate dark look and light look.
 
 | Theme | Look |
 |---|---|
@@ -10,6 +10,7 @@ Each theme is one `theme.css` file. Each theme looks the same in the dark and th
 | `arctic` | Calm, frosted blue-grey with light glass tiles. |
 | `mono` | Stark black and white, with hard square edges, no glass and no blur. |
 | `sunset` | Warm 1970s retro: burnt orange stripes, cream tiles and brown ink. |
+| `forest` | Calm sage and forest green with soft glass. It has a true dark look and a true light look. |
 
 ## Prompts
 
@@ -21,6 +22,7 @@ Give one of these prompts to your AI.
 - `arctic`: "Make my portyx new tab calm and cool. Use frosted blue-grey and light glass."
 - `mono`: "Make my portyx new tab stark and brutalist. Use black and white, hard square edges, no glass and no blur."
 - `sunset`: "Make my portyx new tab look like the 1970s. Use burnt orange, cream and brown, with rounded shapes."
+- `forest`: "Make my portyx new tab calm and green. Use sage and forest green with soft glass. It must look right in both light and dark mode."
 
 Tell your AI to read `docs/customise.md` first. Tell it to keep text contrast at 4.5:1 or better.
 
