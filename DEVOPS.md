@@ -164,9 +164,9 @@ Code: `apps/daemon/src/cli/` (one file per command, co-located tests). `serve` i
 
 ### Formula and release
 
-- Formula: `packaging/homebrew/portyx.rb`. It installs `bin/portyx`, depends on `media-control` and `arch: :arm64`, and has a `service do` block (`portyx serve`, `keep_alive`, logs in `$(brew --prefix)/var/log/portyx.log`, `PATH` from `std_service_path_env`). The `url` points to the GitHub release tarball. The `sha256` is a placeholder. The formula goes in the tap repo `LukeHawkins/homebrew-tap` (`Formula/portyx.rb`).
+- Formula: `packaging/homebrew/portyx.rb`. It installs `bin/portyx`, depends on `media-control` and `arch: :arm64`, and has a `service do` block (`portyx serve`, `keep_alive`, logs in `$(brew --prefix)/var/log/portyx.log`, `PATH` from `std_service_path_env`). The `url` points to the GitHub release tarball. The `sha256` is a placeholder. `ops/update-formula.ts` fills in the `url` and `sha256` for each release. The formula goes in the tap repo `LukeHawkins/homebrew-tap` (`Formula/portyx.rb`).
 - Release: `.github/workflows/release.yml` runs only on a `v*` tag. It has 2 jobs. Every action is pinned to a commit SHA, and the workflow default permission is none. Job `build` runs on `macos-14` with read-only permission. It runs typecheck and tests, builds with `PORTYX_VERSION` from the tag, and signs. With the secrets `MACOS_CERT_P12_BASE64`, `MACOS_CERT_PASSWORD` and `MACOS_SIGN_IDENTITY` it signs with that identity (hardened runtime, `packaging/macos/entitlements.plist`). Without them it signs ad-hoc. Then it smoke-tests the binary, creates `portyx-<version>-darwin-arm64.tar.gz`, prints the `url` and `sha256` for the formula in the job summary, and uploads the tarball as an artifact. Job `release` runs on `ubuntu-latest` with `contents: write`, downloads that artifact and attaches it to the GitHub release. The version is 0.1.0 in the root `package.json`.
-- Release steps: tag `vX.Y.Z` and push the tag. Copy the `url` and `sha256` from the job summary into the tap formula. Push the tap.
+- Release steps: see "Release" below.
 - Brew service port or data folder for a preview (for example the cutover test on `:5051`): set `DAEMON_PORT` and `PORTYX_CONFIG_DIR` in the service environment. Do not edit the formula.
 
 ### README note: Install with Homebrew (coming)
@@ -180,6 +180,22 @@ portyx doctor
 ```
 
 Then set Safari > Settings > General > Homepage to `http://localhost:5050`. Apple silicon only. Customisation lives in `~/.config/portyx/`. Private data stays in `~/Library/Application Support/portyx/`. Update with `portyx update`.
+
+## Release
+
+Steps for the owner. The first release is `v0.1.0`.
+
+1. Make the repo `LukeHawkins/portyx` public on GitHub. The formula downloads the release asset without a login.
+2. Create the public repo `LukeHawkins/homebrew-tap` on GitHub. Clone it to your Mac.
+3. Make sure `main` holds the commit to release. Push the tag: `git tag v0.1.0 && git push origin v0.1.0`.
+4. Wait for the `release` workflow in GitHub Actions. It builds, signs ad-hoc, smoke-tests and attaches `portyx-0.1.0-darwin-arm64.tar.gz` to the release. Check that the release page shows the file.
+5. In the portyx repo, run `bun ops/update-formula.ts v0.1.0 --out ../homebrew-tap/Formula/portyx.rb`. The script downloads the asset and writes the formula with the new `url` and `sha256`. It does not overwrite a file unless you add `--force`.
+6. In the tap repo, commit `Formula/portyx.rb` and push.
+7. On a clean Apple silicon Mac, run `brew install lukehawkins/tap/portyx` and `brew services start portyx`. Open `http://localhost:5050`. Run `portyx doctor`.
+
+For a later release, change the version in the root `package.json`, push the new tag, and repeat steps 4 to 7 with `--force` in step 5. Users then run `portyx update`.
+
+An ad-hoc signature has no Developer ID. A Homebrew download has no quarantine flag, so macOS runs the binary. To sign with a Developer ID, set the 3 secrets `MACOS_CERT_P12_BASE64`, `MACOS_CERT_PASSWORD` and `MACOS_SIGN_IDENTITY` in the repo settings.
 
 ## Migration log
 

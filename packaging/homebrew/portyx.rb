@@ -2,7 +2,7 @@ class Portyx < Formula
   desc "New-tab dashboard for Safari backed by an always-on local daemon"
   homepage "https://github.com/LukeHawkins/portyx"
   url "https://github.com/LukeHawkins/portyx/releases/download/v0.1.0/portyx-0.1.0-darwin-arm64.tar.gz"
-  # set from the release job summary (placeholder until the first release is built)
+  # ops/update-formula.ts sets the url and the sha256 for each release
   sha256 "0000000000000000000000000000000000000000000000000000000000000000"
   license "MIT"
 
@@ -19,7 +19,8 @@ class Portyx < Formula
     keep_alive true
     log_path var/"log/portyx.log"
     error_log_path var/"log/portyx.log"
-    environment_variables PATH: std_service_path_env
+    # The daemon runs media-control (Homebrew), lsof and sips (system).
+    environment_variables PATH: "#{HOMEBREW_PREFIX}/bin:#{HOMEBREW_PREFIX}/sbin:/usr/bin:/bin:/usr/sbin:/sbin"
   end
 
   def caveats

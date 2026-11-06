@@ -128,7 +128,7 @@ jobs:
           {
             echo "## portyx $VERSION"
             echo
-            echo "Paste into packaging/homebrew/portyx.rb:"
+            echo "Run: bun ops/update-formula.ts v${VERSION} --out <path>. It downloads the asset and prints the same values:"
             echo
             echo '```ruby'
             echo "url \"https://github.com/${GITHUB_REPOSITORY}/releases/download/v${VERSION}/${ASSET}\""
