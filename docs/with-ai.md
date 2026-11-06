@@ -99,6 +99,7 @@ Each is one `theme.css` file in [`examples/themes`](../examples/themes/README.md
 - `Make the clock much larger.` (The AI should use the [clock recipe](customise.md#make-the-clock-bigger).)
 - `Make a calm green theme. It must work in light and dark.`
 - `Increase the gap between tiles and the padding around the page.`
+- `Move the weather tile into the left rail.` ([Move a tile](customise.md#move-a-tile))
 - `Hide the weather tile and the Now Playing tile.` ([Hide a tile](customise.md#hide-a-tile))
 - `Show only the clock and the search bar.`
 - `Swap the left and right columns.` ([Move a tile](customise.md#move-a-tile))
@@ -120,7 +121,6 @@ Each is one `theme.css` file in [`examples/themes`](../examples/themes/README.md
 A Homebrew install has no source tree. For code changes, follow [Build from source](install-from-source.md), then tell your AI to open the clone and read [`AGENTS.md`](../AGENTS.md).
 
 - `Read AGENTS.md. Add a tile that shows the price of one coin. Copy the weather tile. Ask me before you add a new outside host.`
-- `Read AGENTS.md. Move the weather tile into the left rail.` (A source edit. See [Move a tile](customise.md#move-a-tile).)
 
 Your AI must run `bun run typecheck` and `bun run test` before it says "done".
 

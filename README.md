@@ -9,11 +9,11 @@
 <p align="center">
   <a href="LICENSE"><img alt="MIT licence" src="https://img.shields.io/badge/licence-MIT-2ea44f"></a>
   <img alt="macOS 13 or later, Apple silicon" src="https://img.shields.io/badge/macOS-13%2B%20%C2%B7%20Apple%20silicon-111111">
-  <a href="https://github.com/LukeHawkins/portyx/actions/workflows/ci.yml"><img alt="CI: typecheck and tests on every push" src="https://github.com/LukeHawkins/portyx/actions/workflows/ci.yml/badge.svg"></a>
+  <a href="https://github.com/LukeHawkins/portyx/actions/workflows/ci.yml"><img alt="CI: typecheck and tests on every push to main and every pull request" src="https://github.com/LukeHawkins/portyx/actions/workflows/ci.yml/badge.svg"></a>
   <a href="https://github.com/LukeHawkins/portyx/releases"><img alt="Latest release" src="https://img.shields.io/github/v/release/LukeHawkins/portyx?include_prereleases&amp;label=release"></a>
 </p>
 
-<p align="center"><sub><strong>Free</strong> and open source. Mac only. Safari only for the new tab. No account, no tracking. About 30 to 45 MB of memory and 0% CPU at idle. Install uses Terminal.</sub></p>
+<p align="center"><sub><strong>Free</strong> and open source. Mac only. Works in any browser. No account, no tracking. About 50 MB of memory and 0% CPU at idle. Install uses Terminal.</sub></p>
 
 <p align="center">
   <img src="docs/screenshots/hero.jpg" width="900" alt="The portyx dashboard in the dark theme: a large serif clock reading 09:41, a search bar, and glass tiles for to-dos, local servers, shortcuts, weather and now playing over a dark red and amber gradient">
@@ -24,17 +24,23 @@
 </p>
 
 <p align="center">
-  <img src="docs/screenshots/quiet.jpg" width="560" alt="portyx kept quiet: only the clock and the search bar on a dark gradient"><br>
+  <img src="docs/screenshots/quiet.jpg" width="560" alt="portyx kept quiet: only the greeting, the clock and the date on a dark gradient"><br>
   <sub>Want it calm? Hide any tile, or keep only the clock. A few lines of CSS. <a href="docs/customise.md#hide-a-tile">How</a>.</sub>
 </p>
 
-**A day with portyx.** You open a tab. You see the time, the weather, your to-dos from Reminders, the song that is playing, your usual sites one click away, and which dev servers are up. For Mac users who want a better start page, and developers who want their servers in view. You do not need to code.
+portyx is a free, open-source homepage for your Mac. Open a tab and you see the time, the weather, your to-dos from Reminders, the song that is playing, your usual sites, and which dev servers are up.
+
+- **Yours, completely.** The whole look is one CSS file, layout included. Tell your AI what you want, and the tab changes in about a second.
+- **Your Mac at a glance.** Every local dev server with one click to open it, plus Now Playing, Reminders and the weather.
+- **Light and local.** About 50 MB of memory and 0% CPU at idle. No account, no tracking.
+
+<sub>For Mac users who want a better homepage, and developers who want their servers in view. You do not need to code.</sub>
 
 ---
 
 ## portyx has no theme store. It has your AI.
 
-The look is one CSS file. The settings are one JSON file and a small API. A written guide tells your AI how each part works. You say what you want.
+The look is one CSS file, and that includes the layout at every screen size. The settings are one JSON file and a small API. A written guide tells your AI how each part works. You say what you want.
 
 Give this to Claude Code, Codex, Cursor, Gemini CLI or any agent that can write files:
 
@@ -102,7 +108,15 @@ More prompts, the undo steps and a safe way to test: [Customise with your AI](do
 
 ---
 
-## Why portyx
+## Why I made it
+
+I wanted a homepage I could shape completely. Start pages give you a theme store and a few switches. I wanted to describe the look in my head and get exactly that. So portyx keeps its whole look in one CSS file, with a guide your AI can read. Every theme in this README was written by an AI from a short prompt.
+
+I am also a front-end developer, and I always have a few dev servers running. I wanted every local port in one place, one click from each. That is where the name comes from: ports. You do not have to use it. Hide the Localhost tile, and portyx is a calm homepage that is all yours.
+
+I also wired in two AI tools, an assistant and a meeting-notes helper, that run on my Claude Code subscription through [claude-code-proxy](https://github.com/i-am-logger/claude-code-proxy), a separate project by i-am-logger. That part is optional and off by default. portyx works fully without it, and the tools can use any OpenAI-compatible endpoint instead. See [AI tools](docs/ai-backend.md).
+
+## How it compares
 
 - **Not a start-page extension.** An extension lives inside the browser and cannot see your Mac. portyx sees your ports, your music and your Reminders, and it opens Mac apps.
 - **Not Raycast.** Raycast waits for a hotkey. portyx is already there in every new tab, with no keystroke. Use both.
@@ -129,11 +143,11 @@ brew services start portyx
 
 Open <http://localhost:5050>. A short welcome card asks for your name, your city and a background. That is it. It takes about 2 minutes. The formula, from the tap [`LukeHawkins/homebrew-tap`](https://github.com/LukeHawkins/homebrew-tap), installs the prebuilt, checksummed [release](https://github.com/LukeHawkins/portyx/releases) binary. Nothing builds on your Mac.
 
-**5. Make it your new tab (Safari).** Safari > **Settings** > **General**. Set **Homepage** to `http://localhost:5050`, and set **New windows open with** and **New tabs open with** to **Homepage**. Press ⌘T. Run `portyx doctor` to check the setup. It changes nothing.
+**5. Make it your homepage.** In Safari: **Settings** > **General**. Set **Homepage** to `http://localhost:5050`, and set **New windows open with** and **New tabs open with** to **Homepage**. Press ⌘T. Run `portyx doctor` to check the setup. It changes nothing.
 
-**Other browsers:** use `http://localhost:5050` as the homepage or startup page ([steps](docs/install.md#other-browsers)). A new tab there stays the browser's own.
+**Chrome, Edge, Brave, Firefox or Arc:** set `http://localhost:5050` as the homepage or startup page ([steps](docs/install.md#other-browsers)). Safari is the one browser that can also open it in every new tab.
 
-**What it installs.** The `portyx` program, `media-control` (for Now Playing), and one small background program that macOS starts at login (a launchd agent, `homebrew.mxcl.portyx`). It uses port 5050 on your Mac only. Your data is in `~/Library/Application Support/portyx`, and the log is `$(brew --prefix)/var/log/portyx.log`. macOS asks once if portyx may control Reminders. Only the Homebrew installer asks for your password; portyx itself needs none. A managed Mac may block Homebrew or a third-party tap: ask your admin ([details](docs/install.md#what-it-installs)).
+**What it installs.** The `portyx` program, `media-control` (for Now Playing), and one small background program that macOS starts at login (a launchd agent, `homebrew.mxcl.portyx`). It uses port 5050 on your Mac only. Your data is in `~/Library/Application Support/portyx`, and the log is `$(brew --prefix)/var/log/portyx.log`. macOS asks if portyx may control Reminders, after the install and again after an update. Only the Homebrew installer asks for your password; portyx itself needs none. A managed Mac may block Homebrew or a third-party tap: ask your admin ([details](docs/install.md#what-it-installs)).
 
 **Remove it:**
 
@@ -141,14 +155,14 @@ Open <http://localhost:5050>. A short welcome card asks for your name, your city
 brew services stop portyx && brew uninstall portyx
 ```
 
-Your data stays. To delete it too, remove `~/Library/Application Support/portyx` and `~/.config/portyx`.
+Your data stays. To delete it too, remove `~/Library/Application Support/portyx`, `~/.config/portyx`, `~/Library/Caches/portyx` and the log `$(brew --prefix)/var/log/portyx.log`.
 
 ---
 
 ## What it shows
 
 - **Shortcuts, Quick Launch and Search.** Open a site or a Mac app in one click. Search finds shortcuts and running servers, with typos and initials. History stays on your Mac and you can turn it off.
-- **Now Playing.** Artwork, play, pause and skip. It reads what macOS reports as Now Playing, through `media-control`: Apple Music, browser media and more. It can show the last app's track for a moment when the playing app changes.
+- **Now Playing.** Artwork, play, pause and skip. It reads what macOS reports as Now Playing, through `media-control`: Apple Music, browser media and more. When the playing app changes, it can show the last app's track until you reload the tab.
 - **To-dos and weather.** To-dos sync with Apple Reminders, so they show on your iPhone too. Weather comes from Open-Meteo, no API key.
 - **Backup and keyboard.** Pick a folder, for example in iCloud Drive, and portyx saves your setup there after each change. Every control is on the Tab key, in an order you set.
 
@@ -174,26 +188,25 @@ Your data stays. To delete it too, remove `~/Library/Application Support/portyx`
 ## Honest limits
 
 - **Mac only, and Apple silicon only.** portyx reads ports, music and Reminders with macOS tools. There is no Intel build.
-- **You install it in Terminal.** There is no app to drag. If Homebrew is new to you, this is not easy yet.
+- **You install it in Terminal, with Homebrew.** Two lines, about 2 minutes. There is no app to drag.
 - **It is a web page, not a native app.** A small helper runs in the background and serves it. There is no global hotkey and no menu bar icon, and none is planned.
-- **Safari is the only browser with a new-tab path.** In other browsers, a new tab stays the browser's own. Use portyx as the homepage or startup page. portyx suggests no extension.
 - **Early preview.** Expect rough edges. There is no calendar tile.
 - **A theme can restyle, hide, reorder and move tiles.** A new tile needs the source code. [AGENTS.md](AGENTS.md) tells an AI every step.
 
 ## Privacy
 
-No account, no analytics, no telemetry, no update checks. Exactly what leaves your Mac: weather and city search go to Open-Meteo (coordinates rounded to 2 decimals). A location lookup by IP (`ipwho.is`) runs only if you switch it on. Icons and titles come from the site of each shortcut you add. AI tools use only an endpoint you set up yourself: portyx has no AI inside, and the AI that customises it is your own tool, under its own terms. Details: [Privacy](docs/privacy.md).
+No account, no analytics, no telemetry, no update checks. Exactly what leaves your Mac: weather and city search go to Open-Meteo (coordinates rounded to 2 decimals). A location lookup by IP (`ipwho.is`) runs only when you click Detect my location (one request), or at each start if you switch on auto-update. Icons and titles come from the site of each shortcut you add, a CDN that site names, or an icon address you set. AI tools use only an endpoint you set up yourself: portyx has no AI inside, and the AI that customises it is your own tool, under its own terms. Details: [Privacy](docs/privacy.md).
 
 ## Contributing
 
 ```text
-Safari -> http://localhost:5050 -> daemon (Bun + Hono, one binary)
+Your browser -> http://localhost:5050 -> daemon (Bun + Hono, one binary)
                                     |- macOS: lsof, open, osascript (Reminders), media-control
                                     '- outside: Open-Meteo (weather), site icons,
                                        opt-in ipwho.is, optional AI endpoint
 ```
 
-Fork, then `bun install`, `bun run dev` (live reload at `http://localhost:37293`), and `bun run typecheck && bun run test`. CI runs the same two checks on every push. Made with Bun, TypeScript, React, Vite, Tailwind and Hono. [Contributing guide](docs/contributing.md). Found a bug? [Open an issue](https://github.com/LukeHawkins/portyx/issues).
+Fork, then `bun install`, `bun run dev` (live reload at `http://localhost:37293`), and `bun run typecheck && bun run test`. CI runs the same two checks on every push to main and every pull request. Made with Bun, TypeScript, React, Vite, Tailwind and Hono. [Contributing guide](docs/contributing.md). Found a bug? [Open an issue](https://github.com/LukeHawkins/portyx/issues).
 
 ## Docs
 

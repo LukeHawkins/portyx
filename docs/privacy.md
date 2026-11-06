@@ -10,8 +10,8 @@ portyx runs on your Mac. It has no account, no analytics, no telemetry and no up
 |---|---|---|
 | Weather | Open-Meteo, with your coordinates rounded to 2 decimals | Every 15 minutes by default, while the daemon runs. Change it in Settings > Advanced > Intervals (minimum 60 seconds). |
 | Place search | Open-Meteo geocoding (`geocoding-api.open-meteo.com`), over HTTPS | Only when you press Search for a city. The query is 2 to 100 characters. |
-| IP auto-detect | `ipwho.is`, over HTTPS. That service sees your public IP address. | **Off by default.** Only after you click "Detect my location" in the welcome card, or switch on "Keep my location up to date from my IP address" in Settings > Weather Location. When on, it also runs once at each daemon start. |
-| Shortcut titles and icons | The shortcut's own site | When you add a shortcut. The daemon fetches the page and its favicon. It follows up to 3 redirects and never follows one to a private address on another origin. The browser loads no remote images. |
+| IP auto-detect | `ipwho.is`, over HTTPS. That service sees your public IP address. | **Off by default.** "Detect my location" (welcome card or Settings) sends one request per click. Only "Keep my location up to date from my IP address" in Settings > Weather Location repeats it, once at each daemon start, and it stays off until you switch it on. |
+| Shortcut titles and icons | The shortcut's own site, a CDN it names, or an `iconUrl` you set | When you add a shortcut. The daemon fetches the page and its favicon. It follows up to 3 redirects and never follows one to a private address on another origin. The browser loads no remote images. |
 | AI requests | The endpoint you chose | Only if you connect an [AI backend](ai-backend.md). The opt-in Claude Code gateway passes your prompts to Anthropic. |
 
 Nothing else. The optional AI row sends nothing until you set it up yourself.

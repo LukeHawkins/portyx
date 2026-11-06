@@ -34,7 +34,8 @@
   background: oklch(0.93 0 0) !important;
 }
 
-.wallpaper-scrim {
+.wallpaper-scrim,
+:root.light .wallpaper-scrim {
   backdrop-filter: none;
   background: none;
 }

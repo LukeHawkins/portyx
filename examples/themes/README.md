@@ -1,6 +1,6 @@
 # Example themes
 
-Each theme is one `theme.css` file. Most themes look the same in the dark and the light mode. `forest` has a separate dark look and light look.
+Each theme is one `theme.css` file. Most themes look the same in the dark and the light mode. To keep one look in both modes, a theme writes both selectors for the scrim: `.wallpaper-scrim, :root.light .wallpaper-scrim`. The built-in light scrim is more specific than a plain `.wallpaper-scrim`. `forest` has a separate dark look and light look.
 
 | Theme | Look | Picture |
 |---|---|---|

@@ -37,7 +37,8 @@
     linear-gradient(160deg, oklch(0.9 0.035 235), oklch(0.78 0.06 250)) !important;
 }
 
-.wallpaper-scrim {
+.wallpaper-scrim,
+:root.light .wallpaper-scrim {
   backdrop-filter: none;
   background: radial-gradient(130% 110% at 50% 45%, transparent 60%, oklch(0.55 0.08 250 / 0.2));
 }

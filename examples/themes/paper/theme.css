@@ -38,7 +38,8 @@
 }
 
 /* No dark overlay: the page stays warm and light. */
-.wallpaper-scrim {
+.wallpaper-scrim,
+:root.light .wallpaper-scrim {
   backdrop-filter: none;
   background: radial-gradient(130% 110% at 50% 45%, transparent 60%, oklch(0.6 0.06 60 / 0.18));
 }

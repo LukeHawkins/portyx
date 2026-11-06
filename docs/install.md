@@ -38,7 +38,7 @@ The formula comes from the tap [`LukeHawkins/homebrew-tap`](https://github.com/L
 | Your look | `~/.config/portyx/` (made by you, or by the "Open folder" button) |
 | A log | `$(brew --prefix)/var/log/portyx.log` |
 
-One permission prompt: macOS asks once if portyx may control Reminders. It asks for no admin password, no Full Disk Access and no Accessibility access. On a managed Mac, Homebrew and a third-party tap may be blocked. Ask your admin. There is no installer package for MDM.
+One permission prompt: macOS asks if portyx may control Reminders. It can ask again after an update, because each release is a new build. It asks for no admin password, no Full Disk Access and no Accessibility access. On a managed Mac, Homebrew and a third-party tap may be blocked. Ask your admin. There is no installer package for MDM.
 
 ## Make it your Safari new tab
 
@@ -54,11 +54,11 @@ On the first visit a welcome card asks for your name, your city and a background
 
 ## Other browsers
 
-portyx is a web page at `http://localhost:5050`. Any browser can show it. Only Safari opens it in every new tab. portyx suggests no browser extension.
+portyx is a web page at `http://localhost:5050`, so any browser can use it as its homepage. Safari can also open it in every new tab.
 
-- **Chrome, Edge and Brave.** Open Settings, then **On startup**, then **Open a specific page**. Add `http://localhost:5050`. You can also show the Home button and set its page to the same address. A new tab in these browsers still shows the browser's own page. portyx cannot change that.
+- **Chrome, Edge and Brave.** Open Settings, then **On startup**, then **Open a specific page**. Add `http://localhost:5050`. You can also show the Home button and set its page to the same address. A new tab there still shows the browser's own page.
 - **Firefox.** Open Settings, then **Home**. Set **Homepage and new windows** to **Custom URLs** and enter the address. A new tab still shows Firefox Home.
-- **Arc.** Not tested. Open the address and keep it as a pinned tab.
+- **Arc.** Pin `http://localhost:5050` as a tab.
 
 Menu names change between browser versions. If a step does not match, search your browser's help for "set startup page".
 
@@ -97,6 +97,8 @@ To delete your data too, remove these folders:
 
 - `~/Library/Application Support/portyx/` (shortcuts, settings, to-dos, history)
 - `~/.config/portyx/` (your `theme.css`)
+- `~/Library/Caches/portyx/` (the cache)
+- `$(brew --prefix)/var/log/portyx.log` (the log file)
 
 Your backup folder is never touched. Set your Safari homepage back.
 
@@ -107,6 +109,8 @@ Your backup folder is never touched. Set your Safari homepage back.
 | Log | `$(brew --prefix)/var/log/portyx.log` |
 | Your data | `~/Library/Application Support/portyx/` |
 | Your theme | `~/.config/portyx/theme.css` |
+
+The log grows slowly and nothing rotates it. To empty it: `: > "$(brew --prefix)/var/log/portyx.log"`.
 
 ## Other ways to install
 

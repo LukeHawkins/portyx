@@ -38,7 +38,7 @@ Common jobs, each with a tested recipe:
 
 - `config.json` does not exist until portyx first saves something (the welcome card or any change in Settings saves it). Until then portyx uses its defaults. To get a starting file, run this once. Run it only if the file does not exist, because it replaces the file:
   `mkdir -p ~/Library/Application\ Support/portyx && curl -s http://127.0.0.1:5050/api/config > ~/Library/Application\ Support/portyx/config.json`
-- portyx never creates the rice folder by itself. Run `mkdir -p ~/.config/portyx` to make it.
+- portyx never creates the rice folder by itself. Run `mkdir -p ~/.config/portyx` to make it, or click Settings > Background > Open folder, which makes it.
 - Settings > Background > Open folder opens it in Finder.
 - To open the data folder, run `open ~/Library/Application\ Support/portyx`.
 - Never edit `ai-token` by hand and never put it in a repo. Use Settings > Advanced > AI backend.
@@ -106,6 +106,8 @@ JSON has no comments. The table after the example explains every field.
 }
 ```
 
+The `intervals.nowPlaying` key is kept for compatibility. It has no effect.
+
 **`services[]`** (a pinned local web server)
 
 | Field | Required | Valid values |
@@ -148,12 +150,12 @@ JSON has no comments. The table after the example explains every field.
 | `background.color` | `"#rrggbb"` | `"#0b0d12"` |
 | `wallpapersDir` | `null`, or an absolute folder path (same rule as `backupDir`) | `null` |
 | `wallpaper` | `null`, or a file name inside `wallpapersDir`. It shows only when `background.mode` is `"image"`. | `null` |
-| `location` | `lat` from -90 to 90, `lon` from -180 to 180, `label` (non-empty text of at most 200 characters), `auto` | no city on a fresh install (empty label): the Weather tile asks for one. A file from an older install keeps London. |
+| `location` | `lat` from -90 to 90, `lon` from -180 to 180, `label` (text of at most 200 characters; an empty label means no city yet, the fresh-install default), `auto` | no city on a fresh install (empty label): the Weather tile asks for one. A file from an older install keeps London. |
 | `location.auto` | `true` looks up your place from your IP address (`ipwho.is`) at each daemon start. `false` keeps `lat` and `lon`. A `location` in the file with no `auto` counts as `false`. | `false` (opt-in) |
 | `intervals.services` | 1000 to 300000 (milliseconds) | 5000 |
-| `intervals.nowPlaying` | 1000 to 300000 (milliseconds) | 2000 |
+| `intervals.nowPlaying` | 1000 to 300000 (milliseconds). Kept for compatibility. It has no effect: Now Playing streams. | 2000 |
 | `intervals.weather` | 60000 to 21600000 (milliseconds) | 900000 (15 minutes) |
-| `gateway.baseUrl` | `""`, or an `http` or `https` address **without** `/v1`. `""` means `http://127.0.0.1:8787`. An import keeps the value on this Mac. A restore from your own backup folder restores it, and tells you to reconnect the AI token. | `""` |
+| `gateway.baseUrl` | `""`, or an `https` address, or an `http` address on this Mac only (`127.x`, `localhost`, `[::1]`). Write it **without** `/v1`. `""` means `http://127.0.0.1:8787`. The AI proxy refuses other plain `http` addresses. An import keeps the value on this Mac. A restore brings the value back only when it is empty or on this Mac. Otherwise the restore keeps this Mac's gateway and `restoreNotes` holds `gateway_not_restored`. | `""` |
 | `overlayOpacity` | A number from 0 to 2. It sets how dark the cover over the background is. | 1 |
 | `searchHistory` | `true` or `false`. `false` also deletes `history.json`. | `true` |
 | `onboarded` | `true` or `false`. `false` shows the first-run welcome card once. A file with no `onboarded` counts as `true`. | `false` on a fresh install |
@@ -199,7 +201,7 @@ Rules for every request:
 - A request that changes data must send `Content-Type: application/json`.
 - Send only the keys you want to change. Nested objects (`background`, `location`, `intervals`, `gateway`) merge field by field.
 - Import (`POST /api/config/import`) keeps this Mac's `gateway`, `backupDir` and `wallpapersDir`. A file cannot change them. Only a PATCH or an edit of `config.json` on this Mac can.
-- Restore (`POST /api/config/restore`) keeps this Mac's `backupDir` and `wallpapersDir`. It restores the `gateway` from your own backup folder. Backups never hold the AI token. When the restored gateway is not the default and no token is stored, the answer holds `restoreNotes: ["ai_token_not_restored"]`, and the dashboard tells you to reconnect the token in Settings > Advanced > AI backend.
+- Restore (`POST /api/config/restore`) keeps this Mac's `backupDir` and `wallpapersDir`. It restores the `gateway` from your own backup folder only when the restored gateway is empty or on this Mac (`127.x`, `localhost`, `[::1]`). Otherwise it keeps this Mac's gateway and the answer holds `restoreNotes: ["gateway_not_restored"]`. Backups never hold the AI token. When the restored gateway is not the default and no token is stored, the answer holds `restoreNotes: ["ai_token_not_restored"]`, and the dashboard tells you to reconnect the token in Settings > Advanced > AI backend.
 - Exports and backups hold shortcuts, services and settings. They do not hold to-dos. To-dos sync to Apple Reminders.
 - A bad value returns status 400 with `{ "error": "...", "code": "validation_failed" }`, and nothing changes. Text fields (names, categories, groups, labels, `displayName`) allow at most 200 characters.
 - The change shows in every open tab at once.
@@ -376,7 +378,7 @@ Tokens do not reach everything. Use these selectors for the rest. The theme file
 | Selector | What it is |
 |---|---|
 | `[data-background-mode]` | The full-page background. Its colour or gradient is an inline style, so a theme must use `background: ... !important` here. |
-| `.wallpaper-scrim` | The dark (or light) cover over the background. Replace its `background` to change it. |
+| `.wallpaper-scrim` | The dark (or light) cover over the background. Replace its `background` to change it. The built-in light mode rule is more specific, so write both selectors: `.wallpaper-scrim, :root.light .wallpaper-scrim { ... }`. |
 | `.glass` | Every tile. Change `box-shadow`, `border` or `backdrop-filter` here. |
 | `.clock-time`, `.clock-greeting` | The big clock and the greeting. |
 | `.search-bar` | The search form inside the clock card. A stable hook. Hide it with `display: none`. |
@@ -419,7 +421,7 @@ The tile that stays does not stretch by itself. Add the line for the tile you hi
 
 A hidden tile skips the Tab key, because a tile with `display: none` cannot take focus. It is hidden, not removed: it still loads its data, so the weather request still runs. Hiding the clock tile is not covered here.
 
-**A quiet page with only the clock.** This is the look in `docs/screenshots/quiet.jpg`: the clock and the date on the background, with no card, no search bar, no corner buttons and no tick marks. Put this in `theme.css`:
+**A quiet page with only the clock.** This is the look in `docs/screenshots/quiet.jpg`: the greeting, the clock and the date on the background, with no card, no search bar, no corner buttons and no tick marks. Put this in `theme.css`:
 
 ```css
 .tile-pinned, .tile-weather, .tile-now-playing,
@@ -559,4 +561,4 @@ Copy the weather tile. It has every part. Do these in order:
 
 Check your work with `bun run typecheck` and `bun run test`. [`AGENTS.md`](../AGENTS.md) has the rules an AI agent must follow.
 
-`portyx widget new` (a command that creates these files for you) is planned. It does not exist yet.
+The planned command `bun run widget:new <name>` (PLAN.md, Phase 18) will create these files for you. It is planned and does not exist yet.

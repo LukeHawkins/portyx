@@ -36,7 +36,8 @@
 }
 
 /* Scan lines over the whole page. */
-.wallpaper-scrim {
+.wallpaper-scrim,
+:root.light .wallpaper-scrim {
   backdrop-filter: none;
   background:
     repeating-linear-gradient(to bottom, transparent 0 2px, oklch(0 0 0 / 0.28) 2px 3px),

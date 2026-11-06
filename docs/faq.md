@@ -10,7 +10,7 @@
 
 **Who is it for?** Mac users who live in a browser and want a better start page, and developers who want their local servers on it. You need Terminal for the install. You do not need to code.
 
-**How much does it use?** About 30 to 45 MB of memory and 0% CPU when idle. The owner measured the daemon in November 2026. With no dashboard tab open, the daemon stops its scans.
+**How much does it use?** About 50 MB of memory and 0% CPU when idle. The owner measured the daemon in November 2026. With no dashboard tab open, the daemon stops its scans.
 
 **Which browsers work?** All of them, at `http://localhost:5050`. Safari opens it in every new tab through its homepage setting. Chrome, Edge, Brave and Firefox can open it as the startup page or homepage, but a new tab there stays the browser's own page. portyx suggests no extension. See [Other browsers](install.md#other-browsers).
 

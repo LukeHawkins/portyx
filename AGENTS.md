@@ -51,7 +51,7 @@ From source (only for code work): [`docs/install-from-source.md`](docs/install-f
 
 Only the user can do the Safari homepage settings and the Reminders permission prompt: tell them the steps.
 
-## Add a tile (copy the weather tile; every touch point; `portyx widget new` is planned and does not exist yet)
+## Add a tile (copy the weather tile; every touch point; `bun run widget:new <name>` is planned (PLAN.md, Phase 18) and does not exist yet)
 
 The same list, for a person without code skills, is in [`docs/customise.md`](docs/customise.md), section "Widgets". Work in a clone, never in the installed binary.
 
@@ -73,6 +73,6 @@ The same list, for a person without code skills, is in [`docs/customise.md`](doc
 - **Add or change a user-visible outside request:** list it in [`docs/privacy.md`](docs/privacy.md), section "What leaves your Mac", and in `SECURITY.md`. The IP lookup (`ipwho.is`) is opt-in: never turn it on by default (`LOCATION_AUTO_DEFAULT` in `geo-detect.ts` is `false`). Round stored coordinates to 2 decimals.
 - **Text fields have a cap:** names, categories, groups, labels and the display name allow 200 characters (`TEXT_MAX`).
 - **Live edits of `config.json`** are validated with the import rules (`validateLiveConfig`), at runtime and at daemon start. An edit is all-or-nothing: an invalid edit keeps the running config, raises the `config_edit_ignored` warning, and the next write moves the file aside as `config.json.rejected-<time>`. A new setting needs its check in `validateSettingsPatch` and its key in `SETTINGS_KEYS`, or a live edit and an import drop it.
-- **Restore and import:** both keep this Mac's `backupDir` and `wallpapersDir`. An import keeps the `gateway` too. A restore brings back the `gateway` of the user's own backup and returns `restoreNotes` (`RestoreNote`, `RestoreResponse` in `packages/shared/src/backup.ts`). To-dos are not in exports or backups.
+- **Restore and import:** both keep this Mac's `backupDir` and `wallpapersDir`. An import keeps the `gateway` too. A restore brings back the `gateway` of the user's own backup only when it is empty or on this Mac (`127.x`, `localhost`, `[::1]`). Otherwise it keeps this Mac's gateway and `restoreNotes` holds `gateway_not_restored`. A restore returns `restoreNotes` (`RestoreNote`, `RestoreResponse` in `packages/shared/src/backup.ts`). To-dos are not in exports or backups.
 - **Install script check:** `bash ops/install.sh --dry-run` shows what the installer would do and changes nothing. `bash ops/uninstall.sh --dry-run` does the same for removal.
 

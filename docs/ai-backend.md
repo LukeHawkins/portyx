@@ -7,7 +7,7 @@ This is not the same as [customising portyx with your AI](with-ai.md). That need
 ## Connect
 
 1. Open Settings > Advanced > AI backend.
-2. **Base URL:** enter the address without `/v1`, for example `http://localhost:8787`. portyx adds `/v1/chat/completions` itself. Leave it empty to use `http://127.0.0.1:8787`.
+2. **Base URL:** enter the address without `/v1`, for example `http://localhost:8787`. Use `https`, or `http` on this Mac only. portyx adds `/v1/chat/completions` itself. Leave it empty to use `http://127.0.0.1:8787`.
 3. **Token:** paste it in the Token field and click Save. The field is write-only. The line under it says "Connected: a token is stored". **Remove token** deletes it.
 4. **Add a shortcut for a tool.** In the Shortcuts tile, click **Add a shortcut**. Set the kind to **Tool**. Choose "AI Assistant" or "Meeting Notes". Save.
 
