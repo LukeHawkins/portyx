@@ -185,15 +185,22 @@ Then set Safari > Settings > General > Homepage to `http://localhost:5050`. Appl
 
 Steps for the owner. The first release is `v0.1.0`.
 
+One-time setup: add the repo secret `HOMEBREW_TAP_TOKEN` in the portyx repo settings. Use a fine-grained token with Contents read and write on `LukeHawkins/homebrew-tap` only. The turbofig token works if it has that scope.
+
 1. Make the repo `LukeHawkins/portyx` public on GitHub. The formula downloads the release asset without a login.
-2. Create the public repo `LukeHawkins/homebrew-tap` on GitHub. Clone it to your Mac.
-3. Make sure `main` holds the commit to release. Push the tag: `git tag v0.1.0 && git push origin v0.1.0`.
+2. The public tap `LukeHawkins/homebrew-tap` already exists (it holds turbofig). Clone it next to the portyx repo: `cd ~/Development && git clone git@github.com:LukeHawkins/homebrew-tap.git`. Step 5 writes to `../homebrew-tap`.
+3. Commit and push everything first, so the tag holds the README and docs you want on the release page. Then push the tag: `git tag v0.1.0 && git push origin v0.1.0`. The tag sets the version; the workflow stops if it does not match `version` in the root `package.json`.
 4. Wait for the `release` workflow in GitHub Actions. It builds, signs ad-hoc, smoke-tests and attaches `portyx-0.1.0-darwin-arm64.tar.gz` to the release. Check that the release page shows the file.
-5. In the portyx repo, run `bun ops/update-formula.ts v0.1.0 --out ../homebrew-tap/Formula/portyx.rb`. The script downloads the asset and writes the formula with the new `url` and `sha256`. It does not overwrite a file unless you add `--force`.
-6. In the tap repo, commit `Formula/portyx.rb` and push.
+5. The `publish-formula` job runs after the release is published. It renders the formula from the exact tarball the workflow built, writes only `Formula/portyx.rb` in `LukeHawkins/homebrew-tap`, commits "portyx 0.1.0" and pushes. It skips with a notice if the secret from the one-time setup is not set. The release still succeeds.
+6. Check that the tap shows the new commit. If the job skipped, use the manual fallback below.
 7. On a clean Apple silicon Mac, run `brew install lukehawkins/tap/portyx` and `brew services start portyx`. Open `http://localhost:5050`. Run `portyx doctor`.
 
-For a later release, change the version in the root `package.json`, push the new tag, and repeat steps 4 to 7 with `--force` in step 5. Users then run `portyx update`.
+For a later release, change the version in the root `package.json`, commit, push the matching tag, and repeat steps 4 to 6. Then run `portyx update` on the test Mac, the way users upgrade.
+
+Manual fallback for steps 5 and 6, when the secret is not set:
+
+1. In the portyx repo, run `bun ops/update-formula.ts v0.1.0 --out ../homebrew-tap/Formula/portyx.rb`. The script downloads the asset and writes the formula with the new `url` and `sha256`. It does not overwrite a file unless you add `--force`. Add `--force` for a later release.
+2. In the tap repo, commit `Formula/portyx.rb` and push.
 
 An ad-hoc signature has no Developer ID. A Homebrew download has no quarantine flag, so macOS runs the binary. To sign with a Developer ID, set the 3 secrets `MACOS_CERT_P12_BASE64`, `MACOS_CERT_PASSWORD` and `MACOS_SIGN_IDENTITY` in the repo settings.
 

@@ -20,7 +20,7 @@ class Portyx < Formula
     log_path var/"log/portyx.log"
     error_log_path var/"log/portyx.log"
     # The daemon runs media-control (Homebrew), lsof and sips (system).
-    environment_variables PATH: "#{HOMEBREW_PREFIX}/bin:#{HOMEBREW_PREFIX}/sbin:/usr/bin:/bin:/usr/sbin:/sbin"
+    environment_variables PATH: std_service_path_env
   end
 
   def caveats
