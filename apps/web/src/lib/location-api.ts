@@ -33,7 +33,7 @@ export function saveLocation(place: LocationSearchResult): Promise<PortyxConfig>
   });
 }
 
-/** Run the IP lookup once. The daemon saves the location it finds. */
+/** Run the IP lookup once. The daemon saves the location it finds, with auto-detect left off. */
 export function detectMyLocation(): Promise<PortyxConfig> {
   return detectLocation();
 }

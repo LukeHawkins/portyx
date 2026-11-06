@@ -304,3 +304,23 @@ test("a write that makes the config larger than 1 MiB returns 413 config_too_lar
   expect(((await res.json()) as { code: string }).code).toBe("config_too_large");
   expect((await store.read()).settings.displayName).not.toBe("x".repeat(150));
 });
+
+test("Detect my location runs one IP lookup and leaves auto-detect off", async () => {
+  const { app } = build(await freshDir());
+  const realFetch = globalThis.fetch;
+  let lookups = 0;
+  globalThis.fetch = (async () => {
+    lookups++;
+    return Response.json({ success: true, city: "Lisbon", latitude: 38.7223, longitude: -9.1393 });
+  }) as unknown as typeof fetch;
+  try {
+    const res = await send(app, "POST", "/api/config/detect-location", {});
+    expect(res.status).toBe(200);
+    const location = ((await res.json()) as PortyxConfig).settings.location;
+    expect(location.label).toBe("Lisbon");
+    expect(location.auto).toBe(false);
+    expect(lookups).toBe(1);
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+});

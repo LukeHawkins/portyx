@@ -215,7 +215,9 @@ export function configRoutes(
       if (!location) {
         return c.json({ error: "could not detect location from IP", code: "detect_failed" }, 503);
       }
-      const config = await store.patchSettings({ location: { ...location, auto: true } });
+      // One lookup per click. It never turns on auto-detect, which would repeat the IP lookup
+      // at every daemon start (the welcome card and docs/privacy.md promise one request).
+      const config = await store.patchSettings({ location: { ...location, auto: false } });
       bus.publish({ type: "config", data: config });
       return c.json(config);
     });
