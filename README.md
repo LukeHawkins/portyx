@@ -152,7 +152,7 @@ Your browser -> localhost:5050 -> daemon (Bun + Hono, one binary)
 <table>
 <tr>
 <td width="42%" valign="top"><img src="docs/screenshots/localhost.jpg" alt="The Localhost tile: five servers online (web app on 3000, API on 4000, Storybook on 6006, docs on 8080, admin on 5173) and one pinned server offline (staging on 3999)"></td>
-<td valign="middle"><strong>Localhost.</strong> Every web server on your Mac, up or down, with no setup. portyx finds ports with <code>lsof</code> every 15 seconds and checks each with a TCP probe every few seconds, so a dead server shows <strong>offline</strong> at once. A click opens the server. A pinned server stays in the list when it is down. It shows web servers by default. "Show all ports" adds the rest, such as Postgres and Redis, at no extra cost: one scan already runs.</td>
+<td valign="middle"><strong>Localhost.</strong> Every web server on your Mac, up or down, with no setup. portyx finds ports with <code>lsof</code> every 15 seconds and checks each with a TCP probe every few seconds, so a dead server shows <strong>offline</strong> at once. Each one gets its name from its page title (for example Storybook), or else from the program behind the port. A click opens the server. A pinned server stays in the list when it is down. It shows web servers by default. "Show all ports" adds the rest, such as Postgres and Redis, at no extra cost: one scan already runs.</td>
 </tr>
 </table>
 
@@ -184,7 +184,9 @@ Open <http://localhost:5050>. A short welcome card asks for your name, your city
 **Remove it completely** (this also deletes your data, theme, cache and log):
 
 ```bash
-brew services stop portyx && brew uninstall portyx && rm -rf ~/Library/Application\ Support/portyx ~/.config/portyx ~/Library/Caches/portyx "$(brew --prefix)/var/log/portyx.log"
+brew services stop portyx && brew uninstall portyx && \
+  rm -rf ~/Library/Application\ Support/portyx ~/.config/portyx \
+         ~/Library/Caches/portyx "$(brew --prefix)/var/log/portyx.log"
 ```
 
 `brew services stop` also removes the launch agent file. macOS keeps the Reminders permission: remove it in System Settings > Privacy & Security > Automation. To keep your data, run only the first two commands.
@@ -194,7 +196,7 @@ brew services stop portyx && brew uninstall portyx && rm -rf ~/Library/Applicati
 <p align="center">
   <img src="docs/screenshots/wallpaper.jpg" width="900" alt="portyx over a misty mountain lake photograph taken from the user's own image folder, with the tiles in light glass">
   <br>
-  <sub><strong>portyx ships no wallpapers.</strong> You pick a folder of your own images in Settings > Background. It reads .jpg, .jpeg, .png, .webp and .heic, any number of them, and shrinks the one you pick to 2560 px on its long edge. One picture shows at a time and it does not rotate. <a href="docs/screenshots/CREDITS.md">Photo credit</a>.</sub>
+  <sub><strong>portyx ships no wallpapers.</strong> You pick a folder of your own images in Settings > Background. It reads .jpg, .jpeg, .png, .webp and .heic, any number of them, and shrinks the one you pick to 2560 px on its long edge. The photo fills the screen and is cropped to fit, so a portrait photo loses some top and bottom. One picture shows at a time and it does not rotate. <a href="docs/screenshots/CREDITS.md">Photo credit</a>.</sub>
 </p>
 
 <table>
