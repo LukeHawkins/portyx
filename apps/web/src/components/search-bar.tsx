@@ -212,7 +212,7 @@ export function SearchBar() {
 
   return (
     <div className="relative">
-      <form ref={formRef} onSubmit={onSubmit}>
+      <form ref={formRef} onSubmit={onSubmit} className="search-bar">
         <Search
           className="-translate-y-1/2 pointer-events-none absolute top-1/2 left-4 size-4 text-muted-foreground"
           aria-hidden

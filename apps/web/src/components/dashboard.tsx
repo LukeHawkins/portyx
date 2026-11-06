@@ -148,7 +148,7 @@ export function Dashboard({ onSettingsOpen }: { onSettingsOpen: () => void }) {
         <TileBoundary className="tile-clock" queryKey={["config"]} queryFn={fetchConfig}>
           <GlassCard {...tile(CLOCK, "tile-clock relative flex flex-col gap-6 p-8")}>
             <MemoClockSweep />
-            <div className="absolute top-4 right-4 z-10">
+            <div className="controls-strip absolute top-4 right-4 z-10">
               <ControlsStrip onSettingsOpen={onSettingsOpen} />
             </div>
             <MemoClockTile />
