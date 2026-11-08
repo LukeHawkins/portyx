@@ -77,12 +77,26 @@ function styleDocument(root: HTMLElement): void {
   rootStyle.minWidth = "0";
 }
 
-/** Report the content height of the root now and whenever it changes. */
+/**
+ * Report the content height of the root now and whenever it changes.
+ *
+ * A root with a child of `100vh` is as tall as the frame, so its height follows the height the page
+ * gave the frame, which follows the height reported here: a loop that would end at the page cap. A
+ * change of the root that matches a change of the frame height at the same time is that loop, not
+ * new content, so it is not reported. This reads `innerHeight` only when the observer fires.
+ */
 function watchHeight(root: HTMLElement): void {
   let last = -1;
+  let seen = -1;
+  let seenView = -1;
   const report = () => {
     const height = Math.ceil(root.getBoundingClientRect().height);
-    if (height === last) return;
+    const view = window.innerHeight;
+    const followsFrame =
+      seen >= 0 && view !== seenView && Math.abs(height - seen - (view - seenView)) <= 1;
+    seen = height;
+    seenView = view;
+    if (followsFrame || height === last) return;
     last = height;
     sendToHost({ type: "resize", height });
   };

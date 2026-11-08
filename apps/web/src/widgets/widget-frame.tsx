@@ -100,7 +100,7 @@ export function WidgetFrame({
         sandbox={WIDGET_FRAME_SANDBOX}
         title={title}
         referrerPolicy="no-referrer"
-        onLoad={() => bridge.current?.sendInit()}
+        onLoad={() => bridge.current?.loaded()}
         className={cn(
           "block w-full border-0 bg-transparent transition-opacity duration-150",
           fill ? "min-h-0 flex-1" : "flex-none",

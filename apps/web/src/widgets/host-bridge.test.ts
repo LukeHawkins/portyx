@@ -254,3 +254,52 @@ test("fetch: a quiet frame never reaches the limit (one request every 15 seconds
   expect(proxied).toBe(10);
   expect(results().some((m) => m.error === "rate_limited")).toBe(false);
 });
+
+// --- focus and ready rules ----------------------------------------------------
+
+test("open: a second click in the same frame opens again once the page got focus back", () => {
+  click();
+  fromFrame({ type: "open", url: "https://example.com/a" });
+  now += 2000;
+  window.dispatchEvent(new Event("focus"));
+  click();
+  fromFrame({ type: "open", url: "https://example.com/b" });
+  expect(opened).toEqual(["https://example.com/a", "https://example.com/b"]);
+});
+
+test("pointerdown on the page takes the focus off a focused frame", () => {
+  click();
+  const blur = spyOn(iframe, "blur").mockImplementation(() => undefined);
+  const target = document.createElement("div");
+  document.body.appendChild(target);
+  target.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+  expect(blur).toHaveBeenCalledTimes(1);
+  target.remove();
+});
+
+test("pointerdown on the frame itself keeps its focus, and with no focused frame nothing happens", () => {
+  click();
+  const blur = spyOn(iframe, "blur").mockImplementation(() => undefined);
+  iframe.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+  expect(blur).not.toHaveBeenCalled();
+  Object.defineProperty(document, "activeElement", {
+    configurable: true,
+    get: () => document.body,
+  });
+  document.body.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+  expect(blur).not.toHaveBeenCalled();
+});
+
+test("a new document still starts when an old document's ready used the flag", () => {
+  fromFrame({ type: "ready" });
+  expect(readies).toBe(1);
+  registered.newDocument();
+  fromFrame({ type: "ready" }); // the old document, late
+  expect(readies).toBe(2);
+  registered.loaded();
+  expect(sent.some((m) => m.type === "init")).toBe(true);
+  fromFrame({ type: "resize", height: 90 }); // the new document, whose ready was dropped
+  expect(readies).toBe(3);
+  fromFrame({ type: "resize", height: 91 });
+  expect(readies).toBe(3);
+});

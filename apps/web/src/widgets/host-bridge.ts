@@ -279,6 +279,12 @@ function onMessage(event: MessageEvent): void {
       }
       return;
     case "resize":
+      // A resize comes only from a runtime that got `init` for the loaded document. If an old
+      // document's `ready` used up the flag, this still marks the new document as started.
+      if (!entry.ready) {
+        entry.ready = true;
+        entry.frame.onReady();
+      }
       if (typeof message.height === "number" && Number.isFinite(message.height)) {
         applyResize(entry, Math.min(MAX_HEIGHT, Math.max(0, Math.ceil(message.height))));
       }
@@ -317,6 +323,29 @@ function queueTokens(): void {
   });
 }
 
+/** The user came back to the page: the next click in a frame is a new click. */
+function onPageFocus(): void {
+  for (const entry of entries) entry.opened = false;
+}
+
+/**
+ * A pointer press on the page that is not on a widget frame takes the focus off a focused frame.
+ * Then "the frame is the focused element" means the latest press was inside it, also when the page
+ * handler stops the focus change (`preventDefault` on `mousedown`). One cheap check per press.
+ */
+function onPagePointerDown(event: Event): void {
+  const active = document.activeElement;
+  if (!(active instanceof HTMLIFrameElement)) return;
+  for (const entry of entries) {
+    if (entry.frame.iframe !== active) continue;
+    if (event.target !== active) {
+      active.blur();
+      entry.opened = false;
+    }
+    return;
+  }
+}
+
 function onStylesheetLoad(event: Event): void {
   if (event.target instanceof HTMLLinkElement) queueTokens();
 }
@@ -325,6 +354,8 @@ function listen(): void {
   window.addEventListener("message", onMessage);
   document.addEventListener("visibilitychange", pushVisibility);
   document.addEventListener("load", onStylesheetLoad, true);
+  window.addEventListener("focus", onPageFocus);
+  document.addEventListener("pointerdown", onPagePointerDown, true);
   lastTokens = JSON.stringify(readTheme());
   observer = new MutationObserver(queueTokens);
   observer.observe(document.documentElement, {
@@ -343,6 +374,8 @@ function unlisten(): void {
   window.removeEventListener("message", onMessage);
   document.removeEventListener("visibilitychange", pushVisibility);
   document.removeEventListener("load", onStylesheetLoad, true);
+  window.removeEventListener("focus", onPageFocus);
+  document.removeEventListener("pointerdown", onPagePointerDown, true);
   observer?.disconnect();
   observer = null;
 }
@@ -353,6 +386,8 @@ function unlisten(): void {
  */
 export function registerFrame(frame: HostFrame): {
   sendInit: () => void;
+  /** The frame element fired `load`: send `init`, and let the loaded document's `ready` count. */
+  loaded: () => void;
   newDocument: () => void;
   unregister: () => void;
 } {
@@ -372,6 +407,11 @@ export function registerFrame(frame: HostFrame): {
   entries.add(entry);
   return {
     sendInit: () => sendInit(entry),
+    loaded: () => {
+      entry.ready = false;
+      entry.opened = false;
+      sendInit(entry);
+    },
     /** The frame loads a new document: its `ready` counts again. */
     newDocument: () => {
       entry.ready = false;

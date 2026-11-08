@@ -73,7 +73,10 @@ const onParent = (event: MessageEvent) => {
 };
 
 /** A fresh frame window with the runtime loaded, and the widget set as `__portyxWidget`. */
-async function frame(widget?: (kit: Record<string, never>) => unknown): Promise<Frame> {
+async function frame(
+  widget?: (kit: Record<string, never>) => unknown,
+  beforeRun?: (win: Frame["win"]) => void,
+): Promise<Frame> {
   window.addEventListener("message", onParent);
   const el = document.createElement("iframe");
   document.body.appendChild(el);
@@ -82,6 +85,7 @@ async function frame(widget?: (kit: Record<string, never>) => unknown): Promise<
   // Late messages of the frame before are gone by now: count only what this frame posts.
   posted = [];
   const win = el.contentWindow as unknown as Frame["win"];
+  beforeRun?.(win);
   win.eval(code);
   if (widget) win.__portyxWidget = widget(win[WIDGET_KIT_GLOBAL] as Record<string, never>);
   return {
@@ -152,7 +156,10 @@ test("the guards run in the runtime, before the widget script: no WebRTC, no blo
   win.document.head.innerHTML = '<link rel="preconnect" href="https://a.invalid/">';
   win.eval(code);
   expect(typeof win.RTCPeerConnection).toBe("undefined");
-  expect(win.document.querySelectorAll("link")).toHaveLength(0);
+  // Removed, or (when an earlier runtime in this test DOM already cleaned the markup) blank.
+  for (const link of win.document.querySelectorAll("link")) {
+    expect(link.getAttribute("rel") ?? "").toBe("");
+  }
   const link = win.document.createElement("link");
   link.rel = "dns-prefetch";
   expect(link.getAttribute("rel") ?? "").toBe("");
@@ -305,4 +312,48 @@ test("an error from the widget file while it loaded is shown instead of a vague 
   f.send(init());
   await tick();
   expect(f.html()).toContain("The widget could not load: ReferenceError: nope is not defined");
+});
+
+test("a root that follows the frame height (a 100vh child) is not reported again and again", async () => {
+  let observe: (() => void) | null = null;
+  let frameHeight = 100;
+  let restore: (() => DOMRect) | null = null;
+  const f = await frame(
+    (k) => {
+      const kit = k as unknown as Kit;
+      return () => kit.jsx("p", { children: "x" });
+    },
+    (win) => {
+      // The test DOM has no layout: the frame is 100 high, and the root is 40 above the frame.
+      Object.defineProperty(win, "innerHeight", { configurable: true, get: () => frameHeight });
+      win.ResizeObserver = class {
+        constructor(callback: () => void) {
+          observe = callback;
+        }
+        observe() {}
+        disconnect() {}
+        unobserve() {}
+      } as unknown as typeof ResizeObserver;
+      // The test DOM may share this prototype with the page: it is put back at the end.
+      const proto = (win.HTMLElement as unknown as typeof HTMLElement).prototype;
+      restore = proto.getBoundingClientRect;
+      proto.getBoundingClientRect = function (this: HTMLElement) {
+        return { height: this.id === "root" ? frameHeight + 40 : 0 } as DOMRect;
+      };
+    },
+  );
+  f.send(init());
+  for (let i = 0; i < 20 && !observe; i++) await tick();
+  const sizes = () => f.posted.filter((m) => m.type === "resize").map((m) => m.height);
+  for (let i = 0; i < 20 && sizes().length === 0; i++) await tick();
+  expect(sizes()).toEqual([140]);
+  // The page grows the frame to the reported height: the root follows it. No new report.
+  for (let round = 0; round < 5; round++) {
+    frameHeight += 40;
+    (observe as (() => void) | null)?.();
+  }
+  await tick();
+  await tick();
+  if (restore) HTMLElement.prototype.getBoundingClientRect = restore;
+  expect(sizes()).toEqual([140]);
 });
