@@ -30,7 +30,7 @@ Nothing else. The widget row and the AI row send nothing until you set them up y
 - **Wallpaper files:** the daemon serves only image files directly inside the folder you chose. A name with a path in it is refused. A symlink must point inside that folder.
 - **Input checks:** a shortcut opens only `http` and `https` addresses or an app name, through `open` with a fixed argument list and no shell. Reminders text goes to `osascript` as data, never as code.
 - **The AI token never reaches the browser.** The daemon adds it to the request. It is not in `config.json`, exports, backups or logs.
-- **Widgets are your own code.** A widget reads outside data only through the daemon proxy, and only from the hosts in its manifest, over HTTPS, at public addresses. A widget that arrives with an import or a restore starts off, and an imported theme waits until you accept it. A switched-on widget runs in the page with full page power: add only widgets that you trust. See [What an enabled widget can do](../SECURITY.md#what-an-enabled-widget-can-do).
+- **Widgets are your own code.** A widget reads outside data only through the daemon proxy, and only from the hosts in its manifest, over HTTPS, at public addresses. A widget that arrives with an import or a restore starts off, and an imported theme waits until you accept it. A widget runs in its own sandboxed frame: it cannot touch the page, your settings or the portyx API, and it cannot load remote images. Add only widgets that you trust. See [What a widget can and cannot do](../SECURITY.md#what-a-widget-can-and-cannot-do).
 - **No password.** Programs that already run on your Mac as you can call the API, like any local tool.
 
 The full list, with the known limits, is in [`SECURITY.md`](../SECURITY.md).

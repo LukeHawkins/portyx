@@ -26,15 +26,19 @@
 
 **Can I add my own tile, or replace one?** Yes. A tile is called a widget. Ask your AI: "Make me a tile that shows the Bitcoin price." It writes one folder in `~/.config/portyx/widgets/`, and the tile shows at once. A widget can also replace any built-in tile, the clock face included. You need no clone, no Bun and no Homebrew change. See [Widgets](customise.md#4-widgets) and the [examples](../examples/widgets/README.md).
 
-**Is a widget safe?** A widget is your own code, so treat it like any program you run. When it is on, it runs in the dashboard page with full page power. It can call every portyx API route and change what the page shows. Add only widgets that you wrote or trust, and read a widget before you turn it on. These limits protect you:
+**Is a widget safe?** A widget is your own code, so treat it like any program you run. Each widget runs in its own sandboxed frame, not in the dashboard page. A widget cannot touch the page, your settings, the portyx API, the storage or other widgets. It has no network of its own. It can read data only through the portyx proxy, from the hosts that its `widget.json` lists. It can ask the page to open a link in a new tab, on your click.
+
+The sandbox has limits. A widget can still use CPU and draw misleading text inside its own tile. It can send data to a host that it lists. Add only widgets that you wrote or trust, and read a widget before you turn it on. These steps protect you:
 - A widget that arrives with an import or a restore starts off. You turn it on in Settings > Widgets.
 - An imported theme waits until you click **Use**.
-- The portyx proxy reads only the hosts that the widget lists in `widget.json`. It reads HTTPS only, public addresses only, and sends no cookie.
+- The portyx proxy reads only the hosts that the widget lists. It reads HTTPS only, public addresses only, and sends no cookie.
 - The daemon never runs widget code. It only compiles the file.
 
-The proxy limits what a widget reads. It does not limit what the code does in the page. Never put a key or a secret in a widget: it travels in exports and backups. The full list is in [`SECURITY.md`](../SECURITY.md#what-an-enabled-widget-can-do).
+Never put a key or a secret in a widget: it travels in exports and backups. The full model is in [`SECURITY.md`](../SECURITY.md#what-a-widget-can-and-cannot-do).
 
-**Can a widget break my homepage?** A widget with an error shows a small error card ("This widget has a problem.") in its own tile. The rest of the dashboard keeps working. Save the fixed file and the tile recovers. A widget that replaces the clock keeps the search bar and the Settings button, so it cannot lock you out. A widget is code, so one that loops forever can slow or freeze the tab, and one that draws over the page can hide parts of it. To fix that, delete its folder in `~/.config/portyx/widgets/`, or switch it off in Settings > Widgets. A tile that does not load, or a theme that hides something, never changes your data: delete `theme.css` or the widget folder to go back.
+**Can a widget show a photo of the day, or rotate pictures?** Not from the web today. The sandbox blocks remote images, so a widget cannot load a picture from a web address. A widget can draw inline SVG or use a `data:` image that is inside its own file.
+
+**Can a widget break my homepage?** A widget with an error shows a small error card ("This widget has a problem.") in its own tile. The rest of the dashboard keeps working. Save the fixed file and the tile recovers. A widget that replaces the clock keeps the search bar and the Settings button, so it cannot lock you out. A widget is code, so one that loops forever can still slow your browser tab. It cannot draw outside its own tile. To fix that, delete its folder in `~/.config/portyx/widgets/`, or switch it off in Settings > Widgets. A tile that does not load, or a theme that hides something, never changes your data: delete `theme.css` or the widget folder to go back.
 
 **Does the Localhost tile show Postgres or Redis?** Not by default. It shows ports that answer HTTP, and any port you pin. "Show all ports" in the tile lists the rest. Clicking a server opens it.
 
@@ -67,6 +71,8 @@ The proxy limits what a widget reads. It does not limit what the code does in th
 | A widget tile says "This widget has a problem." | Read the reason under it. Run `portyx check` for the same error with the file. Save the fixed file and the tile recovers. |
 | A widget does not show | Look in Settings > Widgets. The switch may be off. A widget from an import or a restore starts off. |
 | `portyx check` reports a forbidden import | A widget may import only `react`, `react/jsx-runtime` and `portyx`. |
+| `portyx check` says "react has no export X" | The frame runs a small React-compatible runtime. Use only the names in [React names that work](customise.md#react-names-that-work). |
+| A widget image or `localStorage` does not work | The sandbox blocks remote images and storage. Use inline SVG or a `data:` image, and keep no saved value. See [The sandbox](customise.md#the-sandbox). |
 | A widget cannot read its data | Its host must be in `hosts` in `widget.json`, as an exact HTTPS host name. A free API can also answer 429: read less often. |
 | An imported theme does not apply | portyx holds it until you click **Use** (in Settings > Background, in Settings > Backup, or in the notice after a restore). |
 | My light theme broke | Scope light values under `:root.light`. See [Theming](customise.md#3-theming). |

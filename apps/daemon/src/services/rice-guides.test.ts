@@ -3,7 +3,7 @@ import { lstat, mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { registerBuild } from "@daemon/build-info";
-import { REPLACEABLE_TILES, WIDGET_KIT_DTS } from "@shared";
+import { REPLACEABLE_TILES, WIDGET_KIT_DTS, WIDGET_REACT_NAMES, WIDGET_TOKENS } from "@shared";
 import { ensureRiceGuides } from "./rice-guides";
 import { compileWidgetDir } from "./widget-compiler";
 
@@ -214,9 +214,60 @@ test("the guide covers the gaps an AI would hit", async () => {
     "50.0625rem",
     "Add only widgets that the user trusts",
     "travels in exports and backups",
+    "It is the gate",
   ]) {
     expect(agents).toContain(text);
   }
+});
+
+test("the guide states the sandbox rules, and gives no advice that the sandbox breaks", async () => {
+  await ensureRiceGuides(rice);
+  const agents = await read("AGENTS.md");
+  for (const text of [
+    "Each widget runs in its own sandboxed frame",
+    "cannot touch the dashboard page, cookies, storage, settings, the local API or other widgets",
+    "The widget has no network",
+    "Use `useFetchJson` to read data",
+    "cannot load a remote image, font or script",
+    "Use inline SVG or `data:` URLs for pictures",
+    "`localStorage` is NOT available in the sandbox",
+    "A widget cannot save a value",
+    "Only `List` opens a link",
+    "opens in a new tab on a click",
+    "react has no export X in portyx widgets",
+    "Do not use Tailwind classes or `className`",
+    "Do not call `fetch`",
+  ]) {
+    expect(agents).toContain(text);
+  }
+  expect(agents).not.toContain("write it to `localStorage`");
+  expect(agents).not.toContain("full power");
+  expect(agents).not.toContain("var(--muted)");
+});
+
+test("the guide lists every React name a widget may import and every token the page sends", async () => {
+  await ensureRiceGuides(rice);
+  const agents = await read("AGENTS.md");
+  for (const name of WIDGET_REACT_NAMES) expect(agents).toContain(`\`${name}\``);
+  for (const token of WIDGET_TOKENS) expect(agents).toContain(`\`var(${token})\``);
+  // A React name that is not on the list is named only as one that fails.
+  expect(agents).toContain("Examples are `useActionState`, `useOptimistic` and `Suspense`");
+  for (const name of ["useActionState", "useOptimistic", "Suspense"]) {
+    expect(WIDGET_REACT_NAMES as readonly string[]).not.toContain(name);
+  }
+});
+
+test("a React name outside the list fails at compile time, as the guide says", async () => {
+  await ensureRiceGuides(rice);
+  const dir = join(rice, "widgets", "bad");
+  await mkdir(dir, { recursive: true });
+  await writeFile(
+    join(dir, "tile.tsx"),
+    'import { useOptimistic } from "react";\nexport default function Tile() { useOptimistic(1); return null; }\n',
+  );
+  await writeFile(join(dir, "widget.json"), '{"title":"T"}');
+  const result = await compileWidgetDir(dir, { root: rice });
+  expect(result.error).toContain("react has no export useOptimistic in portyx widgets");
 });
 
 test("every token the guide names is defined in index.css, and the breakpoints match it", async () => {
@@ -247,6 +298,25 @@ test("the example tiles in the guide compile", async () => {
     const result = await compileWidgetDir(dir, { root: rice });
     expect(result.error).toBeNull();
   }
+});
+
+test("the README example widget compiles with the daemon compiler, and has the line count the README states", async () => {
+  const readme = await readFile(join(import.meta.dir, "../../../../README.md"), "utf8");
+  const json = /```json\n([\s\S]*?)```/.exec(readme)?.[1];
+  const tile = /```tsx\n([\s\S]*?)```/.exec(readme)?.[1];
+  expect(json).toBeDefined();
+  expect(tile).toBeDefined();
+  const dir = join(rice, "widgets", "lisbon");
+  await mkdir(dir, { recursive: true });
+  await writeFile(join(dir, "tile.tsx"), tile as string);
+  await writeFile(join(dir, "widget.json"), json as string);
+  const result = await compileWidgetDir(dir, { root: rice });
+  expect(result.error).toBeNull();
+  expect(result.manifest?.title).toBe("Trip to Lisbon");
+  const lines =
+    (json as string).trimEnd().split("\n").length + (tile as string).trimEnd().split("\n").length;
+  expect(lines).toBeLessThanOrEqual(15);
+  expect(readme).toContain(`two files, ${lines} lines`);
 });
 
 test("the prose is short: no sentence of more than 25 words", async () => {

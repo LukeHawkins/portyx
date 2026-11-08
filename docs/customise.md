@@ -541,7 +541,7 @@ The file must be a regular file of at most 256 KB. A larger file, a folder or an
 
 ## 4. Widgets
 
-A widget is a tile that you write. It is one folder in your rice folder. You need no clone, no Bun and no build. A Homebrew install runs widgets, and `brew upgrade` never touches them.
+A widget is a tile that you write. It is one folder in your rice folder. You need no clone, no Bun and no build. A Homebrew install runs widgets, and `brew upgrade` never touches them. Each widget runs in its own sandbox: see [The sandbox](#the-sandbox).
 
 **The fast way: ask your AI.** Open `~/.config/portyx` in your AI tool. Say what you want:
 
@@ -598,7 +598,7 @@ Any other key is an error, so a typo shows at once. `hosts` takes a lower-case n
 
 ### tile.tsx (the kit)
 
-The dashboard draws the glass card and the header. Your component draws the body only. A widget may import only `react`, `react/jsx-runtime` and `portyx`. Any other import is an error. You do not need to import React for JSX.
+The dashboard draws the glass card and the header. Your component draws the body only. A widget may import only `react`, `react/jsx-runtime` and `portyx`. Any other import is an error. You do not need to import React for JSX. The `react` import gives a small React-compatible runtime, so only some React names exist: see [React names that work](#react-names-that-work).
 
 ```tsx
 import { Stat, Muted, useFetchJson, type WidgetProps } from "portyx";
@@ -631,16 +631,51 @@ export default function Tile(props: WidgetProps) {
 Rules for a good tile:
 - After a failed refresh, `data` keeps the last good value and `error` is set. Keep the value on screen and show the error as a note.
 - Never build the URL from `Date.now()` or a random value. A new URL on each render fetches again on each render.
-- Style your own markup with the inline `style` prop and CSS tokens only, such as `var(--foreground)`, `var(--muted-foreground)`, `var(--accent)`, `var(--border)` and `var(--font-display)`. Never write a hex or `rgb` colour. The themes and the light mode change the tokens.
-- Do not use Tailwind classes. The page holds only the classes that the portyx source uses.
-- React state resets when the file reloads. To keep a value, write it to `localStorage` with a key that holds the widget id.
-- Never put a key, a token or a secret in a widget. The page can read it, and it travels in exports and backups.
+- Style your own markup with the inline `style` prop and the theme tokens only, such as `var(--foreground)`, `var(--muted-foreground)`, `var(--accent)`, `var(--border)` and `var(--font-display)`. Never write a hex or `rgb` colour. The themes and the light mode change the tokens. [The tokens a widget receives](#the-tokens-a-widget-receives) lists them.
+- Do not use Tailwind classes or `className`. The frame has no stylesheet that a widget can extend.
+- React state resets when the file reloads and when the page loads. `localStorage` is not available in the sandbox, so a widget cannot save a value. Read the data again with `useFetchJson`, or keep a setting in a constant at the top of `tile.tsx`.
+- Show a picture with inline SVG or a `data:` URL. A remote image does not load.
+- Never put a key, a token or a secret in a widget. It travels in exports and backups.
 
-The full list of tokens is in [Tokens you can change](#tokens-you-can-change). The file `widgets/portyx.d.ts` holds the types of the kit. An editor can flag JSX in `tile.tsx` because the folder has no React types. Ignore that flag: `portyx check` is the test.
+The file `widgets/portyx.d.ts` holds the types of the kit. An editor can flag JSX in `tile.tsx` because the folder has no React types. Ignore that flag: `portyx check` is the test.
+
+### The sandbox
+
+Every widget runs in its own sandboxed frame, not in the dashboard page. The frame has an opaque origin and a strict Content-Security-Policy. A widget **cannot**:
+- Touch the dashboard page, its storage, the cookies, the settings, the local API or any other widget.
+- Use the network directly. `fetch`, `XMLHttpRequest` and `WebSocket` fail.
+- Load a remote image, font or script. Only `data:` images load.
+- Use `localStorage` or cookies.
+- Open a window or change the page address.
+
+A widget **can**:
+- Read JSON through the proxy, from the hosts in its `hosts` list only (`useFetchJson`).
+- Report its height, so the tile fits the content.
+- Open an `http` or `https` link in a new tab, on a click. Use an item with an `href` in `List`.
+- Receive the theme tokens, so it matches the active theme.
+
+The widget talks to the page only through this narrow bridge. [`SECURITY.md`](../SECURITY.md#what-a-widget-can-and-cannot-do) has the full model and its limits. `theme.css` does not reach inside a widget except through the tokens. It still sizes and places the tile from outside, as for any tile.
+
+### React names that work
+
+The frame runs Preact through `preact/compat`, not React. A widget may import only these names from `react`:
+
+- Hooks: `useCallback`, `useContext`, `useDebugValue`, `useDeferredValue`, `useEffect`, `useId`, `useImperativeHandle`, `useInsertionEffect`, `useLayoutEffect`, `useMemo`, `useReducer`, `useRef`, `useState`, `useSyncExternalStore`, `useTransition`.
+- Other names: `Children`, `Component`, `Fragment`, `PureComponent`, `StrictMode`, `cloneElement`, `createContext`, `createElement`, `createRef`, `forwardRef`, `isValidElement`, `memo`, `startTransition`, `version`.
+
+Any other name fails at compile time with "react has no export X in portyx widgets". Examples are `useActionState`, `useOptimistic` and `Suspense`. `portyx check` shows this error. The list is `WIDGET_REACT_NAMES` in `packages/shared/src/widgets.ts`.
+
+### The tokens a widget receives
+
+The page sends these computed values into each frame. The runtime sets them as CSS variables, and they follow the theme and the light mode:
+
+`--background`, `--foreground`, `--muted-foreground`, `--accent`, `--accent-foreground`, `--border`, `--glass-fill`, `--destructive`, `--radius`, `--font-sans`, `--font-display`, `--font-mono`.
+
+No other token reaches a widget. The frame is transparent, so the tile card shows through. A widget styles its own markup with the inline `style` prop and `var(--...)`. The kit parts do the same.
 
 ### Read outside data: the proxy and `hosts`
 
-A widget does not call the network. `useFetchJson` asks the portyx daemon, and the daemon reads the URL for the widget. The daemon does this only when all of these are true:
+A widget does not call the network: its frame has none. `useFetchJson` asks the dashboard page, the page asks the portyx daemon, and the daemon reads the URL for the widget. The daemon does this only when all of these are true:
 - The widget is on.
 - The URL host is in the `hosts` list of its manifest (exact match).
 - The URL is `https:`, with no user name, no password and no custom port.
@@ -708,7 +743,7 @@ Settings > Widgets lists every widget with a switch. The switch saves the widget
 
 ### Test a widget and read its errors
 
-Run `portyx check`. It compiles every widget in the rice folder and checks each `widget.json`. It prints one line for each widget: `ok`, `warn` or `error`. It exits with 0 only when every widget passes. A folder with no widgets passes. It warns when a tile looks like it holds a secret, and a warning does not fail the check. It does not type-check a tile and does not run it.
+Run `portyx check`. It compiles every widget in the rice folder (a forbidden import or an unknown React name fails here) and checks each `widget.json`. It prints one line for each widget: `ok`, `warn` or `error`. It exits with 0 only when every widget passes. A folder with no widgets passes. It warns when a tile looks like it holds a secret, and a warning does not fail the check. It does not type-check a tile and does not run it.
 
 An error shows in 3 places: in the tile, in Settings > Widgets and in `portyx check`. A widget that fails does not stop the rest of the dashboard.
 
@@ -716,7 +751,8 @@ An error shows in 3 places: in the tile, in Settings > Widgets and in `portyx ch
 |---|---|
 | A manifest error (bad JSON, an unknown key, a bad value) | The tile shows "This widget has a problem." and the reason. |
 | A compile error (a syntax error, a forbidden import, no default export) | The same card, with the line and the reason. |
-| An error while it renders | The same card with a Retry button. The header and the other tiles stay. Save the fixed file and the tile recovers. |
+| An error while it renders | The same card with a Retry button, inside the tile. The header and the other tiles stay. Save the fixed file and the tile recovers. |
+| A frame that does not start | After 10 seconds the tile shows "The widget did not start. Check tile.tsx for an error." |
 | A read that fails | `useFetchJson` returns `error`. The widget decides what to show. |
 
 ### Export, import and backup
@@ -729,7 +765,9 @@ Exports and backups carry your whole setup: the config, `theme.css` and the widg
 
 ### Safety
 
-A widget is your own code. When it is on, it runs in the dashboard page with the full power of the page. Add only widgets that you wrote or that you trust, and read a widget before you turn it on. The proxy limits what a widget can read from the network. It does not limit what the code does in the page. Read [What an enabled widget can do](../SECURITY.md#what-an-enabled-widget-can-do).
+A widget is code that you chose to run. It runs in its own sandboxed frame, so it cannot touch the dashboard page, its storage, the settings, the local API or other widgets. It reads outside data only through the proxy, from its `hosts`. See [The sandbox](#the-sandbox).
+
+The sandbox has limits. A widget can still use CPU, draw misleading text inside its own tile, and send data to a host that it lists. Add only widgets that you wrote or that you trust, and read a widget before you turn it on. A widget that arrives by import or restore starts off. Read [What a widget can and cannot do](../SECURITY.md#what-a-widget-can-and-cannot-do).
 
 ### A new built-in tile (core work, needs a clone)
 

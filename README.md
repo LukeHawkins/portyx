@@ -44,7 +44,7 @@ portyx is a free, open-source homepage for your Mac, and a platform. A developer
 Make me a tile that shows the Bitcoin price.
 ```
 
-Your AI writes one folder in `~/.config/portyx/widgets/`, and the tile appears at once. No restart, no clone, no build. A Homebrew install is enough, and `brew upgrade` never touches your widgets. A tile can also replace a built-in one, the clock face included.
+Your AI writes one folder in `~/.config/portyx/widgets/`, and the tile appears at once. No restart, no clone, no build. `brew upgrade` never touches your widgets. A tile can also replace a built-in one, the clock face included.
 
 <p align="center">
   <img src="docs/screenshots/widget-prompt.jpg" width="900" alt="A chat prompt saying 'Make me a tile with the Bitcoin price' next to the tile it made">
@@ -55,6 +55,30 @@ Your AI writes one folder in `~/.config/portyx/widgets/`, and the tile appears a
   <br>
   <sub>Three examples in <a href="examples/widgets/README.md"><code>examples/widgets</code></a>: a coin price, a focus timer that replaces Now Playing, and a countdown.</sub>
 </p>
+
+A whole widget is two files, 14 lines. This one counts the days to a date. `widget.json`:
+
+```json
+{
+  "title": "Trip to Lisbon",
+  "icon": "lucide:Plane",
+  "slot": "left"
+}
+```
+
+`tile.tsx`:
+
+```tsx
+import { Stat, useNow } from "portyx";
+
+const DATE = "2027-02-12"; // change this line
+
+export default function Tile() {
+  const now = useNow(60_000);
+  const days = Math.ceil((new Date(`${DATE}T00:00`).getTime() - now.getTime()) / 864e5);
+  return <Stat label="Days to go" value={Math.max(days, 0)} sub={DATE} />;
+}
+```
 
 [How widgets work](docs/customise.md#4-widgets) · [Widget prompts](docs/with-ai.md#widget-prompts)
 
@@ -96,9 +120,14 @@ Every token and hook is in [`docs/customise.md`](docs/customise.md#3-theming).
 
 </details>
 
-**How it stays safe.** A theme is CSS only, and a strict page policy blocks outside scripts, fonts and images. A bad edit is refused and the running look stays. A widget is your own code: read it before you turn it on. A widget that arrives with an import or a restore starts off. An imported theme waits until you accept it. The proxy that reads data for a widget reads only the hosts that the widget lists. [`SECURITY.md`](SECURITY.md#what-an-enabled-widget-can-do) says what a widget can do. To undo, delete `theme.css` or the widget folder. How websites are kept out is in [What runs on your Mac](#what-runs-on-your-mac).
+**How it stays safe.** A theme is CSS only, and a strict page policy blocks outside scripts, fonts and images. A bad edit is refused and the running look stays. Every widget runs in its own sandbox:
 
-**ChatGPT in the browser?** A free account is enough. Paste only the [Theming section](docs/customise.md#3-theming) of `docs/customise.md` and ask for a `theme.css`. (For a tile, paste the [Widgets section](docs/customise.md#4-widgets).) Then open Settings > Background, click **Open folder**, and save the CSS there as `theme.css`. In TextEdit choose **Format > Make Plain Text** first. No Terminal. [Step by step](docs/with-ai.md#3-paste-the-chat-prompt-chat-only). **Cursor?** Open `~/.config/portyx` as a workspace, and run `git init` there for history.
+- A widget **can** draw its tile, read data from the hosts it lists, and open a link in a new tab on your click.
+- A widget **cannot** touch the page, your settings, the portyx API, storage or other widgets. It has no network of its own and cannot load remote images.
+
+A widget from an import or a restore starts off. An imported theme waits until you accept it. [`SECURITY.md`](SECURITY.md#what-a-widget-can-and-cannot-do) has the model and the limits. To undo, delete `theme.css` or the widget folder.
+
+**ChatGPT in the browser?** Yes, for a tile too. A free account is enough. For a tile, paste the guide (`AGENTS.md` in the rice folder) and ask for a `widget.json` and a `tile.tsx`. Save both, as plain text, in a new folder in `widgets/` (for example `widgets/lisbon/`). Settings > Background > **Open folder** opens the rice folder. For a theme, paste only the [Theming section](docs/customise.md#3-theming) of `docs/customise.md`, ask for a `theme.css`, and save it in the same folder. In TextEdit choose **Format > Make Plain Text** first. No Terminal. [Step by step](docs/with-ai.md#3-paste-the-chat-prompt-chat-only). **Cursor?** Open `~/.config/portyx` as a workspace, and run `git init` there for history.
 
 ### Seven looks, each one prompt
 
@@ -227,7 +256,8 @@ brew services stop portyx && brew uninstall portyx && \
 
 - **Mac only, and Apple silicon only.** portyx reads ports, music and Reminders with macOS tools. There is no Intel build.
 - **It is a web page, not a native app.** A small helper runs in the background and serves it.
-- **Widgets are your own code.** A widget that you turn on can do anything the page can do. portyx does not sandbox it. Add only widgets that you trust.
+- **Widgets are sandboxed, but still code.** A widget cannot touch the page or your settings. It can still use CPU and draw misleading text in its own tile. Add only widgets that you trust.
+- **No remote images in widgets.** The sandbox blocks them. A widget cannot show a photo of the day or rotate pictures from the web today. Inline SVG and `data:` images work.
 - **Version 0.1.** It is new, and one person maintains it. The author uses it every day.
 
 **Contributing.** Fork, then `bun install`, `bun run dev` (live reload at `http://localhost:37293`), and `bun run typecheck && bun run test`. CI runs the same two checks on every push to main and every pull request. Made with Bun, TypeScript, React, Vite, Tailwind and Hono. [Contributing guide](docs/contributing.md). Found a bug? [Open an issue](https://github.com/LukeHawkins/portyx/issues).

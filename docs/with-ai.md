@@ -44,7 +44,7 @@ https://raw.githubusercontent.com/LukeHawkins/portyx/main/docs/customise.md
 
 Rules:
 - Look and style: write only ~/.config/portyx/theme.css. Create the folder with mkdir -p if it is missing.
-- New tiles: first read ~/.config/portyx/AGENTS.md (run `portyx init` if it is missing). Write only inside ~/.config/portyx/widgets/<id>/. Run `portyx check` and make it pass.
+- New tiles: first read ~/.config/portyx/AGENTS.md (run `portyx init` if it is missing). Write only inside ~/.config/portyx/widgets/<id>/. A widget runs in a sandbox: no network (use useFetchJson), no remote images, no localStorage. Run `portyx check` and make it pass.
 - Settings, shortcuts and pinned servers: use PATCH, POST or GET on http://127.0.0.1:5050/api/config (and /api/shortcuts, /api/services). Send Content-Type: application/json.
 - Do not edit any other file on my Mac.
 - Do not add a widget that reads a web address I did not ask for.
@@ -84,7 +84,7 @@ If you like Terminal, one line does the same. Copy the CSS, then run `mkdir -p ~
 
 A chat cannot call your settings API. For shortcuts and other settings, ask it for a `curl` command, read it, then paste it into Terminal. Or use Settings in the dashboard.
 
-A chat can write a widget too. Paste the [Widgets section](customise.md#4-widgets) and ask for `tile.tsx` and `widget.json`. Run `portyx widget new <id>` in Terminal, then paste each reply into the file of the same name in `~/.config/portyx/widgets/<id>/`. Run `portyx check` to test them.
+A chat can write a widget too. Paste the [Widgets section](customise.md#4-widgets), or the generated `AGENTS.md` from the rice folder, and ask for `tile.tsx` and `widget.json`. Run `portyx widget new <id>` in Terminal, then paste each reply into the file of the same name in `~/.config/portyx/widgets/<id>/`. Run `portyx check` to test them.
 
 ## 4. Prompts to copy
 
@@ -147,6 +147,8 @@ The flow, with no restart:
 
 Your AI can start from one of the three [example widgets](../examples/widgets/README.md). A widget is your own code: read what your AI wrote before you keep it. To remove a widget, delete its folder.
 
+A widget runs in a sandbox, and your AI knows the rules from `AGENTS.md`. It cannot load remote images or call the network directly. It cannot save a value between page loads (`localStorage` is not available). It reads data through `useFetchJson`, and it opens a link through `List`. Details: [The sandbox](customise.md#the-sandbox).
+
 ### Code (core work, needs a clone)
 
 You need a clone only to change portyx itself, for example to add a built-in tile. A Homebrew install has no source tree. Follow [Build from source](install-from-source.md), then tell your AI to open the clone and read [`AGENTS.md`](../AGENTS.md).
@@ -158,7 +160,7 @@ Your AI must run `bun run typecheck` and `bun run test` before it says "done".
 ## 5. How it stays safe
 
 - **The look is only CSS.** The page allows styles, fonts and images from its own address only. A theme cannot load a script or a remote font. The file must be a regular file of 256 KB or less.
-- **Widgets are your own code.** A widget runs in the dashboard page with full page power, so add only widgets that you trust. The portyx proxy reads only the hosts that the widget lists. A widget that arrives with an import or a restore starts off, and an imported theme waits until you accept it. See [`SECURITY.md`](../SECURITY.md).
+- **Widgets are your own code, in a sandbox.** A widget runs in its own sandboxed frame. It cannot touch the dashboard page, the settings or the portyx API. Add only widgets that you trust. The portyx proxy reads only the hosts that the widget lists. A widget that arrives with an import or a restore starts off, and an imported theme waits until you accept it. See [`SECURITY.md`](../SECURITY.md#what-a-widget-can-and-cannot-do).
 - **Settings are checked.** portyx validates every value. A bad value returns `400` and changes nothing.
 - **A bad file edit is refused.** If your AI breaks `config.json`, portyx keeps the running settings and shows a banner. It keeps the bad file as `config.json.rejected-<time>`. See [A bad edit](customise.md#a-bad-edit).
 - **Websites cannot do this.** The daemon refuses writes that come from another website. Programs that run as you can write, like your AI agent. portyx has no password. See [Privacy](privacy.md).

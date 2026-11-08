@@ -1,4 +1,4 @@
-import { REPLACEABLE_TILES } from "@shared";
+import { REPLACEABLE_TILES, WIDGET_REACT_NAMES, WIDGET_TOKENS } from "@shared";
 
 /** Docs page that holds the full theme, settings and API reference. */
 export const CUSTOMISE_DOCS_URL =
@@ -45,26 +45,51 @@ export default function Tile(props: WidgetProps) {
   return null;
 }`;
 
-/** A tile with state that survives a reload, and inline styles that use tokens only. */
-export const STATE_EXAMPLE = `import { useEffect, useState } from "react";
+/** A tile with state and inline styles that use tokens only. State resets on a reload. */
+export const STATE_EXAMPLE = `import { useState } from "react";
 import { Button, Muted, type WidgetProps } from "portyx";
 
 export default function Tile(props: WidgetProps) {
-  const key = \`portyx-widget-\${props.id}\`;
-  const [count, setCount] = useState(() => Number(localStorage.getItem(key) ?? 0));
-  useEffect(() => {
-    localStorage.setItem(key, String(count));
-  }, [key, count]);
+  const [count, setCount] = useState(0);
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: "0.5rem" }}>
       <span style={{ fontFamily: "var(--font-display)", fontSize: "2rem", color: "var(--foreground)" }}>
         {count}
       </span>
       <Button onClick={() => setCount(count + 1)}>Add one</Button>
-      <Muted>The count stays after a reload.</Muted>
+      <Muted>{props.title}: the count resets when the page loads.</Muted>
     </div>
   );
 }`;
+
+/** What each theme token is for, as one line of the guide. A new token needs a line here. */
+const TOKEN_USE: Record<(typeof WIDGET_TOKENS)[number], string> = {
+  "--background": "the page colour behind the tiles",
+  "--foreground": "main text",
+  "--muted-foreground": "quiet text",
+  "--accent": "the accent colour",
+  "--accent-foreground": "text on the accent colour",
+  "--border": "lines",
+  "--glass-fill": "the tile fill",
+  "--destructive": "red. Its contrast is low in some themes, so do not use it for meaning",
+  "--radius": "the corner size",
+  "--font-sans": "the body font",
+  "--font-display": "the display font",
+  "--font-mono": "the code font",
+};
+
+/** The token lines of the guide, one for each token the page sends into a widget. */
+const TOKEN_LIST = WIDGET_TOKENS.map((name) => `- \`var(${name})\`: ${TOKEN_USE[name]}.`).join(
+  "\n",
+);
+
+/** The React names a widget may import, in two short lines (hooks, then the rest). */
+const REACT_HOOKS = WIDGET_REACT_NAMES.filter((name) => name.startsWith("use"))
+  .map((name) => `\`${name}\``)
+  .join(", ");
+const REACT_OTHER = WIDGET_REACT_NAMES.filter((name) => !name.startsWith("use"))
+  .map((name) => `\`${name}\``)
+  .join(", ");
 
 /** The built-in tiles a widget may replace, as a list for the guide. */
 const REPLACEABLE_LIST = REPLACEABLE_TILES.map((name) => `\`${name}\``).join(", ");
@@ -184,6 +209,26 @@ Example:
 }
 \`\`\`
 
+### The sandbox
+
+Each widget runs in its own sandboxed frame. The frame is separate from the dashboard page. These rules follow from that:
+
+- The widget cannot touch the dashboard page, cookies, storage, settings, the local API or other widgets.
+- The widget has no network. \`fetch\`, \`XMLHttpRequest\` and \`WebSocket\` fail. Use \`useFetchJson\` to read data.
+- The widget cannot load a remote image, font or script. Use inline SVG or \`data:\` URLs for pictures.
+- \`localStorage\` and cookies are not available. A call to \`localStorage\` throws an error. Do not use them.
+- The widget cannot open a window or change the page address. Only \`List\` opens a link: see "The kit".
+- The widget talks to the page through a narrow bridge only. It can ask for data from the hosts in \`hosts\`, report its height, and open a link on a click. It receives the theme tokens.
+
+The widget stays a React component. Its \`react\` import is a small React-compatible runtime, so only some React names exist.
+
+### React names that work
+
+Import these from \`react\`. Any other name fails at compile time with "react has no export X in portyx widgets". Examples are \`useActionState\`, \`useOptimistic\` and \`Suspense\`.
+
+- Hooks: ${REACT_HOOKS}
+- Other names: ${REACT_OTHER}
+
 ### The kit
 
 A widget may import from \`react\` and from \`portyx\`. Nothing else. You do not need to import React for JSX.
@@ -194,10 +239,10 @@ import { Stat, List, Button, Muted, useFetchJson, useInterval, useNow, type Widg
 
 - \`WidgetProps\` is \`{ id: string; title: string }\`.
 - \`Stat({ label, value, sub? })\`: one big value with a label.
-- \`List({ items })\`: a list. Each item is \`{ label: string; value?: string; href?: string }\`.
+- \`List({ items })\`: a list. Each item is \`{ label: string; value?: string; href?: string }\`. An item with an http or https \`href\` opens in a new tab on a click. This is the only way to open a link.
 - \`Button({ onClick, children })\`: a button.
 - \`Muted({ children })\`: quiet text for loading and error states.
-- \`useFetchJson<T>(url, options?)\` returns \`{ data, error, loading, refresh }\`. The call goes through the portyx proxy. The host of the URL must be in \`hosts\`.
+- \`useFetchJson<T>(url, options?)\` returns \`{ data, error, loading, refresh }\`. The call goes through the portyx proxy, because the widget has no network. The host of the URL must be in \`hosts\`.
 - \`useInterval(fn, ms)\`: run \`fn\` every \`ms\` milliseconds.
 - \`useNow(everyMs = 1000)\`: the current \`Date\`, updated every \`everyMs\` milliseconds.
 
@@ -212,20 +257,17 @@ The file \`widgets/portyx.d.ts\` has the types of the kit. The folder has no Rea
 
 ### Style your own markup
 
-Use the inline \`style\` prop with CSS tokens only:
+Use the inline \`style\` prop with the theme tokens. The page sends these tokens into the frame:
 
-- \`var(--foreground)\`: main text.
-- \`var(--muted-foreground)\`: quiet text.
-- \`var(--muted)\`: a quiet fill.
-- \`var(--accent)\` and \`var(--accent-foreground)\`: the accent, and the text on it.
-- \`var(--border)\`: lines.
-- \`var(--glass-fill)\`: the tile fill.
-- \`var(--radius)\`: the corner size.
-- \`var(--font-sans)\`, \`var(--font-display)\` and \`var(--font-mono)\`: the fonts.
+${TOKEN_LIST}
 
-Never write a hex or rgb colour. The theme and the light mode change the tokens, and a fixed colour breaks them. Do not use Tailwind classes: the page holds only the classes that the portyx source uses. Use the kit parts first.
+Never write a hex or rgb colour. The theme and the light mode change the tokens, and a fixed colour breaks them. The frame is transparent, so the tile card shows through.
 
-portyx has no success colour token. Do not use \`--destructive\` for meaning, because its contrast is low in some themes. Use arrows or signs, such as \`▲ 2.1%\` and \`▼ 0.4%\`.
+Do not use Tailwind classes or \`className\`. The frame has no stylesheet that a widget can extend. \`theme.css\` does not reach inside a widget except through the tokens. It still sizes and places the tile from outside.
+
+Use the kit parts first. They use inline styles and the same tokens.
+
+portyx has no success colour token. Use arrows or signs, such as \`▲ 2.1%\` and \`▼ 0.4%\`.
 
 ### Tile size
 
@@ -236,7 +278,9 @@ portyx has no success colour token. Do not use \`--destructive\` for meaning, be
 
 ### State
 
-React state resets when the file reloads. To keep a value, write it to \`localStorage\` with a key that holds the widget id. This tile keeps a count and uses tokens for style:
+React state resets when the file reloads and when the page loads. A widget cannot save a value. \`localStorage\` is NOT available in the sandbox.
+
+Design the tile so it needs no saved value. Read the data again with \`useFetchJson\`. Put a setting in a constant at the top of \`tile.tsx\`. This tile keeps a count while the page stays open:
 
 \`\`\`tsx
 ${STATE_EXAMPLE}
@@ -275,7 +319,7 @@ Layout recipes are in the docs: ${CUSTOMISE_DOCS_URL}
 
 ## Test a widget
 
-1. Run \`portyx check\`. It compiles each widget and checks \`widget.json\`. It exits with 0 when all pass.
+1. Run \`portyx check\`. It is the gate. It compiles each widget, checks the import names and checks \`widget.json\`. It exits with 0 when all pass.
 2. \`portyx check\` does not type-check the tile and does not run it. It warns when a tile looks like it holds a secret.
 3. Save the file. The tile reloads by itself.
 4. A runtime error shows in the tile.
@@ -283,10 +327,13 @@ Layout recipes are in the docs: ${CUSTOMISE_DOCS_URL}
 
 ## Rules
 
-- Import only \`react\` and \`portyx\`.
-- Read outside data only from the hosts in \`hosts\`, with \`useFetchJson\`.
-- A widget has full power in the dashboard page. Add only widgets that the user trusts. Do not add code that the user did not ask for.
-- Never put a secret, a key or a token in a widget. The page can read it, and it travels in exports and backups.
+- Import only \`react\` and \`portyx\`. Use only the React names in "React names that work".
+- Read outside data only from the hosts in \`hosts\`, with \`useFetchJson\`. Do not call \`fetch\`.
+- Use no remote image. Use inline SVG or \`data:\` URLs.
+- Use no \`localStorage\` and no cookies. They are not available in the sandbox.
+- Style with the \`style\` prop and the tokens only.
+- A widget runs in a sandbox and cannot reach the dashboard page. It is still code. Add only widgets that the user trusts. Do not add code that the user did not ask for.
+- Never put a secret, a key or a token in a widget. It travels in exports and backups.
 - portyx rewrites \`AGENTS.md\`, \`CLAUDE.md\` and \`widgets/portyx.d.ts\` while their first line stays. To keep an edit, delete the first line.
 `;
 }

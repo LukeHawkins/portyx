@@ -36,4 +36,4 @@ To remove a widget, delete its folder from `~/.config/portyx/widgets/`.
 
 - `coin-price` reads `api.coingecko.com`. This host is in `hosts` in `widget.json`. The free CoinGecko API has a rate limit. The tile shows a plain message when the limit is reached, and it recovers at the next refresh.
 - Each widget uses theme colours only. It looks right in light mode, dark mode and the themes in `examples/themes`.
-- A widget is code that runs in your dashboard page. Read it before you keep it. See [`SECURITY.md`](../../SECURITY.md#what-an-enabled-widget-can-do).
+- Each widget runs in its own sandbox. It can show things and read data from the hosts in its `widget.json`, and nothing else. See [`SECURITY.md`](../../SECURITY.md#what-a-widget-can-and-cannot-do).
