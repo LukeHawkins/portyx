@@ -364,7 +364,7 @@ test("arriving widget ids always fit in disabledWidgets, even when WIDGETS_MAX a
   expect(body.settings.disabledWidgets).toContain("fresh");
   // The widget scan loads the first WIDGETS_MAX folders by id. Every one of them is off.
   const list = (await (await m.app.request("/api/widgets")).json()) as WidgetsResponse;
-  expect(list.widgets.filter((w) => w.enabled && w.moduleUrl !== null)).toEqual([]);
+  expect(list.widgets.filter((w) => w.enabled && w.frameUrl !== null)).toEqual([]);
 });
 
 test("an import never turns a switched-off widget on: the lists are joined, not replaced", async () => {

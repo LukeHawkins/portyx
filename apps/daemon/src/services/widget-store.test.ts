@@ -48,7 +48,7 @@ test("no rice folder and no widgets folder both mean no widgets, and nothing is 
   expect((await new WidgetStore({ dir: rice }).response()).widgets).toEqual([]);
 });
 
-test("a widget is listed with its manifest, a versioned module URL and no error", async () => {
+test("a widget is listed with its manifest, a versioned frame URL and no error", async () => {
   await widget("crypto");
   store = new WidgetStore({ dir: rice });
   const { widgets, dir } = await store.response();
@@ -59,10 +59,40 @@ test("a widget is listed with its manifest, a versioned module URL and no error"
   expect(info?.manifest).toEqual({ title: "T" });
   expect(info?.enabled).toBe(true);
   expect(info?.error).toBeNull();
-  expect(info?.moduleUrl).toMatch(/^\/widgets\/crypto\.js\?v=[0-9a-f]{16}$/);
-  const found = await store.module("crypto");
-  expect(found?.js).toContain("export");
-  expect(info?.moduleUrl).toContain(found?.hash as string);
+  expect(info?.frameUrl).toMatch(/^\/widgets\/crypto\/frame\?v=[0-9a-f]{16}$/);
+  const found = await store.frame("crypto");
+  expect(found?.js).toContain("__portyxWidget");
+  expect(info?.frameUrl).toContain(found?.hash as string);
+});
+
+test("frame() gives the compiled script and the title, and nothing for an unknown, a switched off or a failed widget", async () => {
+  await widget("crypto", "hi", '{"title":"Coins"}');
+  await widget("off");
+  await widget("broken", "x", "{nope");
+  store = new WidgetStore({ dir: rice, disabled: () => ["off"] });
+  const found = await store.frame("crypto");
+  expect(found?.title).toBe("Coins");
+  expect(found?.js).toContain("window.__portyxWidget=");
+  expect(await store.frame("off")).toBeUndefined();
+  expect(await store.frame("broken")).toBeUndefined();
+  expect(await store.frame("nope")).toBeUndefined();
+});
+
+test("a missing runtime shows as an error on every widget that compiled, and clears when it returns", async () => {
+  await widget("crypto");
+  await widget("broken", "x", "{nope");
+  let error: string | null = "the widget runtime is missing";
+  store = new WidgetStore({
+    dir: rice,
+    runtime: async () => (error ? { error } : { runtime: { js: "", version: "0000000000000000" } }),
+  });
+  const byId = (r: Awaited<ReturnType<WidgetStore["response"]>>) =>
+    new Map(r.widgets.map((w) => [w.id, w]));
+  const missing = byId(await store.response());
+  expect(missing.get("crypto")?.error).toBe("the widget runtime is missing");
+  expect(missing.get("broken")?.error).toContain("widget.json");
+  error = null;
+  expect(byId(await store.response()).get("crypto")?.error).toBeNull();
 });
 
 test("only valid ids load: a bad folder name is listed with an error, files and hidden folders are skipped", async () => {
@@ -94,10 +124,10 @@ test("a bad folder name is in the response with an error and no module URL", asy
   const { widgets } = await store.response();
   const bad = widgets.find((w) => w.id === "Bad-Name");
   expect(bad?.error).toContain("not loaded");
-  expect(bad?.moduleUrl).toBeNull();
+  expect(bad?.frameUrl).toBeNull();
   expect(bad?.manifest).toBeNull();
   expect(widgets.find((w) => w.id === "good")?.error).toBeNull();
-  expect(await store.module("Bad-Name")).toBeUndefined();
+  expect(await store.frame("Bad-Name")).toBeUndefined();
 });
 
 test("two widgets that replace one tile: the first wins, the second gets an error and still lists", async () => {
@@ -110,7 +140,7 @@ test("two widgets that replace one tile: the first wins, the second gets an erro
   let list = byId(await store.response());
   expect(list.get("aaa")?.error).toBeNull();
   expect(list.get("bbb")?.error).toBe("weather is already replaced by aaa");
-  expect(list.get("bbb")?.moduleUrl).not.toBeNull();
+  expect(list.get("bbb")?.frameUrl).not.toBeNull();
   expect(list.get("ccc")?.error).toBeNull();
   // When the first is switched off, the second takes the place, as the dashboard does.
   disabled = ["aaa"];
@@ -133,12 +163,12 @@ test("a broken widget is listed with its error and a null module, the rest still
   const byId = new Map((await store.response()).widgets.map((w) => [w.id, w]));
   expect(byId.get("good")?.error).toBeNull();
   expect(byId.get("badjson")?.error).toContain("widget.json is not valid JSON (JSON Parse error");
-  expect(byId.get("badjson")?.moduleUrl).toBeNull();
+  expect(byId.get("badjson")?.frameUrl).toBeNull();
   expect(byId.get("badkey")?.error).toContain('unknown key "oops"');
   expect(byId.get("badimport")?.error).toContain("widgets can import only react and portyx");
   expect(byId.get("badimport")?.manifest).toEqual({ title: "T" });
-  expect(await store.module("badimport")).toBeUndefined();
-  expect(await store.module("missing")).toBeUndefined();
+  expect(await store.frame("badimport")).toBeUndefined();
+  expect(await store.frame("missing")).toBeUndefined();
 });
 
 test("at most WIDGETS_MAX widgets load, the extra folders are listed with an error", async () => {
@@ -198,7 +228,7 @@ test("enabled follows the disabled list, and get() reports it", async () => {
     ["b", false],
   ]);
   // A disabled widget still compiles, so turning it on is instant.
-  expect(widgets[1]?.moduleUrl).not.toBeNull();
+  expect(widgets[1]?.frameUrl).not.toBeNull();
   expect(store.get("a")).toEqual({ manifest: { title: "T" }, enabled: true });
   expect(store.get("b")?.enabled).toBe(false);
   expect(store.get("nope")).toBeUndefined();
@@ -233,13 +263,13 @@ test("the watcher publishes when a widget is added, edited and removed", async (
 
   await widget("live", "one");
   await waitFor(() => seen.some((r) => r.widgets.some((w) => w.id === "live")));
-  const first = seen.at(-1)?.widgets[0]?.moduleUrl;
-  expect(first).toMatch(/^\/widgets\/live\.js\?v=/);
+  const first = seen.at(-1)?.widgets[0]?.frameUrl;
+  expect(first).toMatch(/^\/widgets\/live\/frame\?v=/);
 
   const before = seen.length;
   await writeFile(join(rice, "widgets", "live", "tile.tsx"), TILE("two"));
   await waitFor(() => seen.length > before);
-  expect(seen.at(-1)?.widgets[0]?.moduleUrl).not.toBe(first);
+  expect(seen.at(-1)?.widgets[0]?.frameUrl).not.toBe(first);
 
   await rm(join(rice, "widgets", "live"), { recursive: true });
   await waitFor(() => seen.at(-1)?.widgets.length === 0);
@@ -338,7 +368,7 @@ test("a burst of events makes one reload, and only the changed widget is compile
   const watcher = fakeWatch();
   store = new WidgetStore({ dir: rice, debounceMs: 30, watchFn: watcher.fn });
   store.start();
-  const before = new Map((await store.response()).widgets.map((w) => [w.id, w.moduleUrl]));
+  const before = new Map((await store.response()).widgets.map((w) => [w.id, w.frameUrl]));
   const seen: WidgetsResponse[] = [];
   store.onChange((r) => seen.push(r));
   const reload = spyOn(store, "reload");
@@ -349,13 +379,13 @@ test("a burst of events makes one reload, and only the changed widget is compile
   for (let i = 0; i < 5; i++) inner?.fire(i % 2 ? "a/tile.tsx" : "a/widget.json");
   await waitFor(() => seen.length > 0);
   expect(reload).toHaveBeenCalledTimes(1);
-  const after = new Map(seen[0]?.widgets.map((w) => [w.id, w.moduleUrl]));
+  const after = new Map(seen[0]?.widgets.map((w) => [w.id, w.frameUrl]));
   expect(after.get("a")).not.toBe(before.get("a"));
   expect(after.get("b")).toBe(before.get("b"));
   // A full reload reads both again.
   await store.reload();
   expect(
-    new Map((await store.response()).widgets.map((w) => [w.id, w.moduleUrl])).get("b"),
+    new Map((await store.response()).widgets.map((w) => [w.id, w.frameUrl])).get("b"),
   ).not.toBe(before.get("b"));
 });
 

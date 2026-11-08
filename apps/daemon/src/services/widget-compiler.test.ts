@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, test } from "bun:test";
 import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { WIDGET_SOURCE_MAX_BYTES } from "@shared";
+import { WIDGET_REACT_NAMES, WIDGET_SOURCE_MAX_BYTES } from "@shared";
 import { type CompileCacheEntry, compileWidgetDir, REACT_EXPORTS } from "./widget-compiler";
 
 let root: string;
@@ -42,14 +42,29 @@ async function compile(source: string) {
   return compileWidgetDir(await widget("w", source), { root: rice });
 }
 
-test("a valid widget compiles to a module with no bare import that reads the kit global", async () => {
+/**
+ * Run a compiled widget script as the frame does: a classic script on a global `window` that holds
+ * the kit. Returns what the script assigned to `window.__portyxWidget`. The test sets `window`.
+ */
+async function run(name: string, js: string): Promise<unknown> {
+  const file = join(root, name);
+  await writeFile(file, js);
+  await import(file);
+  return (globalThis as unknown as { window: Record<string, unknown> }).window.__portyxWidget;
+}
+
+test("a valid widget compiles to an IIFE with no bare import that reads the kit global and assigns the widget global", async () => {
   const result = await compile(GOOD);
   expect(result.error).toBeNull();
   expect(result.manifest).toEqual({ title: "T" });
   expect(result.hash).toMatch(/^[0-9a-f]{16}$/);
   const js = result.js as string;
   expect(js).toContain("window.__portyxKit");
-  expect(js).toMatch(/export\s*\{[^}]*as default/);
+  // A classic script: it assigns the default export to the frame global, with no export statement.
+  expect(js.startsWith("(()=>{")).toBe(true);
+  expect(js.trimEnd().endsWith("})();")).toBe(true);
+  expect(js).toContain("window.__portyxWidget=");
+  expect(js).not.toMatch(/\bexport\b/);
   // No import or require of a package: React is not bundled either.
   expect(js).not.toMatch(/\bimport\s*[\w{*'"]/);
   expect(js).not.toContain("require(");
@@ -83,10 +98,8 @@ export default function Tile() {
     },
   };
   try {
-    const file = join(root, "run.mjs");
-    await writeFile(file, result.js as string);
-    const mod = (await import(file)) as { default: () => Record<string, unknown> };
-    expect(mod.default()).toEqual({
+    const tile = (await run("run.js", result.js as string)) as () => Record<string, unknown>;
+    expect(tile()).toEqual({
       n: 5,
       m: 10,
       same: true,
@@ -112,10 +125,8 @@ export default function Tile() { return [React.useState(1), React.createElement(
     },
   };
   try {
-    const file = join(root, "default.mjs");
-    await writeFile(file, result.js as string);
-    const mod = (await import(file)) as { default: () => unknown };
-    expect(mod.default()).toEqual([1, "b"]);
+    const tile = (await run("default.js", result.js as string)) as () => unknown;
+    expect(tile()).toEqual([1, "b"]);
   } finally {
     delete g.window;
   }
@@ -130,10 +141,8 @@ export default () => Muted;`);
     __portyxKit: { React: {}, Muted: "MUTED", jsx: () => 1, jsxs: () => 1, Fragment: 1 },
   };
   try {
-    const file = join(root, "flat.mjs");
-    await writeFile(file, result.js as string);
-    const mod = (await import(file)) as { default: () => unknown };
-    expect(mod.default()).toBe("MUTED");
+    const tile = (await run("flat.js", result.js as string)) as () => unknown;
+    expect(tile()).toBe("MUTED");
   } finally {
     delete g.window;
   }
@@ -180,6 +189,15 @@ test("react/jsx-runtime and react/jsx-dev-runtime resolve to the kit", async () 
 export default () => [jsx, jsxs, Fragment];`);
   expect(result.error).toBeNull();
   expect(result.js).toContain("window.__portyxKit");
+});
+
+test("the virtual entry cannot be imported by a widget", async () => {
+  const result = await compile(
+    `import W from "portyx-widget-tile";\nexport default () => <div>{String(W)}</div>;`,
+  );
+  expect(result.js).toBeNull();
+  expect(result.error).toContain("widgets can import only react and portyx");
+  expect(result.error).toContain("portyx-widget-tile");
 });
 
 test("a macro import fails to compile and runs no code", async () => {
@@ -332,38 +350,43 @@ test("a name the kit does not export is an error that hides the kit file name", 
   }
 });
 
-test("every React 19 public name imports", async () => {
-  const names = [
-    "use",
-    "useOptimistic",
-    "useActionState",
-    "useTransition",
-    "startTransition",
-    "useDeferredValue",
-    "useId",
-    "useSyncExternalStore",
-    "useLayoutEffect",
-    "useInsertionEffect",
-    "useImperativeHandle",
-    "forwardRef",
-    "lazy",
-    "Suspense",
-    "Children",
-    "cloneElement",
-    "isValidElement",
-    "createElement",
-    "memo",
-    "Fragment",
-    "StrictMode",
-    "useEffectEvent",
-    "Activity",
-    "cache",
-  ];
-  for (const name of names) expect(REACT_EXPORTS as readonly string[]).toContain(name);
+test("the compiler accepts exactly the shared React names, which the frame runtime provides", async () => {
+  expect([...REACT_EXPORTS]).toEqual([...WIDGET_REACT_NAMES]);
+  const names = [...WIDGET_REACT_NAMES].filter((n) => n !== "version");
   const result = await compile(
     `import { ${names.join(", ")} } from "react";\nexport default () => <div>{String([${names.join(", ")}].length)}</div>;`,
   );
   expect(result.error).toBeNull();
+});
+
+test("a preact/compat name that the runtime does not expose is a clear compile error", async () => {
+  for (const name of ["use", "useEffectEvent", "lazy", "Suspense", "createPortal"]) {
+    const result = await compile(
+      `import { ${name} } from "react";\nexport default () => <div>{String(${name})}</div>;`,
+    );
+    expect(result.error).toContain(`react has no export ${name} in portyx widgets`);
+  }
+});
+
+test("a React name that preact/compat lacks is a clear compile error", async () => {
+  const lacking = [
+    "useActionState",
+    "useOptimistic",
+    "Activity",
+    "cache",
+    "Profiler",
+    "cacheSignal",
+  ];
+  for (const name of lacking) {
+    expect(REACT_EXPORTS as readonly string[]).not.toContain(name);
+    const result = await compile(
+      `import { ${name} } from "react";\nexport default () => <div>{String(${name})}</div>;`,
+    );
+    expect(result.js).toBeNull();
+    expect(result.error).toContain(`react has no export ${name} in portyx widgets`);
+    expect(result.error).not.toContain(".mjs");
+    expect(result.error).not.toContain("kit:");
+  }
 });
 
 test("a missing tile or manifest is named", async () => {

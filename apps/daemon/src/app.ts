@@ -23,7 +23,7 @@ import {
   wallpaperRoutes,
   weatherRoutes,
   widgetFetchRoutes,
-  widgetModuleRoutes,
+  widgetFrameRoutes,
   widgetRoutes,
 } from "@daemon/routes";
 import {
@@ -31,11 +31,13 @@ import {
   BackupService,
   ConfigStore,
   ConfigWatcher,
+  defaultRuntimeLoader,
   EventBus,
   effectiveWallpapersDir,
   HistoryStore,
   IconCatalog,
   NowPlayingMonitor,
+  type RuntimeLoader,
   ServiceMonitor,
   ShortcutIcons,
   ShortcutMonitor,
@@ -122,6 +124,11 @@ export interface AppOptions {
    * throwaway folder.
    */
   widgets?: WidgetStore;
+  /**
+   * Reads the widget frame runtime (`widget-runtime.js` of the web build). Defaults to the same
+   * order as the SPA: `PORTYX_WEB_DIST`, the embedded SPA, then `apps/web/dist`. Tests inject one.
+   */
+  widgetRuntime?: RuntimeLoader;
 }
 
 /** Default cap for an `/api` write body. Routes that need more are listed in `BODY_LIMIT_OVERRIDES`. */
@@ -133,7 +140,7 @@ const BODY_LIMIT_OVERRIDES = [/^\/api\/config\/import$/, /^\/api\/ai\/v1\//];
 const AI_TOKEN_BODY_LIMIT = 8 * 1024;
 
 const SPA_CSP =
-  "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'self'; object-src 'none'; frame-ancestors 'none'";
+  "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'self'; object-src 'none'; frame-ancestors 'none'; frame-src 'self'";
 
 /**
  * Security headers on every response, API and SSE included: `nosniff`, `Referrer-Policy`, CORP,
@@ -157,8 +164,12 @@ function securityHeaders(): MiddlewareHandler {
 }
 
 /** The widget store for a config store: `disabledWidgets` is read from its settings. */
-export function createWidgetStore(store: ConfigStore): WidgetStore {
+export function createWidgetStore(
+  store: ConfigStore,
+  runtime: RuntimeLoader = defaultRuntimeLoader(),
+): WidgetStore {
   return new WidgetStore({
+    runtime,
     disabled: async () => (await store.read()).settings.disabledWidgets ?? [],
   });
 }
@@ -197,7 +208,8 @@ export function createApp(store: ConfigStore, bus: EventBus, options: AppOptions
   const history = options.history ?? new HistoryStore();
   const theme = options.theme ?? new ThemeService();
   const aiTokens = options.aiTokens ?? new AiTokenStore();
-  const widgets = options.widgets ?? createWidgetStore(store);
+  const widgetRuntime = options.widgetRuntime ?? defaultRuntimeLoader();
+  const widgets = options.widgets ?? createWidgetStore(store, widgetRuntime);
   // The rice folder the config routes read and write is the folder the widget store watches.
   const backup = options.backup ?? createBackupService(store, widgets.folder);
   // A change of `disabledWidgets` flips the `enabled` flags and pushes the list again.
@@ -304,8 +316,8 @@ export function createApp(store: ConfigStore, bus: EventBus, options: AppOptions
   app.route("/api/weather", weatherRoutes(weather));
   app.route("/api/widgets", widgetRoutes(widgets));
   app.route("/api/widgets", widgetFetchRoutes(widgets));
-  // Compiled widget modules. Before the SPA catch-all below, which would answer them with index.html.
-  app.route("/widgets", widgetModuleRoutes(widgets));
+  // Sandboxed widget frames and their runtime. Before the SPA catch-all below, which would answer them with index.html.
+  app.route("/widgets", widgetFrameRoutes(widgets, widgetRuntime));
 
   // Prod: serve the built SPA, falling back to index.html for client-side routes.
   // From disk when webDist is set, else from the files embedded in the binary.

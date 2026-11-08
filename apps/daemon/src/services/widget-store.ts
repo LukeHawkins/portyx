@@ -2,8 +2,8 @@ import { type FSWatcher, watch } from "node:fs";
 import { readdir, realpath, stat } from "node:fs/promises";
 import { basename, join, resolve } from "node:path";
 import {
+  WIDGET_FRAME_PATH,
   WIDGET_ID_PATTERN,
-  WIDGET_MODULE_PREFIX,
   WIDGETS_DIR,
   WIDGETS_MAX,
   type WidgetInfo,
@@ -15,6 +15,7 @@ import { createMutex, type Mutex } from "./mutex";
 import { defaultRiceDir } from "./theme-service";
 import { type CompileCacheEntry, compileWidgetDir } from "./widget-compiler";
 import type { WidgetLookup } from "./widget-lookup";
+import type { RuntimeLoader } from "./widget-runtime";
 
 /**
  * Quiet time after the last file event before a reload (ms). An AI saves a file about every
@@ -41,6 +42,11 @@ export interface WidgetStoreOptions {
   watchRetryMs?: number;
   /** The ids the user switched off (`settings.disabledWidgets`). Read on every reload. */
   disabled?: () => readonly string[] | Promise<readonly string[]>;
+  /**
+   * The frame runtime loader. When the runtime is missing, every widget that would load shows
+   * that reason as its `error`. Without it, the store does not check.
+   */
+  runtime?: RuntimeLoader;
 }
 
 /** One scanned widget folder, before the on/off state is added. */
@@ -123,7 +129,7 @@ export async function scanWidgets(
 
 /**
  * The user's widgets. Scans `<rice>/widgets/`, compiles each tile (cached by content hash),
- * and serves the compiled modules. One recursive watcher on the widgets folder, plus one on the
+ * and serves the compiled widgets. One recursive watcher on the widgets folder, plus one on the
  * rice folder for the widgets folder itself appearing or vanishing, push a `widgets` event
  * (debounced) whenever the list changes. Inert until `start()`.
  */
@@ -135,6 +141,8 @@ export class WidgetStore implements WidgetLookup {
   private readonly watchFn: typeof watch;
   private readonly watchRetryMs: number;
   private readonly readDisabled: () => readonly string[] | Promise<readonly string[]>;
+  private readonly runtime: RuntimeLoader | undefined;
+  private runtimeProblem: string | null = null;
   private readonly outer: DirWatch;
   private inner: FSWatcher | null = null;
   private innerIno: number | null = null;
@@ -163,6 +171,7 @@ export class WidgetStore implements WidgetLookup {
     this.watchFn = options.watchFn ?? watch;
     this.watchRetryMs = options.watchRetryMs ?? WIDGET_WATCH_RETRY_MS;
     this.readDisabled = options.disabled ?? (() => []);
+    this.runtime = options.runtime;
     this.outer = new DirWatch(this.rice, [WIDGETS_DIR], () => this.schedule(null));
   }
 
@@ -200,15 +209,27 @@ export class WidgetStore implements WidgetLookup {
   /** The current list, loading it first if nothing has loaded it yet. */
   async response(): Promise<WidgetsResponse> {
     if (!this.loaded) await this.reload();
+    await this.checkRuntime();
     return this.build();
   }
 
-  /** The compiled module of one widget, or undefined when it is unknown or did not compile. */
-  async module(id: string): Promise<{ js: string; hash: string } | undefined> {
+  /**
+   * The compiled script of one widget for its frame, or undefined when the widget is unknown,
+   * switched off or did not compile.
+   */
+  async frame(id: string): Promise<{ js: string; hash: string; title: string } | undefined> {
     if (!this.loaded) await this.reload();
     const found = this.scanned.find((widget) => widget.id === id);
-    if (!found || found.js === null || found.hash === null) return undefined;
-    return { js: found.js, hash: found.hash };
+    if (!found || this.disabled.has(id)) return undefined;
+    if (found.js === null || found.hash === null || found.manifest === null) return undefined;
+    return { js: found.js, hash: found.hash, title: found.manifest.title };
+  }
+
+  /** Read the runtime state; a change shows in the next list. */
+  private async checkRuntime(): Promise<void> {
+    if (!this.runtime) return;
+    const result = await this.runtime();
+    this.runtimeProblem = "error" in result ? result.error : null;
   }
 
   /** One widget's manifest and on/off state (the fetch proxy reads this). Sync: reads the last scan. */
@@ -227,6 +248,7 @@ export class WidgetStore implements WidgetLookup {
     return this.lock(async () => {
       await this.armInner();
       await this.loadDisabled();
+      await this.checkRuntime();
       const partial =
         changed && this.loaded ? { only: changed, previous: this.scanned } : undefined;
       const scanned = await scanWidgets(this.rice, this.cache, partial);
@@ -285,9 +307,9 @@ export class WidgetStore implements WidgetLookup {
         id: widget.id,
         manifest: widget.manifest,
         enabled,
-        moduleUrl:
-          widget.hash !== null ? `${WIDGET_MODULE_PREFIX}${widget.id}.js?v=${widget.hash}` : null,
-        error,
+        frameUrl: widget.hash !== null ? `${WIDGET_FRAME_PATH(widget.id)}?v=${widget.hash}` : null,
+        // A widget that compiled still cannot show without the runtime: say why.
+        error: error ?? (widget.hash !== null ? this.runtimeProblem : null),
       };
     });
     return { dir: this.widgetsDir, widgets };

@@ -4,69 +4,37 @@ import { open, realpath } from "node:fs/promises";
 import { dirname, join, sep } from "node:path";
 import {
   WIDGET_ENTRY,
+  WIDGET_EXPORT_GLOBAL,
   WIDGET_KIT_GLOBAL,
   WIDGET_MANIFEST,
+  WIDGET_REACT_NAMES,
   WIDGET_SOURCE_MAX_BYTES,
   type WidgetManifest,
 } from "@shared";
 import { ManifestError, validateManifest } from "./widget-manifest";
 
 /**
- * Compiles one widget folder (`tile.tsx` + `widget.json`) into a browser ES module.
+ * Compiles one widget folder (`tile.tsx` + `widget.json`) into a classic script (an IIFE) that
+ * assigns the tile's default export to `window.__portyxWidget`. The widget frame inlines it.
  *
  * A widget may import only `react`, `react/jsx-runtime` and `portyx`. The compiler resolves them
- * to small virtual modules that read `window.__portyxKit` when the module loads, so the output
+ * to small virtual modules that read `window.__portyxKit` when the script runs, so the output
  * holds no copy of React and no bare import. Any other import is an error.
  *
- * The kit the dashboard must put on `window.__portyxKit`:
+ * The kit the widget frame runtime must put on `window.__portyxKit` before the widget runs:
  *   - `React`: the React namespace (default export and the named exports in `REACT_EXPORTS`).
  *   - `jsxRuntime`: `{ jsx, jsxs, Fragment }`. A kit without this key is read flat instead.
  *   - `portyx`: the kit exports in `KIT_EXPORTS`. A kit without this key is read flat instead.
  */
 
-/** React API a widget may import by name (and from the default export). A name React lacks is undefined. */
-export const REACT_EXPORTS = [
-  "Activity",
-  "Children",
-  "Component",
-  "Fragment",
-  "Profiler",
-  "PureComponent",
-  "StrictMode",
-  "Suspense",
-  "cache",
-  "cacheSignal",
-  "captureOwnerStack",
-  "cloneElement",
-  "createContext",
-  "createElement",
-  "createRef",
-  "forwardRef",
-  "isValidElement",
-  "lazy",
-  "memo",
-  "startTransition",
-  "use",
-  "useActionState",
-  "useCallback",
-  "useContext",
-  "useDebugValue",
-  "useDeferredValue",
-  "useEffect",
-  "useEffectEvent",
-  "useId",
-  "useImperativeHandle",
-  "useInsertionEffect",
-  "useLayoutEffect",
-  "useMemo",
-  "useOptimistic",
-  "useReducer",
-  "useRef",
-  "useState",
-  "useSyncExternalStore",
-  "useTransition",
-  "version",
-] as const;
+/**
+ * React API a widget may import by name (and from the default export): exactly the names
+ * `preact/compat` provides (preact 11.2.0), because the frame runtime maps "react" to it. Any
+ * other React name (`Activity`, `useActionState`, `useOptimistic`, `cache`, `Profiler` and so on)
+ * is a compile error: "react has no export X in portyx widgets". Keep this list equal to the
+ * runtime's preact version.
+ */
+export const REACT_EXPORTS: readonly string[] = WIDGET_REACT_NAMES;
 
 /** The `react/jsx-runtime` exports. */
 export const JSX_EXPORTS = ["jsx", "jsxs", "Fragment"] as const;
@@ -100,19 +68,29 @@ SHIMS["react/jsx-dev-runtime"] = SHIMS["react/jsx-runtime"] as string;
 /** The import names a widget may use. */
 export const ALLOWED_IMPORTS: readonly string[] = Object.keys(SHIMS);
 
-/** Part of every content hash: a changed shim changes every module URL, so no old copy is reused. */
-const SHIM_SALT = createHash("sha256").update(JSON.stringify(SHIMS)).digest("hex").slice(0, 8);
+/** The virtual entry: it assigns the tile's default export to the frame global. */
+const ENTRY_SOURCE = `import W from "portyx-widget-tile";window.${WIDGET_EXPORT_GLOBAL}=W;`;
+const ENTRY_TILE_IMPORT = "portyx-widget-tile";
+const ENTRY_PATH = "portyx-widget-entry";
+
+/** Part of every content hash: a changed shim or entry changes every frame URL, so no old copy is reused. */
+const SHIM_SALT = createHash("sha256")
+  .update(JSON.stringify(SHIMS))
+  .update("\0iife\0")
+  .update(ENTRY_SOURCE)
+  .digest("hex")
+  .slice(0, 8);
 
 const IMPORT_RULE = "widgets can import only react and portyx";
 
-/** One cached compile: the module, or the error text. Both are kept, so a bad tile compiles once. */
+/** One cached compile: the script, or the error text. Both are kept, so a bad tile compiles once. */
 export type CompileCacheEntry = { js: string } | { error: string };
 
 /** The result of compiling one widget folder. `error` is null exactly when `js` is set. */
 export interface CompiledWidget {
   /** The parsed manifest, or null when it is missing or invalid. */
   manifest: WidgetManifest | null;
-  /** The compiled ES module, or null on an error. */
+  /** The compiled IIFE script, or null on an error. */
   js: string | null;
   /** Content hash of the source (and the shims), or null on an error. */
   hash: string | null;
@@ -219,7 +197,7 @@ function scanSource(source: string): SourceScan {
   return { exports: found.exports };
 }
 
-/** Compile `source` (already read and checked for size) to a browser module. */
+/** Compile `source` (already read and checked for size) to a classic script (an IIFE). */
 async function buildModule(
   entry: string,
   source: string,
@@ -233,7 +211,7 @@ async function buildModule(
     const result = await Bun.build({
       entrypoints: [entry],
       target: "browser",
-      format: "esm",
+      format: "iife",
       minify: true,
       write: false,
       throw: false,
@@ -247,8 +225,14 @@ async function buildModule(
           name: "portyx-widget-kit",
           setup(build) {
             build.onResolve({ filter: /.*/ }, (args) => {
-              // The tile itself is served from memory: Bun never opens the file (or a link).
-              if (args.kind.startsWith("entry-point")) return { path: entry, namespace: "widget" };
+              // The entry is virtual: it imports the tile and assigns it to the frame global.
+              // The tile is served from memory: Bun never opens the file (or a link).
+              if (args.kind.startsWith("entry-point")) {
+                return { path: ENTRY_PATH, namespace: "portyx-entry" };
+              }
+              if (args.path === ENTRY_TILE_IMPORT && args.importer === ENTRY_PATH) {
+                return { path: entry, namespace: "widget" };
+              }
               if (!ALLOWED_IMPORTS.includes(args.path)) {
                 importError ??= describeImport(args.path);
               }
@@ -256,6 +240,10 @@ async function buildModule(
               // widget uses a default import (`import React from "react"`) and drops its exports.
               return { path: `${args.path}.mjs`, namespace: "kit" };
             });
+            build.onLoad({ filter: /.*/, namespace: "portyx-entry" }, () => ({
+              contents: ENTRY_SOURCE,
+              loader: "js",
+            }));
             build.onLoad({ filter: /.*/, namespace: "widget" }, () => ({
               contents: source,
               loader: "tsx",
@@ -271,6 +259,8 @@ async function buildModule(
     if (importError) return { error: importError };
     if (!result.success) {
       const log = result.logs.find((entry) => entry.level === "error") ?? result.logs[0];
+      // The entry imports the tile's default export, so a tile without one fails in the build.
+      if (log && NO_DEFAULT.test(log.message)) return { error: NO_DEFAULT_ERROR };
       return { error: describeBuildError(log) };
     }
     const output = result.outputs[0];
@@ -278,15 +268,18 @@ async function buildModule(
     const js = await output.text();
     // The scan lists the real exports, so a string such as "as default" cannot pass for one. The
     // scan can fail on a source that builds; the minified output then has no export to check.
-    if (!scan?.exports.includes("default")) {
-      return { error: `${WIDGET_ENTRY} must export a component with "export default"` };
-    }
+    if (!scan?.exports.includes("default")) return { error: NO_DEFAULT_ERROR };
     return { js };
   } catch (err) {
     if (importError) return { error: importError };
     return { error: `${WIDGET_ENTRY} cannot be compiled: ${firstLine(err)}` };
   }
 }
+
+const NO_DEFAULT_ERROR = `${WIDGET_ENTRY} must export a component with "export default"`;
+
+/** The build error for a tile with no default export (the virtual entry imports it). */
+const NO_DEFAULT = /^No matching export in "widget:[^"]*" for import "default"/;
 
 /** The longest part of a source line that an error shows. */
 const LINE_TEXT_MAX = 100;

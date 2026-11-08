@@ -32,4 +32,4 @@ export { todoRoutes } from "./todos";
 export { wallpaperRoutes } from "./wallpapers";
 export { weatherRoutes } from "./weather";
 export { widgetFetchRoutes } from "./widget-fetch";
-export { widgetModuleRoutes, widgetRoutes } from "./widgets";
+export { widgetFrameRoutes, widgetRoutes } from "./widgets";

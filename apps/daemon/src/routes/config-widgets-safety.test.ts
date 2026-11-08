@@ -134,7 +134,7 @@ async function onAfterRestart(m: Mac): Promise<string[]> {
   });
   stoppers.push(() => scan.stop());
   const res: WidgetsResponse = await scan.response();
-  return res.widgets.filter((w) => w.enabled && w.moduleUrl !== null).map((w) => w.id);
+  return res.widgets.filter((w) => w.enabled && w.frameUrl !== null).map((w) => w.id);
 }
 
 test("a full off list plus an arriving widget that sorts first: deleting it turns nothing on", async () => {

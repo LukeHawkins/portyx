@@ -1,3 +1,4 @@
+import { WIDGET_RUNTIME_PATH } from "@shared";
 import type { Context, MiddlewareHandler } from "hono";
 
 /** The Vite dev server origin: the only cross-origin caller the daemon allows. */
@@ -44,9 +45,19 @@ function isApiPath(path: string): boolean {
   return path === "/api" || path.startsWith("/api/");
 }
 
-/** Compiled user widgets: `/widgets/<id>.js`. Served only to the dashboard's own page. */
+/** Widget frames (`/widgets/<id>/frame`) hold user code. Served only to the dashboard's own page. */
 function isWidgetPath(path: string): boolean {
   return path.startsWith("/widgets/");
+}
+
+/**
+ * The shared frame runtime, `GET /widgets/runtime.js`. It holds no user data. A sandboxed frame
+ * has an opaque origin, so its script load arrives as cross-site: this one exact path (read-only
+ * methods, no other path under `/widgets/`) skips the fetch-metadata rule. The Host rule still
+ * applies.
+ */
+function isRuntimeRead(c: Context): boolean {
+  return c.req.path === WIDGET_RUNTIME_PATH && (c.req.method === "GET" || c.req.method === "HEAD");
 }
 
 function isJson(contentType: string | undefined): boolean {
@@ -72,7 +83,8 @@ function isJson(contentType: string | undefined): boolean {
  *    production and allowed in dev (the Vite dev server). `same-origin`, `none` and no header pass.
  *
  * Rules 2 to 4 apply to `/api/*` only: a cross-site `GET /` loads the dashboard. The widget
- * modules (`/widgets/*`) are user code, not the page, so rule 4 applies to them as well.
+ * frames (`/widgets/*`) are user code, not the page, so rule 4 applies to them as well. The one
+ * exception is the shared runtime script (`GET /widgets/runtime.js`), which has no user data.
  *
  * No mutating route takes a non-JSON body, so there is no per-route exception.
  */
@@ -85,6 +97,10 @@ export function requestGuard(): MiddlewareHandler {
     // The guard is mounted on `*`. The browser rules below protect the API only: a
     // cross-site link to the dashboard page must load it (`frame-ancestors` stops framing).
     if (!isApiPath(c.req.path) && !isWidgetPath(c.req.path)) {
+      await next();
+      return;
+    }
+    if (isRuntimeRead(c)) {
       await next();
       return;
     }

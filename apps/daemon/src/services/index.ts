@@ -103,8 +103,19 @@ export {
   KIT_EXPORTS,
   REACT_EXPORTS,
 } from "./widget-compiler";
+export { renderWidgetFrame, WIDGET_FRAME_CSS } from "./widget-frame";
 export type { WidgetLookup } from "./widget-lookup";
 export { ManifestError, validateManifest } from "./widget-manifest";
+export {
+  cspHash,
+  defaultRuntimeLoader,
+  diskRuntimeLoader,
+  embeddedRuntimeLoader,
+  inlineScript,
+  type RuntimeLoader,
+  type RuntimeResult,
+  type WidgetRuntime,
+} from "./widget-runtime";
 export {
   type ScannedWidget,
   scanWidgets,
