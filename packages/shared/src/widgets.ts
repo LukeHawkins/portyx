@@ -12,9 +12,11 @@
  * A widget may import only `react`, `react/jsx-runtime` and `portyx` (the kit). The compiled
  * module reads them from `window[WIDGET_KIT_GLOBAL]`, so it bundles no copy of React.
  *
- * Trust: a widget is the user's own code. It runs in the dashboard page, so it can do what the
- * page can do (call the local API). It can read outside data only through the daemon proxy, and
- * only from the HTTPS hosts its manifest lists.
+ * Trust: a widget is the user's own code. When it is on, it runs in the dashboard page with full
+ * page power: every /api route, the whole DOM, and it can send data out by navigation,
+ * window.open or WebRTC (connect-src does not stop these). The proxy limits only what it READS
+ * from the network, to the HTTPS hosts its manifest lists. Widgets that arrive by import or
+ * restore start off, so planted code never runs without the user's click.
  */
 
 /** Folder inside the rice folder that holds one sub-folder per widget. */
