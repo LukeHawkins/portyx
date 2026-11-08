@@ -1,6 +1,7 @@
 import { type ReplaceableTile, WIDGET_ID_PATTERN, type WidgetInfo } from "@shared";
 import { useQuery } from "@tanstack/react-query";
 import { fetchWidgets } from "@web/lib/api";
+import { useAfterFirstPaint } from "@web/widgets/after-first-paint";
 
 /** The `tile-*` class of each built-in tile a widget may replace (the theme hooks of that tile). */
 export const REPLACED_TILE_CLASS: Record<ReplaceableTile, string> = {
@@ -50,16 +51,27 @@ export function placeWidgets(widgets: WidgetInfo[]): WidgetPlacement {
 
 const selectPlacement = (data: { widgets: WidgetInfo[] }) => placeWidgets(data.widgets);
 
+const widgetsQuery = { queryKey: ["widgets"], queryFn: fetchWidgets } as const;
+
 /**
  * The widget placement from the `["widgets"]` query (seeded by GET /api/widgets, then kept live by
  * the `widgets` SSE event). Only `data` is read, so the caller re-renders when the placement
- * changes, not when the query loads or fails.
+ * changes, not when the query loads or fails. This observer never starts the request itself:
+ * `WidgetsLoader` does, after the first paint (and the SSE stream may push the list before that).
  */
 export function useWidgetPlacement(): WidgetPlacement {
-  const { data } = useQuery({
-    queryKey: ["widgets"],
-    queryFn: fetchWidgets,
-    select: selectPlacement,
-  });
+  const { data } = useQuery({ ...widgetsQuery, select: selectPlacement, enabled: false });
   return data ?? NO_WIDGETS;
+}
+
+/**
+ * Starts the widget list request after the first paint of the built-in dashboard, so widgets never
+ * delay it, and keeps the query active from then on (an invalidation refetches it). It renders
+ * nothing and does not re-render with the data, so the dashboard itself does not render again when
+ * the paint happens. Mount it once, inside the dashboard.
+ */
+export function WidgetsLoader(): null {
+  const painted = useAfterFirstPaint();
+  useQuery({ ...widgetsQuery, enabled: painted, notifyOnChangeProps: [] });
+  return null;
 }

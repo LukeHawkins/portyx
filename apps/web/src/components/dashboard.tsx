@@ -23,7 +23,7 @@ import {
 } from "@web/lib/api";
 import { cn } from "@web/lib/utils";
 import { useUiStore } from "@web/store/ui";
-import { useWidgetPlacement } from "@web/widgets/placement";
+import { useWidgetPlacement, WidgetsLoader } from "@web/widgets/placement";
 import { WidgetFace, WidgetTile } from "@web/widgets/widget-tile";
 import { type CSSProperties, memo, type ReactNode } from "react";
 
@@ -285,6 +285,7 @@ export function Dashboard({ onSettingsOpen }: { onSettingsOpen: () => void }) {
         )}
         {columnTiles(placement.right, "right")}
       </div>
+      <WidgetsLoader />
     </main>
   );
 }

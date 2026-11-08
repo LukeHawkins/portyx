@@ -76,6 +76,12 @@ test("choosing a file asks for confirmation and does not POST yet", async () => 
   mount();
   chooseFile("{}");
   await screen.findByText("This replaces all shortcuts, services and settings.");
+  // The theme and the widgets in the file are held back: the confirm text says so.
+  expect(
+    screen.getByText(
+      "A theme in the file waits for you to accept it, and its widgets arrive switched off.",
+    ),
+  ).toBeTruthy();
   expect(calls.some((u) => u.endsWith("/api/config/import"))).toBe(false);
 });
 

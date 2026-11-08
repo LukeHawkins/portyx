@@ -3,8 +3,8 @@ import { DaemonIcon } from "@web/components/ui/daemon-icon";
 import { GlassCard, TileHeader } from "@web/components/ui/glass-card";
 import { focusRing } from "@web/components/ui/settings-primitives";
 import { cn } from "@web/lib/utils";
-import { WidgetIdContext } from "@web/widgets/kit";
 import { REPLACED_TILE_CLASS } from "@web/widgets/placement";
+import { WidgetIdContext } from "@web/widgets/widget-id-context";
 import { useWidgetModule } from "@web/widgets/widget-module";
 import { Component, type CSSProperties, memo, type ReactNode } from "react";
 

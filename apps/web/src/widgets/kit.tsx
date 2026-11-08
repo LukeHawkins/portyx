@@ -1,16 +1,9 @@
 import { type FetchJsonOptions, type FetchJsonResult, WIDGET_KIT_GLOBAL } from "@shared";
 import { focusRing } from "@web/components/ui/settings-primitives";
 import { cn } from "@web/lib/utils";
+import { WidgetIdContext } from "@web/widgets/widget-id-context";
 import * as React from "react";
-import {
-  createContext,
-  Fragment,
-  type ReactNode,
-  useContext,
-  useEffect,
-  useRef,
-  useState,
-} from "react";
+import { Fragment, type ReactNode, useContext, useEffect, useRef, useState } from "react";
 import { jsx, jsxs } from "react/jsx-runtime";
 
 /**
@@ -28,8 +21,7 @@ export interface WidgetProps {
   title: string;
 }
 
-/** The id of the widget being rendered. `WidgetTile` provides it; `useFetchJson` reads it. */
-export const WidgetIdContext = createContext<string>("");
+export { WidgetIdContext };
 
 const MIN_EVERY_SECONDS = 15;
 

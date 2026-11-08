@@ -218,56 +218,74 @@
 }
 
 /* Right column. `display: contents` keeps the shortcuts tile a direct child of `.bento`, which the
-   documented theme moves rely on, until a user widget joins this column (`data-widgets`). Then it is
-   a one-column stack: the first tile (shortcuts, or the widget that replaced it) fills the height
-   left over and each added widget takes its own height. */
+   documented theme moves rely on, until a user widget joins this column (`data-widgets`). Then the
+   wide-window rules below turn it into a column of its own, like the other two. */
 .bento-right {
   display: contents;
-}
-.bento-right[data-widgets] {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  grid-template-rows: minmax(0, 1fr);
-  grid-auto-rows: auto;
-  gap: var(--space-bento);
-  min-width: 0;
-  min-height: 0;
 }
 
 /* --- User widget tiles (apps/web/src/widgets) ----------------------------
    A widget tile is a glass card with the classes `tile-widget tile-widget-<id>`. One that replaces
    a built-in tile also carries that tile's class (`tile-todo`, …) and `data-widget-replaces`, so it
-   keeps the built-in tile's grid cell and its order below. A widget that replaces "clock" swaps only
+   sizes like the built-in tile. A widget that replaces "clock" swaps only
    the face (greeting, time, date): the card, its search bar and its controls strip stay. One that joins a column has
-   `data-widget-slot="left|centre|right"` and is appended to that column (an implicit auto row).
+   `data-widget-slot="left|centre|right"` and is appended to that column.
    On a wide window an added widget is at most the smaller of 24rem and 35% of the window height,
-   and its body scrolls. A theme can override `order`, `max-height`, `grid-column` and `grid-row`. */
-.tile-widget {
+   and its body scrolls. A theme can override `order`, `flex`, `min-height`, `max-height`,
+   `grid-column` and `grid-row`. */
+/* No specificity, so the minimum heights of a widget that replaces a tile (below) win over it. */
+:where(.tile-widget) {
   min-height: 0;
 }
-/* The slot rules are wrapped in :where() so they have no specificity: a plain `.tile-widget-<id>`
-   rule in theme.css wins over them (order, max-height, grid placement). */
+/* A wide window. The slot rules are wrapped in :where() so they have no specificity: a plain
+   `.tile-widget-<id>` rule in theme.css wins over them (order, max-height, grid placement).
+
+   A column that has added widgets (`data-widgets`) is a flex column, and every tile in it sizes
+   ITSELF, not by its position. A grid column sizes its rows by position, so a tile moved with
+   `order` took over the row of another tile and was squashed. Here the built-in tiles that fill
+   the column (To do, Localhost, the clock, Shortcuts) take the spare height and keep a minimum
+   height; every other tile (Quick Launch, the Weather and Now Playing row, each added widget) takes
+   the height of its content, an added widget up to its cap. The column scrolls when all of it does
+   not fit. With no widget the grid rules above apply and nothing changes. The column rule has the
+   specificity of `.bento-left` and comes later, so a theme that makes the column `display:
+   contents` (the move-across-columns recipe) still wins. */
 @media (width > 68.75rem) {
   :where(.tile-widget[data-widget-slot]) {
     max-height: min(24rem, 35dvh);
+    flex: none;
   }
 
-  /* A column that has added widgets (`data-widgets`): the left rows keep a minimum height (9rem),
-     so four widgets cannot crush To do and Localhost. In the centre column the clock row keeps the
-     height of the clock card (`min-content`), so the clock and search never spill out. The rows the
-     widgets add are `max-content` (a widget body scrolls, so an `auto` row shrinks to the header in
-     WebKit); the cap on the tile still limits each one. The column scrolls when all of it does not
-     fit. With no widget the rules above apply and nothing changes. */
-  .bento-left[data-widgets],
-  .bento-centre[data-widgets] {
-    grid-auto-rows: max-content;
+  .bento-left:where([data-widgets]),
+  .bento-centre:where([data-widgets]),
+  .bento-right:where([data-widgets]) {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-bento);
+    min-width: 0;
+    min-height: 0;
     overflow-y: auto;
   }
-  .bento-left[data-widgets] {
-    grid-template-rows: repeat(2, minmax(9rem, 1fr));
+  :where(.bento-left[data-widgets] > :is(.tile-todo, .tile-services)),
+  :where(.bento-left[data-widgets] > .live-wrap > .tile-services) {
+    flex: 1 1 0;
+    min-height: 9rem;
   }
-  .bento-centre[data-widgets] {
-    grid-template-rows: auto minmax(min-content, 1fr) auto;
+  :where(.bento-right[data-widgets] > .tile-shortcuts) {
+    flex: 1 1 0;
+    min-height: 14rem;
+  }
+  /* The clock card keeps the height of its content, so the clock and search never spill out. A
+     widget that replaces the face scrolls its body, so it has no content height to keep: it gets
+     a floor of 14rem instead. */
+  :where(.bento-centre[data-widgets] > .tile-clock) {
+    flex: 1 1 0;
+    min-height: min-content;
+  }
+  :where(.bento-centre[data-widgets] > .tile-clock[data-widget-replaces]) {
+    min-height: 14rem;
+  }
+  :where(.bento-centre[data-widgets] > :is(.tile-pinned, .bento-centre-top)) {
+    flex: none;
   }
 }
 
@@ -283,7 +301,6 @@
   }
   .bento-left,
   .bento-right,
-  .bento-right[data-widgets],
   .bento-centre,
   .bento-centre-top {
     display: contents;
@@ -313,7 +330,6 @@
   }
   .bento-left,
   .bento-right,
-  .bento-right[data-widgets],
   .bento-centre {
     display: contents;
   }
@@ -369,6 +385,11 @@
   .tile-todo,
   .tile-services { max-height: 22rem; }
   .tile-shortcuts { max-height: 28rem; }
+  /* A column with added widgets has no height to share either: its tiles take their content. */
+  :where(.bento-left[data-widgets], .bento-centre[data-widgets], .bento-right[data-widgets])
+    :is(.tile-todo, .tile-services, .tile-clock, .tile-shortcuts) {
+    flex: none;
+  }
 }
 
 /* --- Glass surface (DESIGN.md §2) --------------------------------------- */

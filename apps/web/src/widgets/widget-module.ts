@@ -1,5 +1,5 @@
 import { WIDGET_MODULE_PREFIX } from "@shared";
-import { installWidgetKit, type WidgetProps } from "@web/widgets/kit";
+import type { WidgetProps } from "@web/widgets/kit";
 import { type ComponentType, useEffect, useState } from "react";
 
 type Importer = (url: string) => Promise<unknown>;
@@ -17,7 +17,9 @@ export async function loadWidgetComponent(url: string): Promise<ComponentType<Wi
   if (!url.startsWith(WIDGET_MODULE_PREFIX)) {
     throw new Error("The widget module address is not valid.");
   }
-  // The compiled module reads React and the kit from the window when it runs.
+  // The compiled module reads React and the kit from the window when it runs. The kit is its own
+  // chunk, loaded here: the built-in dashboard paints without it.
+  const { installWidgetKit } = await import("@web/widgets/kit");
   installWidgetKit();
   let mod: unknown;
   try {

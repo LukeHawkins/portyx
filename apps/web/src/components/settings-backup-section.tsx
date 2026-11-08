@@ -126,6 +126,9 @@ export function SettingsBackupSection({ configData }: { configData: PortyxConfig
           <p className="text-foreground text-sm">
             This replaces all shortcuts, services and settings.
           </p>
+          <p className="mt-1 text-muted-foreground text-xs">
+            A theme in the file waits for you to accept it, and its widgets arrive switched off.
+          </p>
           <p className="mt-1 truncate text-[0.65rem] text-muted-foreground/70">
             {pendingFile.name}
           </p>

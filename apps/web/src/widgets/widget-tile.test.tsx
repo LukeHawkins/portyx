@@ -229,9 +229,15 @@ test("useFetchJson inside a widget reads the widget id from its tile", async () 
 
 test("the tile shows Loading until the import settles", async () => {
   let release: (m: unknown) => void = () => {};
-  setWidgetImporter(() => new Promise((r) => (release = r)));
+  let asked = false;
+  setWidgetImporter(() => {
+    asked = true;
+    return new Promise((r) => (release = r));
+  });
   render(<WidgetTile widget={info("slow")} />);
   expect(screen.getByText("Loading…")).toBeTruthy();
+  // The kit loads first (its own chunk), then the module import starts.
+  await waitFor(() => expect(asked).toBe(true));
   release({ default: Hello });
   await waitFor(() => expect(screen.queryByText("Loading…")).toBeNull());
   expect(screen.getByText(/hello slow/)).toBeTruthy();

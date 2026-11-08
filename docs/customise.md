@@ -454,9 +454,10 @@ To bring a tile back, delete its line.
 On a wide window (above 1100 px) the page is 3 columns: the left rail (`.bento-left`: To do over Localhost), the centre (`.bento-centre`: Quick Launch, clock, then Weather beside Now Playing) and the Shortcuts tile. You can reorder things that sit side by side in `theme.css` with `order`. Two tested examples:
 
 ```css
-/* Swap the left and right columns. Wide windows only. */
+/* Swap the left and right columns. Wide windows only. The first line is for the case
+   with no widget in the right column: then Shortcuts sits straight in the page grid. */
 @media (min-width: 68.8rem) {
-  .tile-shortcuts { order: 1; }
+  .bento-right:not([data-widgets]) .tile-shortcuts { order: 1; }
   .bento-centre   { order: 2; }
   .bento-left     { order: 3; }
 }
@@ -490,7 +491,7 @@ On a wide window (above 1100 px) the page is 3 columns: the left rail (`.bento-l
 
 **To undo,** delete the whole block. The built-in layout returns at once. This is tested at 1440 by 900. List every tile and every [widget](#place-and-size-a-widget) in the block. A tile you leave out takes a free cell.
 
-**Why `.bento-right[data-widgets]`.** The right column wrapper is `display: contents` by itself. When a widget joins that column, portyx sets `data-widgets` on it and it becomes a grid box. That selector is stronger than a plain `.bento-right`, so a theme must name it, or the tiles in that column stay inside the box and ignore `grid-column`. Columns are 1, 2 and 3 from the left, and the middle column is the wide one.
+**Why `.bento-right[data-widgets]`.** The right column wrapper is `display: contents` by itself. When a widget joins that column, portyx sets `data-widgets` on it and it becomes a box (a column that scrolls). A theme must turn that box into `display: contents` too, or the tiles in that column stay inside it and ignore `grid-column`. Columns are 1, 2 and 3 from the left, and the middle column is the wide one.
 
 A second target, tested the same way: Weather in the right column, under Shortcuts, with Localhost taking the full left column below To do.
 
@@ -686,10 +687,10 @@ Every widget tile has the classes `tile-widget` and `tile-widget-<id>`. Use them
 How a widget that replaces nothing is placed:
 - On a wide window (above 1100 px) it joins the end of its column: below To do and Localhost (`left`), below the Weather and Now Playing row (`centre`), or below Shortcuts (`right`). Several widgets in one column keep alphabetical order of their ids.
 - On a wide window it is at most the smaller of 24rem and 35% of the window height. Its body scrolls. To change that, set `max-height` on `.tile-widget-<id>`.
-- A column that holds widgets keeps a minimum height of 9rem for each built-in row in the left rail. The column scrolls when everything does not fit.
+- A column that holds widgets sizes each tile by the tile, not by its place in the column. To do, Localhost, the clock and Shortcuts share the free height and keep a minimum height (9rem, the clock 14rem when a widget replaces its face, Shortcuts 14rem). Every other tile takes the height of its content, and a widget stops at its cap. The column scrolls when everything does not fit. So `order` in `theme.css` moves a tile in a column and never squashes it. The `grid-template-rows` lines in [Hide a tile](#hide-a-tile) are not needed in a column that holds widgets: the tiles that stay fill the space by themselves. They do no harm.
 - On a tablet or a phone the widgets come after the built-in tiles.
 
-**Move tiles and widgets across columns.** The right column sits in a wrapper, `.bento-right`. It is `display: contents` while no widget joins that column. A widget in the `right` slot makes it a one-column grid, and the Shortcuts tile is no longer a direct child of the page grid. So the flattening rule must name `.bento-right[data-widgets]` too. That selector is stronger than `.bento-right`, so a plain `.bento-right` rule does not win. Add every wrapper to the rule from [Move a tile to another column](#move-a-tile-to-another-column-still-themecss-only), then place each widget with `grid-column` and `grid-row`:
+**Move tiles and widgets across columns.** The right column sits in a wrapper, `.bento-right`. It is `display: contents` while no widget joins that column. A widget in the `right` slot makes it a column of its own, and the Shortcuts tile is no longer a direct child of the page grid. The flattening rule turns every wrapper back into `display: contents`, so name `.bento-right[data-widgets]` too: it is the safe form. Add every wrapper to the rule from [Move a tile to another column](#move-a-tile-to-another-column-still-themecss-only), then place each widget with `grid-column` and `grid-row`:
 
 ```css
 @media (min-width: 68.8rem) {
