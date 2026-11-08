@@ -1,12 +1,24 @@
 import { createHash, randomUUID } from "node:crypto";
 import { constants } from "node:fs";
-import { lstat, mkdir, open, readdir, realpath, rename, unlink, writeFile } from "node:fs/promises";
+import {
+  copyFile,
+  lstat,
+  mkdir,
+  open,
+  readdir,
+  readFile,
+  realpath,
+  rename,
+  unlink,
+  writeFile,
+} from "node:fs/promises";
 import { basename, dirname, join, sep } from "node:path";
 import {
   RICE_EXPORT_MAX_BYTES,
   type RiceBundle,
   type RiceFile,
   THEME_FILE,
+  THEME_INCOMING_FILE,
   THEME_MAX_BYTES,
   WIDGET_ENTRY,
   WIDGET_ID_PATTERN,
@@ -121,8 +133,8 @@ async function readRiceFile(
   }
 }
 
-/** The widget folder names that are valid ids, sorted, at most WIDGETS_MAX (like the widget scan). */
-async function widgetIds(root: string): Promise<string[]> {
+/** Every widget folder name that is a valid id, sorted (like the widget scan, before its cap). */
+async function allWidgetIds(root: string): Promise<string[]> {
   try {
     const widgetsDir = join(root, WIDGETS_DIR);
     // A widgets folder that is a link to somewhere else is not read.
@@ -132,8 +144,24 @@ async function widgetIds(root: string): Promise<string[]> {
       .filter((entry) => entry.isDirectory() || entry.isSymbolicLink())
       .map((entry) => entry.name)
       .filter((name) => WIDGET_ID_PATTERN.test(name))
-      .sort()
-      .slice(0, WIDGETS_MAX);
+      .sort();
+  } catch {
+    return [];
+  }
+}
+
+/** The widget folder names that are valid ids, sorted, at most WIDGETS_MAX (like the widget scan). */
+async function widgetIds(root: string): Promise<string[]> {
+  return (await allWidgetIds(root)).slice(0, WIDGETS_MAX);
+}
+
+/**
+ * The ids of the widget folders that exist on this Mac in `<rice>/widgets/`, sorted, with no cap.
+ * A missing rice folder gives an empty list. Used to keep `disabledWidgets` matched to real widgets.
+ */
+export async function widgetFolderIds(riceDir: string): Promise<string[]> {
+  try {
+    return await allWidgetIds(await realpath(riceDir));
   } catch {
     return [];
   }
@@ -197,6 +225,17 @@ export async function collectRiceBundle(
 // ---------------------------------------------------------------------------------------------
 // Writing (import and restore)
 
+/** Folder in the rice folder that holds copies of the files an import or a restore replaced. */
+export const REPLACED_DIR = ".replaced";
+
+/**
+ * Where a bundle file is written. A `theme.css` in a bundle is only held as `theme.incoming.css`
+ * until the user accepts it, because a theme could disguise the dashboard. All other paths stay.
+ */
+export function riceTargetPath(path: string): string {
+  return path === THEME_FILE ? THEME_INCOMING_FILE : path;
+}
+
 /** The parts of `relative` below the rice folder, as cumulative paths: `widgets`, `widgets/id`, the file. */
 function chain(relative: string): string[] {
   const parts = relative.split("/");
@@ -220,8 +259,22 @@ export async function riceWriteIssues(riceDir: string, bundle: RiceBundle): Prom
     return issues;
   }
   const seen = new Set<string>();
+  // The folder that holds copies of replaced files must be a real folder when it exists.
+  if (bundle.files.length > 0) {
+    try {
+      const info = await lstat(join(root, REPLACED_DIR));
+      if (info.isSymbolicLink()) {
+        issues.push(`${REPLACED_DIR} is a link on this Mac, so it is not written through`);
+      } else if (!info.isDirectory()) {
+        issues.push(`${REPLACED_DIR} exists on this Mac and is not a folder`);
+      }
+    } catch (err) {
+      const code = (err as NodeJS.ErrnoException).code;
+      if (code !== "ENOENT") issues.push(`${REPLACED_DIR} cannot be checked on this Mac`);
+    }
+  }
   for (const file of bundle.files) {
-    const parts = chain(file.path);
+    const parts = chain(riceTargetPath(file.path));
     for (const [index, part] of parts.entries()) {
       if (seen.has(part)) continue;
       seen.add(part);
@@ -260,22 +313,108 @@ async function ensureRealDir(path: string): Promise<void> {
   if (!(await lstat(path)).isDirectory()) throw new Error("rice path is not a folder");
 }
 
+/** A filename-safe UTC time for a `.replaced` subfolder. */
+function stamp(at: Date): string {
+  return at.toISOString().replace(/[:.]/g, "-");
+}
+
+/**
+ * Safety copies of rice files that are about to be replaced. The first `keep` makes
+ * `<rice>/.replaced/<timestamp>/` (real folders only, never through a link). A copy keeps the
+ * same relative path. Nothing is made when nothing is kept.
+ */
+export class ReplacedCopies {
+  private folder: string | null = null;
+  private readonly kept: string[] = [];
+
+  /** `root` is the real path of the rice folder. */
+  constructor(private readonly root: string) {}
+
+  /** Relative paths of the files kept so far. */
+  get files(): string[] {
+    return [...this.kept];
+  }
+
+  /** Absolute path of the folder that holds the copies, or null when none was kept. */
+  get dir(): string | null {
+    return this.folder;
+  }
+
+  private async open(): Promise<string> {
+    if (this.folder) return this.folder;
+    await ensureRealDir(join(this.root, REPLACED_DIR));
+    const base = stamp(new Date());
+    for (let n = 0; ; n++) {
+      const path = join(this.root, REPLACED_DIR, n === 0 ? base : `${base}-${n}`);
+      try {
+        await mkdir(path);
+        this.folder = path;
+        return path;
+      } catch (err) {
+        if ((err as NodeJS.ErrnoException).code !== "EEXIST" || n > 99) throw err;
+      }
+    }
+  }
+
+  /** Copy `<root>/<relative>`, a regular file, into the copies folder. */
+  async keep(relative: string): Promise<void> {
+    const folder = await this.open();
+    const parts = relative.split("/");
+    let at = folder;
+    for (const part of parts.slice(0, -1)) {
+      at = join(at, part);
+      await ensureRealDir(at);
+    }
+    // COPYFILE_EXCL: never replace a copy, never write through a link at the copy path.
+    await copyFile(
+      join(this.root, relative),
+      join(at, parts.at(-1) as string),
+      constants.COPYFILE_EXCL,
+    );
+    this.kept.push(relative);
+  }
+}
+
+/** What `writeRiceBundle` did. */
+export interface RiceWriteResult {
+  /** Relative paths of local files the bundle replaced. A copy of each is in `replacedDir`. */
+  replaced: string[];
+  /** The folder that holds the copies, or null when nothing was replaced. */
+  replacedDir: string | null;
+  /** True when the bundle's `theme.css` was written as the held incoming theme. */
+  themeIncoming: boolean;
+}
+
 /**
  * Write a validated bundle into the rice folder. Creates folders, writes each file to a temp name
- * and renames it onto its path, and replaces a file at the same path. Other files are left alone.
+ * and renames it onto its path. Other files are left alone. A `theme.css` in the bundle is written
+ * as `theme.incoming.css` (the user accepts it later). A local file that is replaced and has other
+ * content is copied first into `.replaced/<timestamp>/` (see `ReplacedCopies`).
  * Throws, before the file in question is written, when a folder on the way is a link. A link at the
  * file path itself is also refused (never replaced). The caller has validated the bundle.
  */
-export async function writeRiceBundle(riceDir: string, bundle: RiceBundle): Promise<void> {
+export async function writeRiceBundle(
+  riceDir: string,
+  bundle: RiceBundle,
+): Promise<RiceWriteResult> {
   await mkdir(riceDir, { recursive: true });
   const root = await realpath(riceDir);
+  const copies = new ReplacedCopies(root);
+  let themeIncoming = false;
   for (const file of bundle.files) {
-    const parts = chain(file.path);
+    const path = riceTargetPath(file.path);
+    if (path !== file.path) themeIncoming = true;
+    const parts = chain(path);
     for (const part of parts.slice(0, -1)) await ensureRealDir(join(root, part));
-    const target = join(root, file.path);
+    const target = join(root, path);
     try {
       const info = await lstat(target);
       if (!info.isFile()) throw new Error("rice path is not a regular file");
+      // Keep a copy of a local file that the bundle changes. The same text needs no copy.
+      const same =
+        info.size === Buffer.byteLength(file.content) &&
+        (await readFile(target, "utf8")) === file.content;
+      if (!same) await copies.keep(path);
     } catch (err) {
       if ((err as NodeJS.ErrnoException).code !== "ENOENT") throw err;
     }
@@ -288,4 +427,5 @@ export async function writeRiceBundle(riceDir: string, bundle: RiceBundle): Prom
       throw err;
     }
   }
+  return { replaced: copies.files, replacedDir: copies.dir, themeIncoming };
 }

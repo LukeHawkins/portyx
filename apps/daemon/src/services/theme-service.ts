@@ -1,11 +1,12 @@
 import { createHash } from "node:crypto";
 import { constants } from "node:fs";
-import { open, realpath } from "node:fs/promises";
+import { lstat, open, realpath, rename, unlink } from "node:fs/promises";
 import { homedir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
-import { THEME_FILE, THEME_MAX_BYTES, type ThemeState } from "@shared";
+import { THEME_FILE, THEME_INCOMING_FILE, THEME_MAX_BYTES, type ThemeState } from "@shared";
 import { DirWatch } from "./dir-watch";
 import { createMutex, type Mutex } from "./mutex";
+import { ReplacedCopies } from "./rice-bundle";
 
 /** Default rice folder: `~/.config/portyx/`. Overridable with `PORTYX_RICE_DIR`. */
 export function defaultRiceDir(): string {
@@ -25,11 +26,22 @@ function hashBytes(bytes: Uint8Array): string {
   return createHash("sha256").update(bytes).digest("hex").slice(0, 16);
 }
 
+/** Why accepting or discarding the incoming theme failed (the route maps each code to a status). */
+export class ThemeIncomingError extends Error {
+  constructor(readonly code: "no_incoming" | "theme_is_link" | "theme_not_file") {
+    super(code);
+  }
+}
+
 /**
  * Serves the user's theme file (`<rice dir>/theme.css`). The file is untrusted input: it is read
  * only when it is a regular file of at most `THEME_MAX_BYTES`, and it is only ever served as
  * `text/css`. A missing folder or file simply means "no theme". One watcher on the folder
  * pushes a `theme` event (debounced) whenever the served state changes. Inert until `start()`.
+ *
+ * An imported or restored theme is held as `theme.incoming.css` and is never served. `state().incoming`
+ * tells the UI it waits. `acceptIncoming` makes it the theme (the old theme is kept as a copy in
+ * `.replaced/`); `discardIncoming` deletes it.
  */
 export class ThemeService {
   private readonly dir: string;
@@ -44,6 +56,8 @@ export class ThemeService {
   // Reloads run one at a time, in call order: a slow older read can never overwrite the
   // state of a newer one.
   private readonly reloadLock: Mutex = createMutex();
+  // Accept and discard run one at a time.
+  private readonly incomingLock: Mutex = createMutex();
   // When `theme.css` is a symlink (dotfile managers such as stow), its target may live in
   // another folder. A second watcher follows the resolved target.
   private targetWatch: DirWatch | null = null;
@@ -55,7 +69,7 @@ export class ThemeService {
     this.path = join(this.dir, THEME_FILE);
     this.debounceMs = options.debounceMs ?? 100;
     this.stateNow = { path: this.path, exists: false, version: null, error: null };
-    this.watch = new DirWatch(this.dir, [THEME_FILE], () => this.schedule());
+    this.watch = new DirWatch(this.dir, [THEME_FILE, THEME_INCOMING_FILE], () => this.schedule());
   }
 
   /** Absolute path of the rice folder. */
@@ -114,13 +128,60 @@ export class ThemeService {
 
   private async runReload(): Promise<void> {
     await this.followTarget();
-    const { state, css } = await this.readFile();
+    const read = await this.readFile();
+    const { css } = read;
+    const state: ThemeState = (await this.hasIncoming())
+      ? { ...read.state, incoming: true }
+      : read.state;
     const first = !this.loaded;
     const changed = JSON.stringify(state) !== JSON.stringify(this.stateNow);
     this.loaded = true;
     this.stateNow = state;
     this.cssNow = css;
     if (changed && !first) for (const listener of this.listeners) listener(state);
+  }
+
+  /** True when the held incoming theme exists as a regular file. */
+  private async hasIncoming(): Promise<boolean> {
+    try {
+      return (await lstat(join(this.dir, THEME_INCOMING_FILE))).isFile();
+    } catch {
+      return false;
+    }
+  }
+
+  /**
+   * Make the incoming theme the theme. The current `theme.css` is first copied to
+   * `.replaced/<timestamp>/theme.css`. Refuses when `theme.css` is a link (a dotfile manager
+   * owns it: it is never replaced) or not a regular file. Resolves to the new state.
+   */
+  acceptIncoming(): Promise<ThemeState> {
+    return this.incomingLock(async () => {
+      const incoming = join(this.dir, THEME_INCOMING_FILE);
+      if (!(await this.hasIncoming())) throw new ThemeIncomingError("no_incoming");
+      try {
+        const current = await lstat(this.path);
+        if (current.isSymbolicLink()) throw new ThemeIncomingError("theme_is_link");
+        if (!current.isFile()) throw new ThemeIncomingError("theme_not_file");
+        await new ReplacedCopies(await realpath(this.dir)).keep(THEME_FILE);
+      } catch (err) {
+        if (err instanceof ThemeIncomingError) throw err;
+        if ((err as NodeJS.ErrnoException).code !== "ENOENT") throw err;
+      }
+      await rename(incoming, this.path);
+      await this.reload();
+      return this.stateNow;
+    });
+  }
+
+  /** Delete the incoming theme. Resolves to the new state. */
+  discardIncoming(): Promise<ThemeState> {
+    return this.incomingLock(async () => {
+      if (!(await this.hasIncoming())) throw new ThemeIncomingError("no_incoming");
+      await unlink(join(this.dir, THEME_INCOMING_FILE));
+      await this.reload();
+      return this.stateNow;
+    });
   }
 
   /** Watch the folder of a symlinked `theme.css` target (and stop when it is not a link). */

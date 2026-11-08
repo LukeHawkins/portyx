@@ -1,7 +1,8 @@
 import { mkdir } from "node:fs/promises";
 import { OPEN_BIN, type ThemeService } from "@daemon/services";
 import { ensureRiceGuides } from "@daemon/services/rice-guides";
-import { Hono } from "hono";
+import { ThemeIncomingError } from "@daemon/services/theme-service";
+import { type Context, Hono } from "hono";
 import { realSpawn, type SpawnFn } from "./system";
 
 /** True when an `If-None-Match` header names this ETag (or `*`, or a weak copy of it). */
@@ -13,11 +14,27 @@ function matches(header: string | undefined, etag: string): boolean {
     .some((part) => part === "*" || part === etag);
 }
 
+/** The error answer for accept and discard. Every body follows `{ error, code }`. */
+function incomingFailure(c: Context, err: unknown, failCode: string, failText: string): Response {
+  if (err instanceof ThemeIncomingError) {
+    if (err.code === "no_incoming") {
+      return c.json({ error: "no incoming theme", code: "no_incoming_theme" }, 404);
+    }
+    const text =
+      err.code === "theme_is_link"
+        ? "theme.css is a link, so it is not replaced"
+        : "theme.css is not a regular file";
+    return c.json({ error: text, code: err.code }, 409);
+  }
+  return c.json({ error: failText, code: failCode }, 500);
+}
+
 /**
  * `/api/theme` and `/api/theme.css`: the user's theme file. Only the one file in the rice
  * folder is served; there is no path parameter, so nothing else on disk can be reached.
  * `POST /api/theme/reveal` creates the folder if it is missing, writes the AI guides into it
- * (`ensureRiceGuides`) and opens it in Finder.
+ * (`ensureRiceGuides`) and opens it in Finder. `POST /api/theme/incoming/accept` makes the held
+ * theme from an import or restore the theme; `POST /api/theme/incoming/discard` deletes it.
  * Mounted at `/api`.
  */
 export function themeRoutes(theme: ThemeService, spawn: SpawnFn = realSpawn): Hono {
@@ -36,6 +53,25 @@ export function themeRoutes(theme: ThemeService, spawn: SpawnFn = realSpawn): Ho
         return c.json({ error: "could not open the theme folder", code: "reveal_failed" }, 500);
       }
       return c.body(null, 204);
+    })
+    .post("/theme/incoming/accept", async (c) => {
+      try {
+        return c.json(await theme.acceptIncoming());
+      } catch (err) {
+        return incomingFailure(c, err, "theme_accept_failed", "could not use the incoming theme");
+      }
+    })
+    .post("/theme/incoming/discard", async (c) => {
+      try {
+        return c.json(await theme.discardIncoming());
+      } catch (err) {
+        return incomingFailure(
+          c,
+          err,
+          "theme_discard_failed",
+          "could not discard the incoming theme",
+        );
+      }
     })
     .get("/theme.css", async (c) => {
       const { css, state } = await theme.css();

@@ -328,3 +328,50 @@ test("a backup file holding valid non-object JSON is not counted, rotated or rep
   const status = await s.status();
   expect(status.count).toBe(2);
 });
+
+test("the scan reads only the newest 2 x keep files: older files stay and still count", async () => {
+  await mkdir(bk, { recursive: true });
+  const doc = JSON.stringify({ format: "portyx-config", config: { shortcuts: [{}] } });
+  const old = Array.from({ length: 6 }, (_, i) => `config-2020-01-0${i + 1}T00-00-00-000Z.json`);
+  for (const name of old) await writeFile(join(bk, name), doc);
+  const s = service(2);
+  await addShortcut(1);
+  await s.run();
+  const files = await names();
+  // The window is 4 files. The 2 oldest are outside it: never read, never rotated.
+  expect(files).toContain(old[0] as string);
+  expect(files).toContain(old[1] as string);
+  expect(files).toHaveLength(4);
+  expect((await s.status()).count).toBe(4);
+});
+
+test("a backup with a config text over the cap is not counted, rotated or replaced", async () => {
+  await mkdir(bk, { recursive: true });
+  const big = "config-2020-01-01T00-00-00-000Z.json";
+  const text = JSON.stringify({
+    format: "portyx-config",
+    config: { settings: { displayName: "x".repeat(3 * 1024 * 1024) } },
+  });
+  await writeFile(join(bk, big), text);
+  const s = service(2);
+  for (let n = 1; n <= 4; n++) {
+    await addShortcut(n);
+    await s.run();
+  }
+  expect((await s.status()).count).toBe(2);
+  expect(await readFile(join(bk, big), "utf8")).toBe(text);
+});
+
+test("the same config with another key order is still the same backup", async () => {
+  await addShortcut(1);
+  const s = service(3);
+  await s.run();
+  const [name] = await names();
+  const saved = JSON.parse(await readFile(join(bk, name as string), "utf8")) as {
+    config: Record<string, unknown>;
+  };
+  saved.config = Object.fromEntries(Object.entries(saved.config).reverse());
+  await writeFile(join(bk, name as string), JSON.stringify(saved));
+  await s.run();
+  expect(await names()).toHaveLength(1);
+});

@@ -59,16 +59,24 @@ async function writeGuide(path: string, marker: string, content: string): Promis
   }
 }
 
+/** The port in `DAEMON_PORT` when it is a valid port; the CLI sets it for a daemon on another port. */
+function portFromEnv(): number | undefined {
+  const port = Number(process.env.DAEMON_PORT);
+  return Number.isInteger(port) && port > 0 && port < 65536 ? port : undefined;
+}
+
 /**
  * Writes the generated guides into the rice folder: `AGENTS.md` (the guide an AI reads),
- * `CLAUDE.md` (imports it) and `widgets/portyx.d.ts` (the kit types). Each file starts with a
+ * `CLAUDE.md` (imports it) and `widgets/portyx.d.ts` (the kit types). `port` is the port the daemon
+ * runs on (default: `DAEMON_PORT`, else the guide names the default port). Each file starts with a
  * marker line. A file is written only when it is missing or still has its marker, so a user
  * edit stays. A symlink is never followed or replaced. Creates the folders when needed.
  */
-export async function ensureRiceGuides(riceDir: string): Promise<void> {
+export async function ensureRiceGuides(riceDir: string, port?: number): Promise<void> {
   const version = buildInfo().version;
+  const daemonPort = port ?? portFromEnv();
   await mkdir(riceDir, { recursive: true, mode: 0o700 });
-  await writeGuide(join(riceDir, "AGENTS.md"), MARKER_MD, agentsMd(version));
+  await writeGuide(join(riceDir, "AGENTS.md"), MARKER_MD, agentsMd(version, daemonPort));
   await writeGuide(join(riceDir, "CLAUDE.md"), MARKER_MD, claudeMd(version));
 
   const widgetsDir = join(riceDir, WIDGETS_DIR);

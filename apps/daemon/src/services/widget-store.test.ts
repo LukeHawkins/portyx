@@ -1,9 +1,12 @@
-import { afterEach, beforeEach, expect, test } from "bun:test";
+import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
+import { EventEmitter } from "node:events";
+import type { FSWatcher } from "node:fs";
 import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { WIDGETS_MAX, type WidgetsResponse } from "@shared";
-import { scanWidgets, WidgetStore } from "./widget-store";
+import type { CompileCacheEntry } from "./widget-compiler";
+import { scanWidgets, WIDGET_DEBOUNCE_MS, WIDGET_MAX_WAIT_MS, WidgetStore } from "./widget-store";
 
 let root: string;
 let rice: string;
@@ -62,7 +65,7 @@ test("a widget is listed with its manifest, a versioned module URL and no error"
   expect(info?.moduleUrl).toContain(found?.hash as string);
 });
 
-test("only valid ids load: odd names, files and hidden folders are skipped; ids sort", async () => {
+test("only valid ids load: a bad folder name is listed with an error, files and hidden folders are skipped", async () => {
   await widget("zeta");
   await widget("alpha");
   await widget("Upper");
@@ -72,7 +75,49 @@ test("only valid ids load: odd names, files and hidden folders are skipped; ids 
   await writeFile(join(rice, "widgets", "readme.md"), "x");
   await writeFile(join(rice, "widgets", "portyx.d.ts"), "x");
   const widgets = await scanWidgets(rice);
-  expect(widgets.map((w) => w.id)).toEqual(["alpha", "zeta"]);
+  expect(widgets.map((w) => w.id)).toEqual(["1abc", "Upper", "alpha", "has_underscore", "zeta"]);
+  for (const w of widgets) {
+    if (["alpha", "zeta"].includes(w.id)) {
+      expect(w.error).toBeNull();
+    } else {
+      expect(w.error).toContain("not loaded, a widget folder name must be lowercase");
+      expect(w.js).toBeNull();
+      expect(w.manifest).toBeNull();
+    }
+  }
+});
+
+test("a bad folder name is in the response with an error and no module URL", async () => {
+  await widget("Bad-Name");
+  await widget("good");
+  store = new WidgetStore({ dir: rice });
+  const { widgets } = await store.response();
+  const bad = widgets.find((w) => w.id === "Bad-Name");
+  expect(bad?.error).toContain("not loaded");
+  expect(bad?.moduleUrl).toBeNull();
+  expect(bad?.manifest).toBeNull();
+  expect(widgets.find((w) => w.id === "good")?.error).toBeNull();
+  expect(await store.module("Bad-Name")).toBeUndefined();
+});
+
+test("two widgets that replace one tile: the first wins, the second gets an error and still lists", async () => {
+  await widget("aaa", "one", '{"title":"A","replaces":"weather"}');
+  await widget("bbb", "two", '{"title":"B","replaces":"weather"}');
+  await widget("ccc", "three", '{"title":"C","replaces":"todo"}');
+  let disabled: string[] = [];
+  store = new WidgetStore({ dir: rice, disabled: () => disabled });
+  const byId = (r: WidgetsResponse) => new Map(r.widgets.map((w) => [w.id, w]));
+  let list = byId(await store.response());
+  expect(list.get("aaa")?.error).toBeNull();
+  expect(list.get("bbb")?.error).toBe("weather is already replaced by aaa");
+  expect(list.get("bbb")?.moduleUrl).not.toBeNull();
+  expect(list.get("ccc")?.error).toBeNull();
+  // When the first is switched off, the second takes the place, as the dashboard does.
+  disabled = ["aaa"];
+  await store.refreshEnabled();
+  list = byId(await store.response());
+  expect(list.get("bbb")?.error).toBeNull();
+  expect(list.get("aaa")?.error).toBeNull();
 });
 
 test("a broken widget is listed with its error and a null module, the rest still load", async () => {
@@ -87,7 +132,7 @@ test("a broken widget is listed with its error and a null module, the rest still
   store = new WidgetStore({ dir: rice });
   const byId = new Map((await store.response()).widgets.map((w) => [w.id, w]));
   expect(byId.get("good")?.error).toBeNull();
-  expect(byId.get("badjson")?.error).toBe("widget.json is not valid JSON");
+  expect(byId.get("badjson")?.error).toContain("widget.json is not valid JSON (JSON Parse error");
   expect(byId.get("badjson")?.moduleUrl).toBeNull();
   expect(byId.get("badkey")?.error).toContain('unknown key "oops"');
   expect(byId.get("badimport")?.error).toContain("widgets can import only react and portyx");
@@ -215,8 +260,170 @@ test("the watcher notices a widgets folder that is created after the start", asy
 test("identical sources reuse the compiled module: the cache holds only current hashes", async () => {
   await widget("a", "same");
   await widget("b", "same");
-  const cache = new Map<string, string>();
+  const cache = new Map<string, CompileCacheEntry>();
   const widgets = await scanWidgets(rice, cache);
   expect(widgets[0]?.hash).toBe(widgets[1]?.hash as string);
   expect(cache.size).toBe(1);
+});
+
+/** A fake `fs.watch`: it records each watcher, and a test fires its events by hand. */
+function fakeWatch() {
+  const made: {
+    path: string;
+    recursive: boolean;
+    closed: boolean;
+    fire: (filename: string | null) => void;
+    fail: () => void;
+  }[] = [];
+  let recursiveThrows = false;
+  const fn = ((path: string, options: { recursive?: boolean }, listener: unknown) => {
+    const recursive = options.recursive === true;
+    if (recursive && recursiveThrows) throw new Error("recursive watch is not supported");
+    const emitter = new EventEmitter() as EventEmitter & { close: () => void };
+    const entry = {
+      path,
+      recursive,
+      closed: false,
+      fire: (filename: string | null) =>
+        (listener as (event: string, filename: string | null) => void)("change", filename),
+      fail: () => emitter.emit("error", new Error("boom")),
+    };
+    emitter.close = () => {
+      entry.closed = true;
+    };
+    made.push(entry);
+    return emitter as unknown as FSWatcher;
+  }) as unknown as typeof import("node:fs").watch;
+  return {
+    fn,
+    made,
+    open: () => made.filter((w) => !w.closed),
+    throwOnRecursive: () => {
+      recursiveThrows = true;
+    },
+  };
+}
+
+test("the default quiet time is 300 ms with a 1 s longest wait", () => {
+  expect(WIDGET_DEBOUNCE_MS).toBe(300);
+  expect(WIDGET_MAX_WAIT_MS).toBe(1000);
+});
+
+test("a steady stream of file events still reloads: the longest wait caps the debounce", async () => {
+  await widget("a");
+  const watcher = fakeWatch();
+  store = new WidgetStore({
+    dir: rice,
+    debounceMs: 120,
+    maxWaitMs: 250,
+    watchFn: watcher.fn,
+  });
+  store.start();
+  await store.response();
+  const reload = spyOn(store, "reload");
+  const inner = watcher.open().find((w) => w.recursive);
+  expect(inner).toBeDefined();
+  // An event every 40 ms for 800 ms: the quiet time of 120 ms never passes.
+  for (let i = 0; i < 20; i++) {
+    inner?.fire("a/tile.tsx");
+    await Bun.sleep(40);
+  }
+  expect(reload.mock.calls.length).toBeGreaterThanOrEqual(2);
+  await Bun.sleep(200);
+});
+
+test("a burst of events makes one reload, and only the changed widget is compiled again", async () => {
+  await widget("a", "one");
+  await widget("b", "one");
+  const watcher = fakeWatch();
+  store = new WidgetStore({ dir: rice, debounceMs: 30, watchFn: watcher.fn });
+  store.start();
+  const before = new Map((await store.response()).widgets.map((w) => [w.id, w.moduleUrl]));
+  const seen: WidgetsResponse[] = [];
+  store.onChange((r) => seen.push(r));
+  const reload = spyOn(store, "reload");
+  // Both files change on disk, but only the folder "a" is reported.
+  await writeFile(join(rice, "widgets", "a", "tile.tsx"), TILE("two"));
+  await writeFile(join(rice, "widgets", "b", "tile.tsx"), TILE("two"));
+  const inner = watcher.open().find((w) => w.recursive);
+  for (let i = 0; i < 5; i++) inner?.fire(i % 2 ? "a/tile.tsx" : "a/widget.json");
+  await waitFor(() => seen.length > 0);
+  expect(reload).toHaveBeenCalledTimes(1);
+  const after = new Map(seen[0]?.widgets.map((w) => [w.id, w.moduleUrl]));
+  expect(after.get("a")).not.toBe(before.get("a"));
+  expect(after.get("b")).toBe(before.get("b"));
+  // A full reload reads both again.
+  await store.reload();
+  expect(
+    new Map((await store.response()).widgets.map((w) => [w.id, w.moduleUrl])).get("b"),
+  ).not.toBe(before.get("b"));
+});
+
+test("a new widget folder is compiled when only its name is reported", async () => {
+  await widget("a");
+  const watcher = fakeWatch();
+  store = new WidgetStore({ dir: rice, debounceMs: 20, watchFn: watcher.fn });
+  store.start();
+  await store.response();
+  const seen: WidgetsResponse[] = [];
+  store.onChange((r) => seen.push(r));
+  await widget("fresh");
+  watcher
+    .open()
+    .find((w) => w.recursive)
+    ?.fire("fresh");
+  await waitFor(() =>
+    seen.some((r) => r.widgets.some((w) => w.id === "fresh" && w.error === null)),
+  );
+});
+
+test("when the recursive watcher cannot start, one watcher per widget folder takes over", async () => {
+  await widget("a");
+  await widget("b");
+  const watcher = fakeWatch();
+  watcher.throwOnRecursive();
+  const errors = spyOn(console, "error").mockImplementation(() => {});
+  store = new WidgetStore({ dir: rice, debounceMs: 20, watchFn: watcher.fn, watchRetryMs: 60_000 });
+  store.start();
+  await store.response();
+  const open = watcher.open();
+  expect(open.every((w) => !w.recursive)).toBe(true);
+  expect(open.map((w) => w.path).sort()).toEqual(
+    [join(rice, "widgets"), join(rice, "widgets", "a"), join(rice, "widgets", "b")].sort(),
+  );
+  const seen: WidgetsResponse[] = [];
+  store.onChange((r) => seen.push(r));
+  await writeFile(join(rice, "widgets", "b", "tile.tsx"), TILE("changed"));
+  open.find((w) => w.path === join(rice, "widgets", "b"))?.fire("tile.tsx");
+  await waitFor(() => seen.length > 0);
+  errors.mockRestore();
+});
+
+test("when the recursive watcher fails later, live reload comes back by itself", async () => {
+  await widget("a");
+  const watcher = fakeWatch();
+  const errors = spyOn(console, "error").mockImplementation(() => {});
+  store = new WidgetStore({ dir: rice, debounceMs: 10, watchFn: watcher.fn, watchRetryMs: 30 });
+  store.start();
+  await store.response();
+  const first = watcher.open().find((w) => w.recursive);
+  first?.fail();
+  expect(first?.closed).toBe(true);
+  await waitFor(() => watcher.made.filter((w) => w.recursive).length >= 2);
+  expect(watcher.open().filter((w) => w.recursive)).toHaveLength(1);
+  errors.mockRestore();
+});
+
+test("a reload reads a small file into a small buffer, not into 256 KiB of zeros", async () => {
+  await widget("a");
+  await widget("b");
+  const zeroed = spyOn(Buffer, "alloc");
+  const unsafe = spyOn(Buffer, "allocUnsafe");
+  const widgets = await scanWidgets(rice);
+  expect(widgets.every((w) => w.error === null)).toBe(true);
+  expect(zeroed.mock.calls.filter(([size]) => (size as number) > 10_000)).toEqual([]);
+  expect(unsafe.mock.calls.length).toBeGreaterThanOrEqual(4);
+  expect(unsafe.mock.calls.every(([size]) => (size as number) < 10_000)).toBe(true);
+  zeroed.mockRestore();
+  unsafe.mockRestore();
 });

@@ -61,7 +61,7 @@ widgets.start();
 // The generated guides (AGENTS.md, CLAUDE.md, kit types) are written only into a rice folder
 // that already exists: starting the daemon never creates it.
 const riceDir = defaultRiceDir();
-if (existsSync(riceDir)) void ensureRiceGuides(riceDir).catch(() => {});
+if (existsSync(riceDir)) void ensureRiceGuides(riceDir, port).catch(() => {});
 // The first config read can fail for a moment (EMFILE, EIO): retry until the watcher runs.
 const startConfigWatcher = (delayMs: number): void => {
   configWatcher.start().catch(() => {

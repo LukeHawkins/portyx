@@ -13,14 +13,32 @@ import {
 import { DirWatch } from "./dir-watch";
 import { createMutex, type Mutex } from "./mutex";
 import { defaultRiceDir } from "./theme-service";
-import { compileWidgetDir } from "./widget-compiler";
+import { type CompileCacheEntry, compileWidgetDir } from "./widget-compiler";
 import type { WidgetLookup } from "./widget-lookup";
+
+/**
+ * Quiet time after the last file event before a reload (ms). An AI saves a file about every
+ * 100 ms, so a shorter time rebuilds on almost every save.
+ */
+export const WIDGET_DEBOUNCE_MS = 300;
+
+/** The longest a reload waits while file events keep coming (ms). */
+export const WIDGET_MAX_WAIT_MS = 1000;
+
+/** The wait before the recursive watcher is tried again after it failed (ms). */
+export const WIDGET_WATCH_RETRY_MS = 5000;
 
 export interface WidgetStoreOptions {
   /** The rice folder. Defaults to `PORTYX_RICE_DIR`, else `~/.config/portyx/`. Never created. */
   dir?: string;
-  /** Quiet time after the last file event before a reload (ms). Default 100. */
+  /** Quiet time after the last file event before a reload (ms). Default WIDGET_DEBOUNCE_MS. */
   debounceMs?: number;
+  /** Longest wait for a reload while events keep coming (ms). Default WIDGET_MAX_WAIT_MS. */
+  maxWaitMs?: number;
+  /** Test seam: the file watch function. Default `fs.watch`. */
+  watchFn?: typeof watch;
+  /** The wait before a failed recursive watcher is tried again (ms). Default 5000. */
+  watchRetryMs?: number;
   /** The ids the user switched off (`settings.disabledWidgets`). Read on every reload. */
   disabled?: () => readonly string[] | Promise<readonly string[]>;
 }
@@ -32,16 +50,33 @@ export interface ScannedWidget {
   js: string | null;
   hash: string | null;
   error: string | null;
+  /** The content hash that keys the compile cache; set for a success and for a compile error. */
+  cacheKey: string | null;
+}
+
+/** The error of a folder whose name is not a valid widget id. */
+export const BAD_FOLDER_NAME_ERROR =
+  "not loaded, a widget folder name must be lowercase letters, digits and dashes, starting with a letter";
+
+const capError = `more than ${WIDGETS_MAX} widgets: this one is not loaded`;
+
+/** What a partial scan reuses: only the folders in `only` are read and compiled again. */
+export interface PartialScan {
+  only: ReadonlySet<string>;
+  previous: readonly ScannedWidget[];
 }
 
 /**
- * Scan `<rice>/widgets/` and compile every widget folder whose name is a valid id. Folders that
- * are not valid ids and plain files are ignored. At most `WIDGETS_MAX` widgets load; extra
- * folders are listed with an error. A missing folder means no widgets. Results are sorted by id.
+ * Scan `<rice>/widgets/` and compile every widget folder whose name is a valid id. A folder with
+ * another name is listed with an error and nothing is read from it. Hidden folders and plain
+ * files are ignored. At most `WIDGETS_MAX` widgets load; extra folders are listed with an error.
+ * A missing folder means no widgets. Results are sorted by id. With `partial`, only the folders
+ * in `partial.only` are compiled again; the others keep their earlier result.
  */
 export async function scanWidgets(
   riceDir: string,
-  cache: Map<string, string> = new Map(),
+  cache: Map<string, CompileCacheEntry> = new Map(),
+  partial?: PartialScan,
 ): Promise<ScannedWidget[]> {
   const widgetsDir = join(riceDir, WIDGETS_DIR);
   let root: string;
@@ -55,22 +90,31 @@ export async function scanWidgets(
     names = entries
       .filter((entry) => entry.isDirectory() || entry.isSymbolicLink())
       .map((entry) => entry.name)
-      .filter((name) => WIDGET_ID_PATTERN.test(name))
+      .filter((name) => !name.startsWith("."))
       .sort();
   } catch {
     return [];
   }
+  const previous = new Map((partial?.previous ?? []).map((widget) => [widget.id, widget]));
+  let loadIndex = 0;
   return Promise.all(
-    names.map(async (id, index): Promise<ScannedWidget> => {
-      if (index >= WIDGETS_MAX) {
+    names.map(async (id): Promise<ScannedWidget> => {
+      if (!WIDGET_ID_PATTERN.test(id)) {
         return {
           id,
           manifest: null,
           js: null,
           hash: null,
-          error: `more than ${WIDGETS_MAX} widgets: this one is not loaded`,
+          error: BAD_FOLDER_NAME_ERROR,
+          cacheKey: null,
         };
       }
+      const index = loadIndex++;
+      if (index >= WIDGETS_MAX) {
+        return { id, manifest: null, js: null, hash: null, error: capError, cacheKey: null };
+      }
+      const earlier = previous.get(id);
+      if (partial && earlier && earlier.error !== capError && !partial.only.has(id)) return earlier;
       const compiled = await compileWidgetDir(join(widgetsDir, id), { root, cache });
       return { id, ...compiled };
     }),
@@ -87,16 +131,25 @@ export class WidgetStore implements WidgetLookup {
   private readonly rice: string;
   private readonly widgetsDir: string;
   private readonly debounceMs: number;
+  private readonly maxWaitMs: number;
+  private readonly watchFn: typeof watch;
+  private readonly watchRetryMs: number;
   private readonly readDisabled: () => readonly string[] | Promise<readonly string[]>;
   private readonly outer: DirWatch;
   private inner: FSWatcher | null = null;
   private innerIno: number | null = null;
+  // The fallback when the recursive watcher cannot start: the widgets folder and each widget folder.
+  private folderWatchers: FSWatcher[] = [];
+  private retryTimer: ReturnType<typeof setTimeout> | null = null;
   private timer: ReturnType<typeof setTimeout> | null = null;
+  private firstEventAt = 0;
+  // The widget folders that changed since the last reload, or null when the whole list is stale.
+  private dirty: Set<string> | null = new Set();
   private running = false;
   private loaded = false;
   private scanned: ScannedWidget[] = [];
   private disabled = new Set<string>();
-  private cache = new Map<string, string>();
+  private cache = new Map<string, CompileCacheEntry>();
   private last = "";
   private readonly listeners = new Set<(response: WidgetsResponse) => void>();
   // Reloads run one at a time, in call order, like the theme service.
@@ -105,9 +158,12 @@ export class WidgetStore implements WidgetLookup {
   constructor(options: WidgetStoreOptions) {
     this.rice = resolve(options.dir ?? defaultRiceDir());
     this.widgetsDir = join(this.rice, WIDGETS_DIR);
-    this.debounceMs = options.debounceMs ?? 100;
+    this.debounceMs = options.debounceMs ?? WIDGET_DEBOUNCE_MS;
+    this.maxWaitMs = options.maxWaitMs ?? WIDGET_MAX_WAIT_MS;
+    this.watchFn = options.watchFn ?? watch;
+    this.watchRetryMs = options.watchRetryMs ?? WIDGET_WATCH_RETRY_MS;
     this.readDisabled = options.disabled ?? (() => []);
-    this.outer = new DirWatch(this.rice, [WIDGETS_DIR], () => this.schedule());
+    this.outer = new DirWatch(this.rice, [WIDGETS_DIR], () => this.schedule(null));
   }
 
   /** Absolute path of the rice folder. */
@@ -134,8 +190,11 @@ export class WidgetStore implements WidgetLookup {
     this.inner?.close();
     this.inner = null;
     this.innerIno = null;
+    this.closeFolderWatchers();
     if (this.timer) clearTimeout(this.timer);
     this.timer = null;
+    if (this.retryTimer) clearTimeout(this.retryTimer);
+    this.retryTimer = null;
   }
 
   /** The current list, loading it first if nothing has loaded it yet. */
@@ -159,16 +218,23 @@ export class WidgetStore implements WidgetLookup {
     return { manifest: found.manifest, enabled: !this.disabled.has(id) };
   }
 
-  /** Scan the folder now; notify listeners when the list changed. Never rejects on I/O. */
-  reload(): Promise<void> {
+  /**
+   * Scan the folder now; notify listeners when the list changed. Never rejects on I/O. With
+   * `changed`, only those widget folders are read and compiled again (the file watcher passes the
+   * folders it saw change); without it, every folder is.
+   */
+  reload(changed?: ReadonlySet<string>): Promise<void> {
     return this.lock(async () => {
       await this.armInner();
       await this.loadDisabled();
-      const scanned = await scanWidgets(this.rice, this.cache);
-      // Keep only the compiled modules of the current files.
-      const used = new Map<string, string>();
+      const partial =
+        changed && this.loaded ? { only: changed, previous: this.scanned } : undefined;
+      const scanned = await scanWidgets(this.rice, this.cache, partial);
+      // Keep only the compile results of the current files.
+      const used = new Map<string, CompileCacheEntry>();
       for (const widget of scanned) {
-        if (widget.hash !== null && widget.js !== null) used.set(widget.hash, widget.js);
+        const entry = widget.cacheKey === null ? undefined : this.cache.get(widget.cacheKey);
+        if (widget.cacheKey !== null && entry !== undefined) used.set(widget.cacheKey, entry);
       }
       this.cache = used;
       this.scanned = scanned;
@@ -203,29 +269,119 @@ export class WidgetStore implements WidgetLookup {
   }
 
   private build(): WidgetsResponse {
-    const widgets: WidgetInfo[] = this.scanned.map((widget) => ({
-      id: widget.id,
-      manifest: widget.manifest,
-      enabled: !this.disabled.has(widget.id),
-      moduleUrl:
-        widget.hash !== null ? `${WIDGET_MODULE_PREFIX}${widget.id}.js?v=${widget.hash}` : null,
-      error: widget.error,
-    }));
+    // Two enabled widgets for one built-in tile: the first listed takes the place (the dashboard
+    // does the same), and the second gets an error. It still shows in its slot.
+    const replacedBy = new Map<string, string>();
+    const widgets: WidgetInfo[] = this.scanned.map((widget) => {
+      const enabled = !this.disabled.has(widget.id);
+      const target = widget.manifest?.replaces;
+      let error = widget.error;
+      if (enabled && target) {
+        const first = replacedBy.get(target);
+        if (first === undefined) replacedBy.set(target, widget.id);
+        else error ??= `${target} is already replaced by ${first}`;
+      }
+      return {
+        id: widget.id,
+        manifest: widget.manifest,
+        enabled,
+        moduleUrl:
+          widget.hash !== null ? `${WIDGET_MODULE_PREFIX}${widget.id}.js?v=${widget.hash}` : null,
+        error,
+      };
+    });
     return { dir: this.widgetsDir, widgets };
   }
 
-  private schedule(): void {
+  /**
+   * Plan a reload. `folder` is the widget folder that changed, or null when the whole list is
+   * stale. The reload waits `debounceMs` after the last event, and never longer than `maxWaitMs`
+   * after the first one.
+   */
+  private schedule(folder: string | null): void {
+    if (folder === null) this.dirty = null;
+    else this.dirty?.add(folder);
+    const now = Date.now();
     if (this.timer) clearTimeout(this.timer);
+    else this.firstEventAt = now;
+    const wait = Math.max(0, Math.min(this.debounceMs, this.firstEventAt + this.maxWaitMs - now));
     this.timer = setTimeout(() => {
       this.timer = null;
-      void this.reload().catch(() => {});
-    }, this.debounceMs);
+      const changed = this.dirty;
+      this.dirty = new Set();
+      void this.reload(changed ?? undefined).catch(() => {});
+    }, wait);
     this.timer.unref?.();
+  }
+
+  /** The widget folder an event names (`crypto/tile.tsx` gives `crypto`), or null for the folder itself. */
+  private folderOf(filename: string | Buffer | null | undefined): string | null {
+    if (filename === null || filename === undefined) return null;
+    const first = String(filename).split("/")[0];
+    return first ? first : null;
+  }
+
+  private closeFolderWatchers(): void {
+    for (const watcher of this.folderWatchers) watcher.close();
+    this.folderWatchers = [];
+  }
+
+  /** The recursive watcher failed: stop it, and try again after a pause. */
+  private recursiveFailed(): void {
+    this.inner?.close();
+    this.inner = null;
+    this.innerIno = null;
+    this.retryLater();
+  }
+
+  private retryLater(): void {
+    if (!this.running || this.retryTimer) return;
+    this.retryTimer = setTimeout(() => {
+      this.retryTimer = null;
+      this.schedule(null);
+    }, this.watchRetryMs);
+    this.retryTimer.unref?.();
+  }
+
+  /** Without a recursive watcher: watch the widgets folder and every widget folder in it. */
+  private async armFolders(): Promise<void> {
+    this.closeFolderWatchers();
+    let names: string[] = [];
+    try {
+      names = (await readdir(this.widgetsDir, { withFileTypes: true }))
+        .filter((entry) => entry.isDirectory() || entry.isSymbolicLink())
+        .map((entry) => entry.name);
+    } catch {
+      return;
+    }
+    const open = (path: string, folder: string | null): void => {
+      try {
+        const watcher = this.watchFn(path, { persistent: false }, (_event, filename) =>
+          this.schedule(folder ?? this.folderOf(filename)),
+        );
+        watcher.on("error", () => {
+          watcher.close();
+          this.folderWatchers = this.folderWatchers.filter((item) => item !== watcher);
+          this.retryLater();
+        });
+        this.folderWatchers.push(watcher);
+      } catch {
+        console.error(
+          "cannot watch folder; widget live reload is partial for",
+          basename(this.rice),
+        );
+        this.retryLater();
+      }
+    };
+    open(this.widgetsDir, null);
+    for (const name of names) open(join(this.widgetsDir, name), name);
   }
 
   /**
    * Watch the whole widgets folder (one recursive watcher). It is re-aimed when the folder is
-   * replaced; the rice-folder watcher reports the folder itself appearing or vanishing.
+   * replaced; the rice-folder watcher reports the folder itself appearing or vanishing. When the
+   * recursive watcher cannot start or fails, one watcher per widget folder takes over, and the
+   * recursive one is tried again later.
    */
   private async armInner(): Promise<void> {
     if (!this.running) return;
@@ -236,24 +392,36 @@ export class WidgetStore implements WidgetLookup {
     } catch {
       // No widgets folder yet.
     }
-    if (ino === this.innerIno) return;
+    if (ino === this.innerIno && (ino === null || this.inner !== null)) {
+      // The recursive watcher runs. Nothing else to do.
+      if (ino !== null) this.closeFolderWatchers();
+      return;
+    }
     this.inner?.close();
     this.inner = null;
     this.innerIno = ino;
-    if (ino === null) return;
+    if (ino === null) {
+      this.closeFolderWatchers();
+      return;
+    }
     try {
-      this.inner = watch(this.widgetsDir, { recursive: true, persistent: false }, () =>
-        this.schedule(),
+      this.inner = this.watchFn(this.widgetsDir, { recursive: true, persistent: false }, (_e, f) =>
+        this.schedule(this.folderOf(f)),
       );
       this.inner.on("error", () => {
-        console.error("file watch failed; widget live reload paused for", basename(this.rice));
-        this.inner?.close();
-        this.inner = null;
-        this.innerIno = null;
+        console.error("file watch failed; widget live reload retries for", basename(this.rice));
+        this.recursiveFailed();
       });
+      this.closeFolderWatchers();
     } catch {
-      console.error("cannot watch folder; widget live reload off for", basename(this.rice));
+      console.error(
+        "cannot watch folder recursively; widget live reload uses folders for",
+        basename(this.rice),
+      );
+      this.inner = null;
       this.innerIno = null;
+      await this.armFolders();
+      this.retryLater();
     }
   }
 }

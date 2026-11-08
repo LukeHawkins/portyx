@@ -26,6 +26,7 @@ import { ManifestError, validateManifest } from "./widget-manifest";
 
 /** React API a widget may import by name (and from the default export). A name React lacks is undefined. */
 export const REACT_EXPORTS = [
+  "Activity",
   "Children",
   "Component",
   "Fragment",
@@ -33,6 +34,9 @@ export const REACT_EXPORTS = [
   "PureComponent",
   "StrictMode",
   "Suspense",
+  "cache",
+  "cacheSignal",
+  "captureOwnerStack",
   "cloneElement",
   "createContext",
   "createElement",
@@ -49,6 +53,7 @@ export const REACT_EXPORTS = [
   "useDebugValue",
   "useDeferredValue",
   "useEffect",
+  "useEffectEvent",
   "useId",
   "useImperativeHandle",
   "useInsertionEffect",
@@ -100,6 +105,9 @@ const SHIM_SALT = createHash("sha256").update(JSON.stringify(SHIMS)).digest("hex
 
 const IMPORT_RULE = "widgets can import only react and portyx";
 
+/** One cached compile: the module, or the error text. Both are kept, so a bad tile compiles once. */
+export type CompileCacheEntry = { js: string } | { error: string };
+
 /** The result of compiling one widget folder. `error` is null exactly when `js` is set. */
 export interface CompiledWidget {
   /** The parsed manifest, or null when it is missing or invalid. */
@@ -110,6 +118,8 @@ export interface CompiledWidget {
   hash: string | null;
   /** One plain sentence, or null. */
   error: string | null;
+  /** The content hash that keys the compile cache, set for a success and for a compile error. */
+  cacheKey: string | null;
 }
 
 export interface CompileOptions {
@@ -118,8 +128,8 @@ export interface CompileOptions {
    * two levels above the widget folder (`<rice>/widgets/<id>`).
    */
   root?: string;
-  /** Compiled modules by content hash. A hit skips the compile. */
-  cache?: Map<string, string>;
+  /** Compile results (module or error) by content hash. A hit skips the compile. */
+  cache?: Map<string, CompileCacheEntry>;
 }
 
 type FileRead = { bytes: Uint8Array } | { error: string };
@@ -149,9 +159,16 @@ async function readWidgetFile(root: string, path: string, name: string): Promise
       if (info.size > WIDGET_SOURCE_MAX_BYTES) {
         return { error: `${name} is larger than ${WIDGET_SOURCE_MAX_BYTES} bytes` };
       }
-      // One byte past the cap: the file may have grown since the stat.
-      const buffer = Buffer.alloc(WIDGET_SOURCE_MAX_BYTES + 1);
-      const { bytesRead } = await handle.read(buffer, 0, buffer.length, 0);
+      // One byte past the stat size: a file that grew since the stat shows as too long. The
+      // buffer is not zero-filled (a reload reads every widget file), and only the bytes read
+      // are used.
+      let buffer = Buffer.allocUnsafe(info.size + 1);
+      let { bytesRead } = await handle.read(buffer, 0, buffer.length, 0);
+      if (bytesRead > info.size) {
+        // The file grew: read again with room for the cap and one byte more.
+        buffer = Buffer.allocUnsafe(WIDGET_SOURCE_MAX_BYTES + 1);
+        ({ bytesRead } = await handle.read(buffer, 0, buffer.length, 0));
+      }
       if (bytesRead > WIDGET_SOURCE_MAX_BYTES) {
         return { error: `${name} is larger than ${WIDGET_SOURCE_MAX_BYTES} bytes` };
       }
@@ -165,28 +182,41 @@ async function readWidgetFile(root: string, path: string, name: string): Promise
 }
 
 function describeImport(path: string): string {
-  return `${IMPORT_RULE} (found ${JSON.stringify(path)})`;
+  return `${WIDGET_ENTRY}: ${IMPORT_RULE} (found ${JSON.stringify(path)})`;
 }
 
-/**
- * An import with attributes (`with { ... }` or `assert { ... }`), static or dynamic. Bun runs
- * `with { type: "macro" }` imports as code at bundle time, before any plugin sees the import, so
- * the attribute itself is refused. `macros: false` in the build is the second guard.
- */
-const IMPORT_ATTRIBUTES =
-  /\b(?:import\b[^'"`(]*?|export\b[^'"`]*?\bfrom\s*)['"][^'"\n]*['"]\s*(?:with|assert)\s*\{|\bimport\s*\([^)]*\{\s*(?:with|assert)\s*:/;
+const ATTRIBUTE_ERROR = `${WIDGET_ENTRY}: ${IMPORT_RULE}, and an import cannot carry attributes such as with { type: "macro" }`;
 
-/** The first import in `source` that a widget may not use, as an error sentence; else null. */
-function findForbiddenImport(source: string): string | null {
-  if (IMPORT_ATTRIBUTES.test(source)) {
-    return `${WIDGET_ENTRY}: ${IMPORT_RULE}, and an import cannot carry attributes such as with { type: "macro" }`;
+/** What one scan of the tile source finds. */
+type SourceScan = { error: string } | { exports: readonly string[] } | null;
+
+/** One scanner for every compile. `macro: false` is not in bun-types, but Bun honours it. */
+let scanner: Bun.Transpiler | null = null;
+
+/**
+ * Scan the tile source for its imports and exports. The scan is linear in the source size. It must
+ * be built with `macro: false`: without it, `scan` runs a `with { type: "macro" }` import as code
+ * in the daemon, and a widget would run code on the user's machine. With it, such an import
+ * throws "Macros are disabled", and the error below refuses it. Returns null when the scan
+ * cannot parse the source: the build then reports the syntax error with its line.
+ */
+function scanSource(source: string): SourceScan {
+  // bun-types types `macro` as a map, so the cast goes through unknown.
+  scanner ??= new Bun.Transpiler({
+    loader: "tsx",
+    macro: false,
+  } as unknown as Bun.TranspilerOptions);
+  let found: { imports: { path: string }[]; exports: string[] };
+  try {
+    found = scanner.scan(source);
+  } catch (err) {
+    if (/macros are disabled/i.test(firstLine(err))) return { error: ATTRIBUTE_ERROR };
+    return null;
   }
-  const imports = new Bun.Transpiler({ loader: "tsx" }).scanImports(source);
-  for (const entry of imports) {
-    if (!ALLOWED_IMPORTS.includes(entry.path))
-      return `${WIDGET_ENTRY}: ${describeImport(entry.path)}`;
+  for (const entry of found.imports) {
+    if (!ALLOWED_IMPORTS.includes(entry.path)) return { error: describeImport(entry.path) };
   }
-  return null;
+  return { exports: found.exports };
 }
 
 /** Compile `source` (already read and checked for size) to a browser module. */
@@ -194,13 +224,9 @@ async function buildModule(
   entry: string,
   source: string,
 ): Promise<{ js: string } | { error: string }> {
-  try {
-    // Scan first: Bun drops an unused import, but the rule is about the file, not the output.
-    const forbidden = findForbiddenImport(source);
-    if (forbidden) return { error: forbidden };
-  } catch {
-    // A syntax error stops the scan. The build below reports it with its line.
-  }
+  // Scan first: Bun drops an unused import, but the rule is about the file, not the output.
+  const scan = scanSource(source);
+  if (scan && "error" in scan) return { error: scan.error };
 
   let importError: string | null = null;
   try {
@@ -224,7 +250,7 @@ async function buildModule(
               // The tile itself is served from memory: Bun never opens the file (or a link).
               if (args.kind.startsWith("entry-point")) return { path: entry, namespace: "widget" };
               if (!ALLOWED_IMPORTS.includes(args.path)) {
-                importError ??= `${WIDGET_ENTRY}: ${describeImport(args.path)}`;
+                importError ??= describeImport(args.path);
               }
               // The `.mjs` ending matters: without it Bun treats the shim as CommonJS when a
               // widget uses a default import (`import React from "react"`) and drops its exports.
@@ -245,14 +271,14 @@ async function buildModule(
     if (importError) return { error: importError };
     if (!result.success) {
       const log = result.logs.find((entry) => entry.level === "error") ?? result.logs[0];
-      const line = log?.position?.line;
-      const where = line ? ` (line ${line})` : "";
-      return { error: `${WIDGET_ENTRY}${where}: ${log ? log.message : "compile failed"}` };
+      return { error: describeBuildError(log) };
     }
     const output = result.outputs[0];
     if (!output) return { error: `${WIDGET_ENTRY} produced no output` };
     const js = await output.text();
-    if (!/\bas default\b|\bexport default\b/.test(js)) {
+    // The scan lists the real exports, so a string such as "as default" cannot pass for one. The
+    // scan can fail on a source that builds; the minified output then has no export to check.
+    if (!scan?.exports.includes("default")) {
       return { error: `${WIDGET_ENTRY} must export a component with "export default"` };
     }
     return { js };
@@ -260,6 +286,34 @@ async function buildModule(
     if (importError) return { error: importError };
     return { error: `${WIDGET_ENTRY} cannot be compiled: ${firstLine(err)}` };
   }
+}
+
+/** The longest part of a source line that an error shows. */
+const LINE_TEXT_MAX = 100;
+
+/** A name the kit does not export: Bun words it with the hidden kit file name, so it is reworded. */
+const MISSING_EXPORT = /^No matching export in "kit:([^"]+?)(?:\.mjs)?" for import "([^"]+)"/;
+
+/**
+ * One plain sentence for a build error: the line and column, the Bun message, and the text of
+ * the line. A missing kit name does not show the hidden kit file.
+ */
+function describeBuildError(log: Bun.BuildOutput["logs"][number] | undefined): string {
+  if (!log) return `${WIDGET_ENTRY}: compile failed`;
+  const position = log.position;
+  const where = position?.line
+    ? ` (line ${position.line}${position.column ? `, column ${position.column}` : ""})`
+    : "";
+  const missing = MISSING_EXPORT.exec(log.message);
+  const message = missing
+    ? `${missing[1]} has no export ${missing[2]} in portyx widgets`
+    : log.message;
+  const line = position?.lineText ?? "";
+  // A long (minified) line shows the part around the column.
+  const from = line.length > LINE_TEXT_MAX ? Math.max(0, (position?.column ?? 1) - 41) : 0;
+  const text = line.slice(from, from + LINE_TEXT_MAX).trim();
+  const near = text ? ` (near ${JSON.stringify(text)})` : "";
+  return `${WIDGET_ENTRY}${where}: ${message}${near}`;
 }
 
 function firstLine(err: unknown): string {
@@ -291,6 +345,7 @@ export async function compileWidgetDir(
     js: null,
     hash: null,
     error,
+    cacheKey: null,
   });
 
   let root: string;
@@ -307,8 +362,8 @@ export async function compileWidgetDir(
     let raw: unknown;
     try {
       raw = JSON.parse(new TextDecoder().decode(manifestFile.bytes));
-    } catch {
-      throw new ManifestError(`${WIDGET_MANIFEST} is not valid JSON`);
+    } catch (err) {
+      throw new ManifestError(`${WIDGET_MANIFEST} is not valid JSON (${firstLine(err)})`);
     }
     manifest = validateManifest(raw);
   } catch (err) {
@@ -323,10 +378,16 @@ export async function compileWidgetDir(
 
   const hash = hashSource(source);
   const cached = options.cache?.get(hash);
-  if (cached !== undefined) return { manifest, js: cached, hash, error: null };
+  if (cached !== undefined) {
+    if ("error" in cached) return { ...fail(cached.error, manifest), cacheKey: hash };
+    return { manifest, js: cached.js, hash, error: null, cacheKey: hash };
+  }
 
   const built = await buildModule(entry, source);
-  if ("error" in built) return fail(built.error, manifest);
-  options.cache?.set(hash, built.js);
-  return { manifest, js: built.js, hash, error: null };
+  if ("error" in built) {
+    options.cache?.set(hash, { error: built.error });
+    return { ...fail(built.error, manifest), cacheKey: hash };
+  }
+  options.cache?.set(hash, { js: built.js });
+  return { manifest, js: built.js, hash, error: null, cacheKey: hash };
 }

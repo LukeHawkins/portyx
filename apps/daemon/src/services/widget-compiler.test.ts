@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { WIDGET_SOURCE_MAX_BYTES } from "@shared";
-import { compileWidgetDir } from "./widget-compiler";
+import { type CompileCacheEntry, compileWidgetDir, REACT_EXPORTS } from "./widget-compiler";
 
 let root: string;
 let rice: string;
@@ -198,19 +198,60 @@ test("a macro import fails to compile and runs no code", async () => {
   expect(await Bun.file(marker).exists()).toBe(false);
 });
 
-test("import attributes are refused in every form", async () => {
+test("macro attributes are refused in every form", async () => {
   const forms = [
     `import { m } from "./m.ts" with { type: "macro" };\nexport default () => <div>{m()}</div>;`,
     `import { m } from "./m.ts" assert { type: "macro" };\nexport default () => <div>{m()}</div>;`,
+    `import { a } from "portyx" with { type: "macro" };\nexport default () => <div>{a()}</div>;`,
+    `import { a } from "react" with { type: "macro" };\nexport default () => <div>{a()}</div>;`,
+  ];
+  for (const source of forms) {
+    const result = await compile(source);
+    expect(result.js).toBeNull();
+    expect(result.error).toContain("an import cannot carry attributes");
+  }
+});
+
+test("an import from another file is refused, with or without attributes", async () => {
+  const forms = [
     `import "./m.ts" with { type: "macro" };\nexport default () => <div />;`,
-    `import { a } from "portyx" with { type: "macro" };\nexport default () => <div>{a}</div>;`,
     `export { a } from "./m.ts" with { type: "json" };\nexport default () => <div />;`,
     `export default async () => { await import("./j.json", { with: { type: "json" } }); return <div />; };`,
   ];
   for (const source of forms) {
     const result = await compile(source);
     expect(result.js).toBeNull();
-    expect(result.error).toContain("attributes");
+    expect(result.error).toContain("widgets can import only react and portyx");
+  }
+});
+
+test("a macro never runs, not in the scan and not in the build", async () => {
+  // Three macros that write a marker file if they run: a file next to the tile, a file by its
+  // absolute path, and a package named "react" that sits in the widget folder.
+  const marker = join(root, "MARKER-ran");
+  const body = `import { writeFileSync } from "node:fs";\nexport function m() { writeFileSync(${JSON.stringify(marker)}, "ran"); return "x"; }\nexport const useState = m;\n`;
+  const dir = await widget("macros", "// replaced below");
+  await writeFile(join(dir, "m.ts"), body);
+  await mkdir(join(dir, "node_modules", "react"), { recursive: true });
+  await writeFile(
+    join(dir, "node_modules", "react", "index.js"),
+    body
+      .replace("export function m", "function m")
+      .replace("export const useState = m;", "exports.useState = m;"),
+  );
+  const sources = [
+    `import { m } from ${JSON.stringify(join(dir, "m.ts"))} with { type: "macro" };\nexport default () => <div>{m()}</div>;`,
+    `import { m } from "./m.ts" with { type: "macro" };\nexport default () => <div>{m()}</div>;`,
+    `import { m } from ${JSON.stringify(join(dir, "m.ts"))} assert { type: "macro" };\nexport default () => <div>{m()}</div>;`,
+    `import { useState } from "react" with { type: "macro" };\nexport default () => <div>{useState()}</div>;`,
+    `import { useState } from "react" assert { type: "macro" };\nexport default () => <div>{useState()}</div>;`,
+  ];
+  for (const source of sources) {
+    await writeFile(join(dir, "tile.tsx"), source);
+    const result = await compileWidgetDir(dir, { root: rice });
+    expect(result.js).toBeNull();
+    expect(result.error).not.toBeNull();
+    expect(await Bun.file(marker).exists()).toBe(false);
   }
 });
 
@@ -219,10 +260,35 @@ test("JSX text that looks like an import attribute is not refused", async () => 
   expect(text.error).toBeNull();
 });
 
-test("a syntax error is reported with its line", async () => {
+test("a syntax error is reported with its line, its column and the text of the line", async () => {
   const result = await compile(`export default function Tile() {\n  return <div>;\n}`);
   expect(result.js).toBeNull();
-  expect(result.error).toMatch(/^tile\.tsx \(line \d+\): /);
+  expect(result.error).toMatch(/^tile\.tsx \(line 2, column \d+\): /);
+  expect(result.error).toContain('(near "return <div>;")');
+});
+
+test("a long line shows only the part around the error", async () => {
+  const result = await compile(`export default () => <div>${"x".repeat(3000)}</p>;`);
+  expect(result.js).toBeNull();
+  expect(result.error?.length).toBeLessThan(400);
+});
+
+test("an adversarial 256 KB source finishes fast and is refused or compiled, never hangs", async () => {
+  const size = WIDGET_SOURCE_MAX_BYTES;
+  const sources = [
+    "export ".repeat(Math.ceil(size / 7)),
+    "import ".repeat(Math.ceil(size / 7)),
+    "import x from 'a' ".repeat(Math.ceil(size / 18)),
+    "import {".repeat(Math.ceil(size / 8)),
+  ];
+  for (const source of sources) {
+    const dir = await widget("adversarial", source.slice(0, size));
+    const started = performance.now();
+    const result = await compileWidgetDir(dir, { root: rice });
+    expect(performance.now() - started).toBeLessThan(1000);
+    expect(result.js).toBeNull();
+    expect(result.error).not.toBeNull();
+  }
 });
 
 test("a tile without a default export is refused", async () => {
@@ -231,10 +297,73 @@ test("a tile without a default export is refused", async () => {
   expect(result.error).toContain('"export default"');
 });
 
-test("a name the kit does not export is an error, not a silent undefined", async () => {
-  const result = await compile(`import { Nope } from "portyx";\nexport default () => <Nope />;`);
-  expect(result.js).toBeNull();
-  expect(result.error).toContain("Nope");
+test("text that looks like a default export does not pass for one", async () => {
+  for (const source of [
+    `const s = "as default";\nexport const Tile = () => <div>{s}</div>;`,
+    `export const Tile = () => <div>{"export default"}</div>;`,
+    `// export default\nexport const Tile = () => <div>as default</div>;`,
+  ]) {
+    const result = await compile(source);
+    expect(result.js).toBeNull();
+    expect(result.error).toContain('"export default"');
+  }
+});
+
+test("every form of default export passes", async () => {
+  for (const source of [
+    `export default function Tile() { return <div />; }`,
+    `const Tile = () => <div />;\nexport { Tile as default };`,
+    `export default class Tile { render() { return null; } }`,
+    `const Tile = () => <div />;\nexport default Tile;`,
+  ]) {
+    expect((await compile(source)).error).toBeNull();
+  }
+});
+
+test("a name the kit does not export is an error that hides the kit file name", async () => {
+  const kit = await compile(`import { Nope } from "portyx";\nexport default () => <Nope />;`);
+  expect(kit.js).toBeNull();
+  expect(kit.error).toContain("portyx has no export Nope in portyx widgets");
+  const react = await compile(`import { useFoo } from "react";\nexport default () => useFoo();`);
+  expect(react.error).toContain("react has no export useFoo in portyx widgets");
+  for (const error of [kit.error, react.error]) {
+    expect(error).not.toContain(".mjs");
+    expect(error).not.toContain("kit:");
+  }
+});
+
+test("every React 19 public name imports", async () => {
+  const names = [
+    "use",
+    "useOptimistic",
+    "useActionState",
+    "useTransition",
+    "startTransition",
+    "useDeferredValue",
+    "useId",
+    "useSyncExternalStore",
+    "useLayoutEffect",
+    "useInsertionEffect",
+    "useImperativeHandle",
+    "forwardRef",
+    "lazy",
+    "Suspense",
+    "Children",
+    "cloneElement",
+    "isValidElement",
+    "createElement",
+    "memo",
+    "Fragment",
+    "StrictMode",
+    "useEffectEvent",
+    "Activity",
+    "cache",
+  ];
+  for (const name of names) expect(REACT_EXPORTS as readonly string[]).toContain(name);
+  const result = await compile(
+    `import { ${names.join(", ")} } from "react";\nexport default () => <div>{String([${names.join(", ")}].length)}</div>;`,
+  );
+  expect(result.error).toBeNull();
 });
 
 test("a missing tile or manifest is named", async () => {
@@ -253,7 +382,7 @@ test("a bad manifest keeps the tile uncompiled and names the problem", async () 
   expect(bad.manifest).toBeNull();
   expect(bad.error).toContain('unknown key "extra"');
   const notJson = await compileWidgetDir(await widget("d", GOOD, "{nope"), { root: rice });
-  expect(notJson.error).toBe("widget.json is not valid JSON");
+  expect(notJson.error).toBe("widget.json is not valid JSON (JSON Parse error: Expected '}')");
 });
 
 test("the size cap applies to the tile and to the manifest", async () => {
@@ -313,11 +442,11 @@ test("a link that stays inside the rice folder is followed", async () => {
 });
 
 test("the cache returns the module for an unchanged source without compiling again", async () => {
-  const cache = new Map<string, string>();
+  const cache = new Map<string, CompileCacheEntry>();
   const dir = await widget("cached", GOOD);
   const first = await compileWidgetDir(dir, { root: rice, cache });
   expect(cache.size).toBe(1);
-  cache.set(first.hash as string, "CACHED");
+  cache.set(first.hash as string, { js: "CACHED" });
   const second = await compileWidgetDir(dir, { root: rice, cache });
   expect(second.js).toBe("CACHED");
   expect(second.hash).toBe(first.hash);
@@ -325,4 +454,20 @@ test("the cache returns the module for an unchanged source without compiling aga
   const third = await compileWidgetDir(dir, { root: rice, cache });
   expect(third.hash).not.toBe(first.hash);
   expect(third.js).not.toBe("CACHED");
+});
+
+test("a compile error is cached too: the same bad source does not build again", async () => {
+  const cache = new Map<string, CompileCacheEntry>();
+  const dir = await widget("bad-cached", `export default () => <div>;`);
+  const first = await compileWidgetDir(dir, { root: rice, cache });
+  expect(first.js).toBeNull();
+  expect(first.error).toContain("tile.tsx (line 1");
+  expect(first.cacheKey).toMatch(/^[0-9a-f]{16}$/);
+  expect(cache.size).toBe(1);
+  // A changed entry shows the second call came from the cache.
+  cache.set(first.cacheKey as string, { error: "FROM CACHE" });
+  const second = await compileWidgetDir(dir, { root: rice, cache });
+  expect(second.error).toBe("FROM CACHE");
+  expect(second.manifest).toEqual({ title: "T" });
+  expect(second.js).toBeNull();
 });

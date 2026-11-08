@@ -1,7 +1,17 @@
 import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
 import { constants } from "node:fs";
 import * as fsPromises from "node:fs/promises";
-import { mkdir, mkdtemp, readdir, rename, rm, stat, symlink, writeFile } from "node:fs/promises";
+import {
+  mkdir,
+  mkdtemp,
+  readdir,
+  readFile,
+  rename,
+  rm,
+  stat,
+  symlink,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createApp } from "@daemon/app";
@@ -282,4 +292,131 @@ test("reveal returns the error shape when open fails", async () => {
     error: "could not open the theme folder",
     code: "reveal_failed",
   });
+});
+
+// ---------------------------------------------------------------------------------------------
+// The held incoming theme (an import or a restore)
+
+function postTheme(path: string): Promise<Response> | Response {
+  return app.request(path, { method: "POST" });
+}
+
+test("an incoming theme is not served, and ThemeState says it waits", async () => {
+  await mkdir(rice, { recursive: true });
+  await writeFile(join(rice, "theme.css"), "ACTIVE");
+  await writeFile(join(rice, "theme.incoming.css"), "HELD");
+  const s = await state();
+  expect(s.incoming).toBe(true);
+  expect(await (await app.request("/api/theme.css")).text()).toBe("ACTIVE");
+  // Only an incoming theme and no theme.css: nothing is served.
+  await rm(join(rice, "theme.css"));
+  await theme.reload();
+  const only = await state();
+  expect(only.exists).toBe(false);
+  expect(only.incoming).toBe(true);
+  expect(await (await app.request("/api/theme.css")).text()).toBe("");
+});
+
+test("a new incoming theme publishes a theme event", async () => {
+  await mkdir(rice, { recursive: true });
+  theme.start();
+  await state();
+  const seen: ThemeState[] = [];
+  bus.subscribe((e) => {
+    if (e.type === "theme") seen.push(e.data as ThemeState);
+  });
+  await writeFile(join(rice, "theme.incoming.css"), "HELD");
+  await waitFor(() => seen.some((s) => s.incoming === true));
+});
+
+test("accept keeps the current theme as a copy, then makes the incoming theme the theme", async () => {
+  await mkdir(rice, { recursive: true });
+  await writeFile(join(rice, "theme.css"), "ACTIVE");
+  await writeFile(join(rice, "theme.incoming.css"), "HELD");
+  const res = await postTheme("/api/theme/incoming/accept");
+  expect(res.status).toBe(200);
+  const after = (await res.json()) as ThemeState;
+  expect(after.incoming).toBeUndefined();
+  expect(after.exists).toBe(true);
+  expect(await readFile(join(rice, "theme.css"), "utf8")).toBe("HELD");
+  expect(await (await app.request("/api/theme.css")).text()).toBe("HELD");
+  expect((await readdir(rice)).sort()).toEqual([".replaced", "theme.css"]);
+  const [stamp] = await readdir(join(rice, ".replaced"));
+  expect(await readFile(join(rice, ".replaced", stamp as string, "theme.css"), "utf8")).toBe(
+    "ACTIVE",
+  );
+});
+
+test("accept works when there is no theme.css yet, and makes no copy", async () => {
+  await mkdir(rice, { recursive: true });
+  await writeFile(join(rice, "theme.incoming.css"), "HELD");
+  expect((await postTheme("/api/theme/incoming/accept")).status).toBe(200);
+  expect(await readFile(join(rice, "theme.css"), "utf8")).toBe("HELD");
+  expect(await readdir(rice)).toEqual(["theme.css"]);
+});
+
+test("accept refuses when theme.css is a link, and changes nothing", async () => {
+  await mkdir(rice, { recursive: true });
+  const target = join(root, "dotfiles.css");
+  await writeFile(target, "DOTFILE");
+  await symlink(target, join(rice, "theme.css"));
+  await writeFile(join(rice, "theme.incoming.css"), "HELD");
+  const res = await postTheme("/api/theme/incoming/accept");
+  expect(res.status).toBe(409);
+  expect(await res.json()).toEqual({
+    error: "theme.css is a link, so it is not replaced",
+    code: "theme_is_link",
+  });
+  expect(await readFile(target, "utf8")).toBe("DOTFILE");
+  expect(await readFile(join(rice, "theme.incoming.css"), "utf8")).toBe("HELD");
+  expect(await readdir(rice)).not.toContain(".replaced");
+});
+
+test("accept never writes the copy through a .replaced link", async () => {
+  await mkdir(rice, { recursive: true });
+  const outside = join(root, "outside");
+  await mkdir(outside);
+  await symlink(outside, join(rice, ".replaced"));
+  await writeFile(join(rice, "theme.css"), "ACTIVE");
+  await writeFile(join(rice, "theme.incoming.css"), "HELD");
+  const res = await postTheme("/api/theme/incoming/accept");
+  expect(res.status).toBe(500);
+  expect(((await res.json()) as { code: string }).code).toBe("theme_accept_failed");
+  expect(await readdir(outside)).toEqual([]);
+  expect(await readFile(join(rice, "theme.css"), "utf8")).toBe("ACTIVE");
+  expect(await readFile(join(rice, "theme.incoming.css"), "utf8")).toBe("HELD");
+});
+
+test("accept and discard answer 404 when no theme is waiting", async () => {
+  await mkdir(rice, { recursive: true });
+  for (const path of ["/api/theme/incoming/accept", "/api/theme/incoming/discard"]) {
+    const res = await postTheme(path);
+    expect(res.status).toBe(404);
+    expect(await res.json()).toEqual({ error: "no incoming theme", code: "no_incoming_theme" });
+  }
+});
+
+test("discard deletes the incoming theme and keeps the current one", async () => {
+  await mkdir(rice, { recursive: true });
+  await writeFile(join(rice, "theme.css"), "ACTIVE");
+  await writeFile(join(rice, "theme.incoming.css"), "HELD");
+  const res = await postTheme("/api/theme/incoming/discard");
+  expect(res.status).toBe(200);
+  expect(((await res.json()) as ThemeState).incoming).toBeUndefined();
+  expect(await readdir(rice)).toEqual(["theme.css"]);
+  expect(await readFile(join(rice, "theme.css"), "utf8")).toBe("ACTIVE");
+  expect((await state()).incoming).toBeUndefined();
+});
+
+test("the incoming routes are writes: a cross-site request is refused", async () => {
+  await mkdir(rice, { recursive: true });
+  await writeFile(join(rice, "theme.incoming.css"), "HELD");
+  for (const path of ["/api/theme/incoming/accept", "/api/theme/incoming/discard"]) {
+    const res = await app.request(path, {
+      method: "POST",
+      headers: { origin: "https://evil.example" },
+    });
+    expect(res.status).toBe(403);
+  }
+  expect(await readFile(join(rice, "theme.incoming.css"), "utf8")).toBe("HELD");
 });

@@ -178,6 +178,18 @@ test("export skips a link that leaves the rice folder and a file that is too big
   expect(paths).toEqual(["widgets/big/widget.json", "widgets/ok/tile.tsx"]);
 });
 
+test("export never carries a held incoming theme", async () => {
+  const m = await mac();
+  await seed(m);
+  await put(m, "theme.css", "ACTIVE");
+  await put(m, "theme.incoming.css", "HELD");
+  await put(m, ".replaced/2026/theme.css", "COPY");
+  const text = await (await m.app.request("/api/config/export")).text();
+  expect(text).not.toContain("HELD");
+  expect(text).not.toContain("COPY");
+  expect((JSON.parse(text) as ConfigExport).rice?.files.map((f) => f.path)).toEqual(["theme.css"]);
+});
+
 test("export of a Mac with no rice folder has an empty bundle", async () => {
   const m = await mac();
   await seed(m);
@@ -214,9 +226,13 @@ test("a full export imports on another Mac with identical rice files (body over 
   const b = await mac();
   const res = await post(b, "/api/config/import", exported);
   expect(res.status).toBe(200);
-  expect(await riceFiles(b.rice)).toEqual(await riceFiles(a.rice));
+  // The theme arrives as an incoming theme, every other file under its own path.
+  expect(await riceFiles(b.rice)).toEqual(
+    (await riceFiles(a.rice)).map((p) => (p === "theme.css" ? "theme.incoming.css" : p)).sort(),
+  );
   for (const f of exported.rice?.files ?? []) {
-    expect(await readFile(join(b.rice, f.path), "utf8")).toBe(f.content);
+    const path = f.path === "theme.css" ? "theme.incoming.css" : f.path;
+    expect(await readFile(join(b.rice, path), "utf8")).toBe(f.content);
   }
 });
 
@@ -238,10 +254,16 @@ test("import writes the files, adds every arriving widget to disabledWidgets and
   expect(res.status).toBe(200);
   const body = (await res.json()) as RestoreResponse;
   expect(body.widgetsOff).toEqual(["new-one", "new-two"]);
-  expect(body.restoreNotes).toEqual(["widgets_off"]);
+  expect(body.restoreNotes).toEqual(["widgets_off", "theme_incoming"]);
+  expect(body.themeIncoming).toBe(true);
   expect(body.settings.disabledWidgets).toEqual(["new-one", "new-two"]);
   expect((await m.store.read()).settings.disabledWidgets).toEqual(["new-one", "new-two"]);
-  for (const f of files) expect(await readFile(join(m.rice, f.path), "utf8")).toBe(f.content);
+  for (const f of files) {
+    const path = f.path === "theme.css" ? "theme.incoming.css" : f.path;
+    expect(await readFile(join(m.rice, path), "utf8")).toBe(f.content);
+  }
+  // The theme is held, not active.
+  await expect(readFile(join(m.rice, "theme.css"), "utf8")).rejects.toThrow();
   // Other local files stay.
   expect(await readFile(join(m.rice, "AGENTS.md"), "utf8")).toBe("guide");
   expect(await readFile(join(m.rice, "widgets/local/tile.tsx"), "utf8")).toBe("LOCAL");
@@ -255,6 +277,7 @@ test("import writes the files, adds every arriving widget to disabledWidgets and
 
 test("an arriving widget joins the ids the file already lists as off", async () => {
   const m = await mac();
+  await put(m, "widgets/old-one/tile.tsx", TILE);
   const input = doc([{ path: "widgets/w/tile.tsx", content: TILE }]);
   (input.config.settings as unknown) = { disabledWidgets: ["old-one"] };
   const body = (await (await post(m, "/api/config/import", input)).json()) as RestoreResponse;
@@ -277,7 +300,12 @@ test("a file for an existing local widget replaces it, and that widget goes off"
   );
   const body = (await res.json()) as RestoreResponse;
   expect(body.widgetsOff).toEqual(["mine"]);
-  expect(body.restoreNotes).toEqual(["widgets_off"]);
+  expect(body.restoreNotes).toEqual(["widgets_off", "rice_files_replaced"]);
+  // The local file was kept as a copy before the bundle replaced it.
+  expect(body.replacedFiles).toEqual(["widgets/mine/tile.tsx"]);
+  expect(await readFile(join(body.replacedDir as string, "widgets/mine/tile.tsx"), "utf8")).toBe(
+    TILE,
+  );
   expect(await readFile(join(m.rice, "widgets/mine/tile.tsx"), "utf8")).toContain("new code");
   // Its manifest was not in the bundle: it stays.
   expect(await readFile(join(m.rice, "widgets/mine/widget.json"), "utf8")).toBe(MANIFEST);
@@ -286,13 +314,22 @@ test("a file for an existing local widget replaces it, and that widget goes off"
   expect(await readFile(join(m.rice, "widgets/other/tile.tsx"), "utf8")).toBe(TILE);
 });
 
-test("a theme-only bundle writes theme.css and switches nothing off", async () => {
+test("a theme-only bundle is held as an incoming theme and switches nothing off", async () => {
   const m = await mac();
+  await put(m, "theme.css", "LOCAL THEME");
   const res = await post(m, "/api/config/import", doc([{ path: "theme.css", content: "a{}" }]));
   const body = (await res.json()) as RestoreResponse;
   expect(body.widgetsOff).toBeUndefined();
-  expect(body.restoreNotes).toBeUndefined();
-  expect(await readFile(join(m.rice, "theme.css"), "utf8")).toBe("a{}");
+  expect(body.restoreNotes).toEqual(["theme_incoming"]);
+  expect(body.themeIncoming).toBe(true);
+  expect(body.replacedFiles).toBeUndefined();
+  expect(await readFile(join(m.rice, "theme.incoming.css"), "utf8")).toBe("a{}");
+  // The active theme is not touched.
+  expect(await readFile(join(m.rice, "theme.css"), "utf8")).toBe("LOCAL THEME");
+  const state = (await (await m.app.request("/api/theme")).json()) as { incoming?: boolean };
+  expect(state.incoming).toBe(true);
+  const css = await (await m.app.request("/api/theme.css")).text();
+  expect(css).toBe("LOCAL THEME");
 });
 
 test("an import without rice (an older export) touches no rice file and no widget state", async () => {
@@ -313,17 +350,52 @@ test("import creates a rice folder that does not exist yet", async () => {
   await rm(m.rice, { recursive: true });
   const res = await post(m, "/api/config/import", doc([{ path: "theme.css", content: "a{}" }]));
   expect(res.status).toBe(200);
-  expect(await readFile(join(m.rice, "theme.css"), "utf8")).toBe("a{}");
+  expect(await readFile(join(m.rice, "theme.incoming.css"), "utf8")).toBe("a{}");
 });
 
 test("arriving widget ids always fit in disabledWidgets, even when the list is full", async () => {
   const m = await mac();
   const old = Array.from({ length: WIDGETS_MAX }, (_, i) => `old${String.fromCharCode(97 + i)}`);
+  for (const id of old) await put(m, `widgets/${id}/tile.tsx`, TILE);
   const input = doc([{ path: "widgets/fresh/tile.tsx", content: TILE }]);
   (input.config.settings as unknown) = { disabledWidgets: old };
   const body = (await (await post(m, "/api/config/import", input)).json()) as RestoreResponse;
   expect(body.settings.disabledWidgets).toHaveLength(WIDGETS_MAX);
   expect(body.settings.disabledWidgets).toContain("fresh");
+  // The widget scan loads the first WIDGETS_MAX folders by id. Every one of them is off.
+  const list = (await (await m.app.request("/api/widgets")).json()) as WidgetsResponse;
+  expect(list.widgets.filter((w) => w.enabled && w.moduleUrl !== null)).toEqual([]);
+});
+
+test("an import never turns a switched-off widget on: the lists are joined, not replaced", async () => {
+  const m = await mac();
+  await seed(m);
+  await put(m, "widgets/off-one/tile.tsx", TILE);
+  await put(m, "widgets/off-two/tile.tsx", TILE);
+  await m.store.patchSettings({ disabledWidgets: ["off-one", "off-two"] });
+  // The file lists only off-two, and a stale id that is not on disk.
+  const input = doc([{ path: "widgets/new/tile.tsx", content: TILE }]);
+  (input.config.settings as unknown) = { disabledWidgets: ["off-two", "gone-widget"] };
+  const res = await post(m, "/api/config/import", input);
+  const body = (await res.json()) as RestoreResponse;
+  expect(body.settings.disabledWidgets).toEqual(["off-one", "off-two", "new"]);
+  const list = (await (await m.app.request("/api/widgets")).json()) as WidgetsResponse;
+  expect(list.widgets.filter((w) => w.enabled)).toEqual([]);
+  // An import without any list keeps the local list too.
+  const bare = doc([]);
+  delete bare.rice;
+  const again = (await (await post(m, "/api/config/import", bare)).json()) as RestoreResponse;
+  expect(again.settings.disabledWidgets).toEqual(["off-one", "off-two", "new"]);
+});
+
+test("a stale id in the file or on this Mac is dropped, so it never uses up the cap", async () => {
+  const m = await mac();
+  await seed(m);
+  await m.store.patchSettings({ disabledWidgets: ["never-existed"] });
+  const input = doc([]);
+  (input.config.settings as unknown) = { disabledWidgets: ["gone-too"] };
+  const body = (await (await post(m, "/api/config/import", input)).json()) as RestoreResponse;
+  expect(body.settings.disabledWidgets).toEqual([]);
 });
 
 const REFUSALS: Array<[string, () => ConfigExport, string]> = [
@@ -430,12 +502,44 @@ test("import refuses to write through a link on this Mac and changes nothing", a
 
 test("import refuses a link at a file path and leaves its target alone", async () => {
   const m = await mac();
+  const target = join(m.root, "dotfiles-tile.tsx");
+  await writeFile(target, "ORIGINAL");
+  await mkdir(join(m.rice, "widgets/w"), { recursive: true });
+  await symlink(target, join(m.rice, "widgets/w/tile.tsx"));
+  const res = await post(
+    m,
+    "/api/config/import",
+    doc([{ path: "widgets/w/tile.tsx", content: "NEW" }]),
+  );
+  expect(res.status).toBe(400);
+  expect(await readFile(target, "utf8")).toBe("ORIGINAL");
+});
+
+test("a theme.css that is a link stays: the incoming theme is held beside it", async () => {
+  const m = await mac();
   const target = join(m.root, "dotfiles-theme.css");
   await writeFile(target, "ORIGINAL");
   await symlink(target, join(m.rice, "theme.css"));
   const res = await post(m, "/api/config/import", doc([{ path: "theme.css", content: "NEW" }]));
-  expect(res.status).toBe(400);
+  expect(res.status).toBe(200);
   expect(await readFile(target, "utf8")).toBe("ORIGINAL");
+  expect(await readFile(join(m.rice, "theme.incoming.css"), "utf8")).toBe("NEW");
+});
+
+test("an import never writes the .replaced folder through a link", async () => {
+  const m = await mac();
+  const outside = join(m.root, "outside");
+  await mkdir(outside);
+  await put(m, "widgets/w/tile.tsx", "LOCAL");
+  await symlink(outside, join(m.rice, ".replaced"));
+  const res = await post(
+    m,
+    "/api/config/import",
+    doc([{ path: "widgets/w/tile.tsx", content: "NEW" }]),
+  );
+  expect(res.status).toBe(400);
+  expect(await readdir(outside)).toEqual([]);
+  expect(await readFile(join(m.rice, "widgets/w/tile.tsx"), "utf8")).toBe("LOCAL");
 });
 
 // ---------------------------------------------------------------------------------------------
@@ -479,8 +583,11 @@ test("restore writes the rice files and switches every arriving widget off", asy
   const body = (await res.json()) as RestoreResponse;
   expect(body.widgetsOff).toEqual(["w"]);
   expect(body.restoreNotes).toContain("widgets_off");
+  expect(body.restoreNotes).toContain("theme_incoming");
+  expect(body.themeIncoming).toBe(true);
   expect(body.settings.disabledWidgets).toEqual(["w"]);
-  expect(await readFile(join(b.rice, "theme.css"), "utf8")).toBe("body{}");
+  expect(await readFile(join(b.rice, "theme.incoming.css"), "utf8")).toBe("body{}");
+  await expect(readFile(join(b.rice, "theme.css"), "utf8")).rejects.toThrow();
   expect(await readFile(join(b.rice, "widgets/w/tile.tsx"), "utf8")).toBe(TILE);
   expect((await b.store.read()).settings.disabledWidgets).toEqual(["w"]);
 });
@@ -516,6 +623,12 @@ test("restore of a replaced local widget switches that widget off", async () => 
   const body = (await res.json()) as RestoreResponse;
   expect(body.widgetsOff).toEqual(["w"]);
   expect(await readFile(join(b.rice, "widgets/w/tile.tsx"), "utf8")).toBe(TILE);
+  // The local widget was kept as a copy.
+  expect(body.restoreNotes).toContain("rice_files_replaced");
+  expect(body.replacedFiles).toEqual(["widgets/w/tile.tsx"]);
+  expect(await readFile(join(body.replacedDir as string, "widgets/w/tile.tsx"), "utf8")).toBe(
+    "LOCAL",
+  );
 });
 
 test("restore with an invalid rice bundle refuses with invalid_config and writes nothing", async () => {

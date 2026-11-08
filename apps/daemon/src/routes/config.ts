@@ -8,7 +8,9 @@ import {
   bundleWidgetIds,
   CONFIG_DOCUMENT_MAX_BYTES,
   collectRiceBundle,
+  type RiceWriteResult,
   riceWriteIssues,
+  widgetFolderIds,
   writeRiceBundle,
 } from "@daemon/services/rice-bundle";
 import {
@@ -21,6 +23,7 @@ import {
   type RestoreRequest,
   type RestoreResponse,
   type RiceBundle,
+  WIDGET_ID_PATTERN,
   WIDGETS_MAX,
 } from "@shared";
 import { Hono } from "hono";
@@ -34,11 +37,25 @@ import {
 /** Import bodies above this are refused (a real config is a few KB; the rest is room for the rice bundle). */
 const IMPORT_MAX_BYTES = CONFIG_DOCUMENT_MAX_BYTES;
 
-/** The settings list with the arriving widget ids added. The arriving ids always stay when the list is full. */
-function withWidgetsOff(disabled: readonly string[], arriving: readonly string[]): string[] {
-  const merged = [...disabled, ...arriving.filter((id) => !disabled.includes(id))];
-  if (merged.length <= WIDGETS_MAX) return merged;
-  return [...arriving, ...disabled.filter((id) => !arriving.includes(id))].slice(0, WIDGETS_MAX);
+/**
+ * The switched-off list after an import or restore: this Mac's list, the file's list and the
+ * arriving ids together. No id of a widget on this Mac is ever dropped, so a widget that was off
+ * stays off. An id of a widget that is not on this Mac and not arriving is dropped (it is stale and
+ * would only use up the `WIDGETS_MAX` cap). The widget scan loads the first `WIDGETS_MAX` folders
+ * by sorted id, so only those ids can be on, and the result never grows past the cap.
+ */
+function mergeDisabledWidgets(
+  current: readonly string[],
+  file: readonly string[],
+  arriving: readonly string[],
+  onDisk: readonly string[],
+): string[] {
+  const loaded = new Set([...new Set([...onDisk, ...arriving])].sort().slice(0, WIDGETS_MAX));
+  return [...new Set([...current, ...file, ...arriving])].filter((id) => loaded.has(id));
+}
+
+function isRecord(v: unknown): v is Record<string, unknown> {
+  return typeof v === "object" && v !== null && !Array.isArray(v);
 }
 
 /** What a replace did: the new config, the ids of widgets that arrived (now off), and a rice write failure. */
@@ -46,6 +63,8 @@ interface Applied {
   config: PortyxConfig;
   widgetsOff: string[];
   riceWriteFailed: boolean;
+  /** The files the bundle replaced and the theme it held (empty when there was no bundle). */
+  riceWritten: RiceWriteResult | null;
 }
 
 /**
@@ -60,7 +79,9 @@ interface Applied {
  * `riceDir` is the user's rice folder. Export reads `theme.css` and the widget files from it. An
  * import or restore writes the files of its `rice` bundle into it, and every widget in the bundle
  * starts switched off (`settings.disabledWidgets`): a widget is code, and a backup folder can be
- * shared or synced.
+ * shared or synced. A widget that was off stays off: the lists are joined, never replaced. A local
+ * rice file that the bundle replaces is copied to `<rice>/.replaced/<timestamp>/` first, and the
+ * bundle's `theme.css` is held as `theme.incoming.css` until the user accepts it.
  */
 export function configRoutes(
   store: ConfigStore,
@@ -94,6 +115,8 @@ export function configRoutes(
     rice: RiceBundle | null = null,
   ): Promise<Applied | null> {
     const arriving = bundleWidgetIds(rice);
+    // Widgets on this Mac, read before the replace so a switched-off widget never turns on.
+    const onDisk = await widgetFolderIds(riceDir);
     // Back up the state just before it is replaced (no-op when backup is off or fresh).
     await backup.flush();
     // A wallpaper filename only means something inside this Mac's folder: keep the file's
@@ -113,21 +136,28 @@ export function configRoutes(
           wallpapersDir: current.settings.wallpapersDir,
           gateway: restoredGateway ?? current.settings.gateway,
           wallpaper,
-          disabledWidgets: withWidgetsOff(incoming.settings.disabledWidgets ?? [], arriving),
+          disabledWidgets: mergeDisabledWidgets(
+            current.settings.disabledWidgets ?? [],
+            incoming.settings.disabledWidgets ?? [],
+            arriving,
+            onDisk,
+          ),
         },
       };
     });
     if (next === null) return null;
     bus.publish({ type: "config", data: next });
     let riceWriteFailed = false;
+    let riceWritten: RiceWriteResult | null = null;
     if (rice && rice.files.length > 0) {
-      await riceLock(() => writeRiceBundle(riceDir, rice)).catch(() => {
+      riceWritten = await riceLock(() => writeRiceBundle(riceDir, rice)).catch(() => {
         riceWriteFailed = true;
+        return null;
       });
     }
     // Monitor refresh failures (network, disk) must not turn a done write into a 500.
     await afterReplace().catch(() => {});
-    return { config: next, widgetsOff: arriving, riceWriteFailed };
+    return { config: next, widgetsOff: arriving, riceWriteFailed, riceWritten };
   }
 
   /** Refuse a bundle that would write through a link on this Mac. Nothing has been changed yet. */
@@ -141,13 +171,27 @@ export function configRoutes(
     code: "rice_write_failed",
   } as const;
 
-  /** The answer body: the config, plus `restoreNotes` and `widgetsOff` only when they apply. */
+  /**
+   * The answer body: the config, plus `restoreNotes`, `widgetsOff`, `replacedFiles` and
+   * `replacedDir`, `themeIncoming` only when they apply.
+   */
   function answer(applied: Applied, notes: RestoreNote[]): RestoreResponse {
-    const all = applied.widgetsOff.length > 0 ? [...notes, "widgets_off" as const] : notes;
+    const written = applied.riceWritten;
+    const replaced = written && written.replaced.length > 0 ? written : null;
+    const all: RestoreNote[] = [
+      ...notes,
+      ...(applied.widgetsOff.length > 0 ? (["widgets_off"] as const) : []),
+      ...(replaced ? (["rice_files_replaced"] as const) : []),
+      ...(written?.themeIncoming ? (["theme_incoming"] as const) : []),
+    ];
     return {
       ...applied.config,
       ...(all.length > 0 ? { restoreNotes: all } : {}),
       ...(applied.widgetsOff.length > 0 ? { widgetsOff: applied.widgetsOff } : {}),
+      ...(replaced?.replacedDir
+        ? { replacedFiles: replaced.replaced, replacedDir: replaced.replacedDir }
+        : {}),
+      ...(written?.themeIncoming ? { themeIncoming: true } : {}),
     };
   }
 
@@ -257,6 +301,17 @@ export function configRoutes(
         body = await c.req.json();
       } catch {
         return c.json({ error: "request body must be valid JSON", code: "bad_request" }, 400);
+      }
+      // A list of switched-off widgets keeps only widgets that exist on this Mac, so a stale id
+      // (a deleted widget) never uses up the cap. A malformed id still reaches the validator.
+      if (isRecord(body) && Array.isArray(body.disabledWidgets)) {
+        const onDisk = new Set(await widgetFolderIds(riceDir));
+        body = {
+          ...body,
+          disabledWidgets: body.disabledWidgets.filter(
+            (id) => !(typeof id === "string" && WIDGET_ID_PATTERN.test(id) && !onDisk.has(id)),
+          ),
+        };
       }
 
       let patch: ReturnType<typeof validateSettingsPatch>;

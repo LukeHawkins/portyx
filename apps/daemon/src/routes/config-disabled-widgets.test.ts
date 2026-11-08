@@ -103,7 +103,13 @@ test("validation: an array of distinct valid ids, at most WIDGETS_MAX", () => {
   ).toHaveLength(WIDGETS_MAX);
 });
 
+async function widgetOnDisk(id: string): Promise<void> {
+  await mkdir(join(root, "rice", "widgets", id), { recursive: true });
+  await writeFile(join(root, "rice", "widgets", id, "tile.tsx"), "export default () => null;\n");
+}
+
 test("PATCH /api/config saves the list and refuses a bad one with 400", async () => {
+  await widgetOnDisk("clock-two");
   const ok = await patch({ disabledWidgets: ["clock-two"] });
   expect(ok.status).toBe(200);
   expect((await store.read()).settings.disabledWidgets).toEqual(["clock-two"]);
@@ -118,7 +124,24 @@ test("PATCH /api/config saves the list and refuses a bad one with 400", async ()
   expect((await store.read()).settings.disabledWidgets).toEqual([]);
 });
 
+test("PATCH drops an id that is not on disk, so a stale id never fills the cap", async () => {
+  await widgetOnDisk("real");
+  const stale = Array.from(
+    { length: WIDGETS_MAX },
+    (_, i) => `stale${String.fromCharCode(97 + i)}`,
+  );
+  // 24 stale ids and one real id is 25 ids: it must not hit the cap.
+  const res = await patch({ disabledWidgets: [...stale, "real"] });
+  expect(res.status).toBe(200);
+  expect((await store.read()).settings.disabledWidgets).toEqual(["real"]);
+  // A badly formed id is still refused.
+  expect((await patch({ disabledWidgets: ["real", "Bad Id"] })).status).toBe(400);
+  expect((await store.read()).settings.disabledWidgets).toEqual(["real"]);
+});
+
 test("an export and import round trip keeps the list", async () => {
+  await widgetOnDisk("a");
+  await widgetOnDisk("b");
   await patch({ disabledWidgets: ["a", "b"] });
   const exported = await (await app.request("/api/config/export")).json();
   await patch({ disabledWidgets: [] });

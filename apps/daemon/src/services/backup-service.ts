@@ -1,7 +1,6 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { mkdir, readdir, readFile, rename, stat, unlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { isDeepStrictEqual } from "node:util";
 import {
   BACKUP_KEEP,
   type BackupStatus,
@@ -78,15 +77,43 @@ export function backupErrorMessage(err: unknown): string {
   return `${code}: ${BACKUP_ERRORS[code]}`;
 }
 
-/** A backup file the scan accepted: it parses, and `at` is the time used to rank it. */
+/**
+ * A backup file the scan accepted: it parses, and `at` is the time used to rank it. The scan keeps
+ * a hash of the config and a fingerprint of the rice files, not the parsed text, because it holds
+ * many files at once.
+ */
 interface BackupEntry {
   name: string;
   at: number;
-  doc: unknown;
+  /** `exportedAt` of the file, or null when it is missing. */
+  exportedAt: string | null;
+  /** Hash of the file's config (see `configHash`); "" when the config is not an object. */
+  config: string;
   /** Fingerprint of the file's rice bundle ("" when it holds no rice files). */
   rice: string;
   /** True when the name holds a real, non-future time: only these count toward the keep limit. */
   counts: boolean;
+}
+
+/** A config text above this size makes a file "not one of ours" (a real config is a few KB). */
+const BACKUP_CONFIG_MAX_BYTES = 2 * 1024 * 1024;
+
+/** A rice backup replaces the newest backup, instead of adding one, when that one is this young. */
+const RICE_COALESCE_MS = 10 * 60_000;
+
+/** JSON with the keys of every object sorted, so the same config always gives the same text. */
+function canonical(value: unknown): string | undefined {
+  return JSON.stringify(value, (_key, v) =>
+    isObject(v)
+      ? Object.fromEntries(Object.entries(v).sort(([x], [y]) => (x < y ? -1 : x > y ? 1 : 0)))
+      : v,
+  );
+}
+
+/** A hash of a config, same for equal configs whatever the key order. "" when it is not an object. */
+function configHash(config: unknown): string {
+  const text = isObject(config) ? canonical(config) : undefined;
+  return text === undefined ? "" : createHash("sha256").update(text).digest("hex");
 }
 
 /** The instant in a backup file name (`config-2026-10-31T12-00-00-123Z.json`), or NaN. */
@@ -98,7 +125,10 @@ function nameTime(name: string): number {
 /** A backup larger than this is not one of ours (a real config is a few KB, a rice bundle is capped). */
 const BACKUP_MAX_BYTES = CONFIG_DOCUMENT_MAX_BYTES;
 
-/** A config with no shortcuts and no services: a fresh install, nothing worth restoring. */
+/**
+ * A config with no shortcuts and no services: a fresh install, nothing worth restoring. A backup
+ * decision also looks at the rice files (a user with only rice files has data to keep).
+ */
 export function isFreshConfig(config: PortyxConfig): boolean {
   return config.shortcuts.length === 0 && config.services.length === 0;
 }
@@ -125,6 +155,8 @@ export class BackupService {
   private timer: ReturnType<typeof setTimeout> | null = null;
   private riceTimer: ReturnType<typeof setTimeout> | null = null;
   private lastRiceRun = Number.NEGATIVE_INFINITY;
+  // The name of the newest backup that a rice change wrote (a later rice change may replace it).
+  private lastRiceBackup: string | null = null;
   private unsubscribe: (() => void) | null = null;
   private lastError: string | null = null;
 
@@ -168,7 +200,7 @@ export class BackupService {
     this.riceTimer = setTimeout(() => {
       this.riceTimer = null;
       this.lastRiceRun = Date.now();
-      void this.run();
+      void this.run(true);
     }, wait);
     this.riceTimer.unref?.();
   }
@@ -188,11 +220,14 @@ export class BackupService {
     this.timer.unref?.();
   }
 
-  /** Back up now (skipped when off or unchanged). Never rejects. Serialized. */
-  run(): Promise<void> {
+  /**
+   * Back up now (skipped when off or unchanged). Never rejects. Serialized. `fromRice` is true for
+   * the run that a rice change causes: see `backupOnce` for how it differs.
+   */
+  run(fromRice = false): Promise<void> {
     return this.serial(async () => {
       try {
-        await this.backupOnce();
+        await this.backupOnce(fromRice);
       } catch (err) {
         // The raw message holds absolute paths: log it, expose only a code and a fixed text.
         console.warn("config backup failed:", err instanceof Error ? err.message : String(err));
@@ -212,29 +247,38 @@ export class BackupService {
     await this.run();
   }
 
-  private async backupOnce(): Promise<void> {
+  /**
+   * One backup check. A run that a rice change caused (`fromRice`) does not add a file when the
+   * newest backup is one that an earlier rice change wrote, holds the same config and is less than
+   * `RICE_COALESCE_MS` old: it replaces that file. An AI that edits a widget every minute then
+   * cannot push the older restore points out of the keep limit.
+   */
+  private async backupOnce(fromRice: boolean): Promise<void> {
     const dir = await this.effectiveDir();
     if (!dir) return;
     const config = await this.store.read();
+    const rice = await collectRiceBundle(this.riceDir());
     // Never back up a fresh config (start-up, a settings PATCH before a restore, or a
     // corrupt config.json that fell back to defaults): it would rotate real backups away.
-    if (isFreshConfig(config)) return;
+    // Rice files are user data too: a user with only rice files and no shortcuts is backed up.
+    if (isFreshConfig(config) && rice.files.length === 0) return;
     await mkdir(dir, { recursive: true, mode: DATA_DIR_MODE });
 
-    const rice = await collectRiceBundle(this.riceDir());
     const { taken, entries } = await this.scan(dir);
     const newest = entries.at(-1);
-    if (newest) {
-      const doc = newest.doc;
-      const saved = isObject(doc) ? doc.config : undefined;
-      if (
-        isDeepStrictEqual(saved, JSON.parse(JSON.stringify(config))) &&
-        newest.rice === riceDigest(rice)
-      ) {
-        this.lastError = null;
-        return;
-      }
+    const hash = configHash(JSON.parse(JSON.stringify(config)));
+    if (newest && newest.config === hash && newest.rice === riceDigest(rice)) {
+      this.lastError = null;
+      return;
     }
+    const replace =
+      fromRice &&
+      newest?.counts &&
+      newest.name === this.lastRiceBackup &&
+      newest.config === hash &&
+      this.now().getTime() - newest.at < RICE_COALESCE_MS
+        ? newest
+        : null;
 
     // Pick a name that is not taken, so two writes in one millisecond never overwrite.
     let at = this.now();
@@ -266,9 +310,12 @@ export class BackupService {
     }
     this.lastError = null;
 
+    this.lastRiceBackup = fromRice ? name : null;
+    if (replace) await unlink(join(dir, replace.name)).catch(() => {});
+
     // Rotate: keep the newest N; never the file just written; only our own names. A file that
     // does not parse or is dated in the future is never deleted and does not count toward N.
-    const all = [...entries.filter((e) => e.counts), { name, at: at.getTime() }];
+    const all = [...entries.filter((e) => e.counts && e !== replace), { name, at: at.getTime() }];
     for (const old of all.slice(0, Math.max(0, all.length - this.keep))) {
       if (old.name === name || !isBackupFile(old.name)) continue;
       await unlink(join(dir, old.name)).catch(() => {});
@@ -281,45 +328,69 @@ export class BackupService {
    * time in its name, unless that time is in the future (a name like `config-2099-...` must
    * not pin a slot): then its modification time is used instead, and a file future-dated in both ranks oldest. `taken` is
    * every pattern-matching name, so a new backup never replaces a file that was not counted.
+   *
+   * Only the newest `2 * keep` files are read and parsed, one at a time, and the scan keeps a hash
+   * of each config, not the parsed text. `skipped` is the number of older files that were not read:
+   * they are not rotated (a normal folder never has them).
    */
-  private async scan(
-    dir: string,
-  ): Promise<{ files: string[]; taken: Set<string>; entries: BackupEntry[] }> {
+  private async scan(dir: string): Promise<{
+    files: string[];
+    taken: Set<string>;
+    entries: BackupEntry[];
+    skipped: number;
+  }> {
     let names: string[];
     try {
       names = await readdir(dir);
     } catch {
-      return { files: [], taken: new Set(), entries: [] };
+      return { files: [], taken: new Set(), entries: [], skipped: 0 };
     }
     const now = this.now().getTime();
     const taken = new Set<string>();
-    const entries: BackupEntry[] = [];
+    const candidates: { name: string; at: number; counts: boolean }[] = [];
     for (const name of names) {
       if (!isBackupFile(name)) continue;
       taken.add(name);
       try {
         const info = await stat(join(dir, name));
         if (!info.isFile() || info.size > BACKUP_MAX_BYTES) continue;
+        let at = nameTime(name);
+        const counts = Number.isFinite(at) && at <= now;
+        if (!counts) at = info.mtimeMs <= now ? info.mtimeMs : 0;
+        candidates.push({ name, at, counts });
+      } catch {
+        // vanished meanwhile: not a backup
+      }
+    }
+    candidates.sort((x, y) => x.at - y.at || (x.name < y.name ? -1 : 1));
+    const limit = 2 * this.keep;
+    const window = candidates.slice(Math.max(0, candidates.length - limit));
+    const entries: BackupEntry[] = [];
+    for (const { name, at, counts } of window) {
+      try {
         const doc: unknown = JSON.parse(await readFile(join(dir, name), "utf8"));
         if (!isObject(doc)) continue;
-        // Keep the fingerprint, not the text: the scan holds every backup in memory at once.
+        // Keep the fingerprints, not the text: the document can hold a large rice bundle.
         const saved = doc.rice;
         const rice =
           isObject(saved) && Array.isArray(saved.files)
             ? riceDigest(saved as unknown as RiceBundle)
             : "";
-        delete doc.rice;
-        const named = nameTime(name);
-        let at = named;
-        const counts = Number.isFinite(at) && at <= now;
-        if (!counts) at = info.mtimeMs <= now ? info.mtimeMs : 0;
-        entries.push({ name, at, doc, rice, counts });
+        const text = isObject(doc.config) ? canonical(doc.config) : undefined;
+        if (text !== undefined && text.length > BACKUP_CONFIG_MAX_BYTES) continue;
+        const exportedAt =
+          typeof doc.exportedAt === "string" && doc.exportedAt.length <= 64 ? doc.exportedAt : null;
+        entries.push({ name, at, exportedAt, config: configHash(doc.config), rice, counts });
       } catch {
         // vanished meanwhile, or does not parse: not a backup
       }
     }
-    entries.sort((x, y) => x.at - y.at || (x.name < y.name ? -1 : 1));
-    return { files: entries.map((e) => e.name), taken, entries };
+    return {
+      files: entries.map((e) => e.name),
+      taken,
+      entries,
+      skipped: candidates.length - window.length,
+    };
   }
 
   /** Backup file names in `dir`, oldest first (see `scan`). A missing folder is empty. */
@@ -350,7 +421,8 @@ export class BackupService {
     for (const name of [...files].reverse()) {
       const doc = await this.readBackup(dir, name);
       const result = this.validate(doc);
-      if (!result.ok || isFreshConfig(result.config)) continue;
+      // A backup of an empty config is not worth restoring, unless it holds rice files.
+      if (!result.ok || (isFreshConfig(result.config) && !result.rice?.files.length)) continue;
       const exportedAt = isObject(doc) && typeof doc.exportedAt === "string" ? doc.exportedAt : "";
       return { file: name, exportedAt, config: result.config };
     }
@@ -395,17 +467,18 @@ export class BackupService {
     // One scan of the folder serves the count, the newest backup and the restore offer.
     const scan = await this.scan(dir);
     const files = scan.files;
-    const newest = scan.entries.at(-1);
-    let lastBackupAt: string | null = null;
-    if (newest) {
-      const doc = newest.doc;
-      if (isObject(doc) && typeof doc.exportedAt === "string") lastBackupAt = doc.exportedAt;
-    }
+    const lastBackupAt = scan.entries.at(-1)?.exportedAt ?? null;
     let restore: BackupStatus["restore"] = null;
     if (isFreshConfig(await this.store.read())) {
       const candidate = await this.restoreCandidate({ dir, files });
       if (candidate) restore = { file: candidate.file, exportedAt: candidate.exportedAt };
     }
-    return { dir, lastBackupAt, count: files.length, error: this.lastError, restore };
+    return {
+      dir,
+      lastBackupAt,
+      count: files.length + scan.skipped,
+      error: this.lastError,
+      restore,
+    };
   }
 }

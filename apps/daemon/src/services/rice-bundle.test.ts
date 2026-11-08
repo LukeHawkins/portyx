@@ -5,6 +5,7 @@ import {
   mkdtemp,
   readdir,
   readFile,
+  realpath,
   rm,
   symlink,
   utimes,
@@ -24,6 +25,7 @@ import {
   parseRicePath,
   riceDigest,
   riceWriteIssues,
+  widgetFolderIds,
   writeRiceBundle,
 } from "./rice-bundle";
 
@@ -245,7 +247,9 @@ test("write creates folders, writes files, replaces a file and leaves other file
       { path: "widgets/w/widget.json", content: MANIFEST },
     ],
   });
-  expect(await readFile(join(rice, "theme.css"), "utf8")).toBe("new");
+  // The theme of a bundle is held as an incoming theme: the local theme.css stays.
+  expect(await readFile(join(rice, "theme.css"), "utf8")).toBe("old");
+  expect(await readFile(join(rice, "theme.incoming.css"), "utf8")).toBe("new");
   expect(await readFile(join(rice, "widgets/w/tile.tsx"), "utf8")).toBe(TILE);
   expect(await readFile(join(rice, "widgets/w/notes.md"), "utf8")).toBe("NOTES");
   expect(await readFile(join(rice, "widgets/keep/tile.tsx"), "utf8")).toBe("KEEP");
@@ -256,13 +260,18 @@ test("write creates folders, writes files, replaces a file and leaves other file
     "tile.tsx",
     "widget.json",
   ]);
-  expect((await readdir(rice)).sort()).toEqual(["AGENTS.md", "theme.css", "widgets"]);
+  expect((await readdir(rice)).sort()).toEqual([
+    "AGENTS.md",
+    "theme.css",
+    "theme.incoming.css",
+    "widgets",
+  ]);
 });
 
 test("write creates a rice folder that does not exist yet and keeps a BOM", async () => {
   const fresh = join(root, "new", "rice");
   await writeRiceBundle(fresh, { files: [{ path: "theme.css", content: "﻿body{}" }] });
-  expect((await readFile(join(fresh, "theme.css"))).subarray(0, 3)).toEqual(
+  expect((await readFile(join(fresh, "theme.incoming.css"))).subarray(0, 3)).toEqual(
     Buffer.from([0xef, 0xbb, 0xbf]),
   );
 });
@@ -309,12 +318,12 @@ test("riceWriteIssues names every link and every non-file, and nothing else", as
   expect(await riceWriteIssues(join(root, "missing"), bundle)).toEqual([]);
 
   await writeFile(join(outside, "t.css"), "x");
-  await symlink(join(outside, "t.css"), join(rice, "theme.css"));
+  await symlink(join(outside, "t.css"), join(rice, "theme.incoming.css"));
   await mkdir(join(rice, "widgets/w"), { recursive: true });
   await mkdir(join(rice, "widgets/w/tile.tsx"));
   const issues = await riceWriteIssues(rice, bundle);
   expect(issues).toHaveLength(2);
-  expect(issues.join("\n")).toContain("theme.css is a link");
+  expect(issues.join("\n")).toContain("theme.incoming.css is a link");
   expect(issues.join("\n")).toContain("widgets/w/tile.tsx exists");
 
   await rm(join(rice, "widgets/w"), { recursive: true });
@@ -323,6 +332,84 @@ test("riceWriteIssues names every link and every non-file, and nothing else", as
   await rm(join(rice, "widgets"), { recursive: true });
   await symlink(outside, join(rice, "widgets"));
   expect((await riceWriteIssues(rice, bundle)).join("\n")).toContain("widgets is a link");
+});
+
+test("a theme.css link does not block a bundle: the theme is only held as incoming", async () => {
+  await writeFile(join(outside, "t.css"), "ORIGINAL");
+  await symlink(join(outside, "t.css"), join(rice, "theme.css"));
+  const bundle = { files: [{ path: "theme.css", content: "new" }] };
+  expect(await riceWriteIssues(rice, bundle)).toEqual([]);
+  const result = await writeRiceBundle(rice, bundle);
+  expect(result.themeIncoming).toBe(true);
+  expect(await readFile(join(outside, "t.css"), "utf8")).toBe("ORIGINAL");
+  expect(await readFile(join(rice, "theme.incoming.css"), "utf8")).toBe("new");
+});
+
+test("write keeps a copy of a local file it replaces, and none of a file it does not change", async () => {
+  await put("widgets/w/tile.tsx", "LOCAL TILE");
+  await put("widgets/w/widget.json", MANIFEST);
+  const result = await writeRiceBundle(rice, {
+    files: [
+      { path: "widgets/w/tile.tsx", content: TILE },
+      { path: "widgets/w/widget.json", content: MANIFEST },
+    ],
+  });
+  expect(result.replaced).toEqual(["widgets/w/tile.tsx"]);
+  const dir = result.replacedDir as string;
+  expect(dir.startsWith(`${join(await realpath(rice), ".replaced")}/`)).toBe(true);
+  expect(await readFile(join(dir, "widgets/w/tile.tsx"), "utf8")).toBe("LOCAL TILE");
+  expect(await readdir(join(dir, "widgets/w"))).toEqual(["tile.tsx"]);
+  expect(await readFile(join(rice, "widgets/w/tile.tsx"), "utf8")).toBe(TILE);
+});
+
+test("write makes no .replaced folder when it replaces nothing", async () => {
+  await put("widgets/w/tile.tsx", TILE);
+  const result = await writeRiceBundle(rice, {
+    files: [
+      { path: "widgets/w/tile.tsx", content: TILE },
+      { path: "widgets/n/tile.tsx", content: TILE },
+    ],
+  });
+  expect(result).toEqual({ replaced: [], replacedDir: null, themeIncoming: false });
+  expect(await readdir(rice)).not.toContain(".replaced");
+});
+
+test("an old incoming theme is kept as a copy when a new one arrives", async () => {
+  await put("theme.incoming.css", "OLD INCOMING");
+  const result = await writeRiceBundle(rice, { files: [{ path: "theme.css", content: "new" }] });
+  expect(result.replaced).toEqual(["theme.incoming.css"]);
+  expect(await readFile(join(result.replacedDir as string, "theme.incoming.css"), "utf8")).toBe(
+    "OLD INCOMING",
+  );
+});
+
+test("a .replaced folder that is a link is refused and never written through", async () => {
+  await put("widgets/w/tile.tsx", "LOCAL TILE");
+  await symlink(outside, join(rice, ".replaced"));
+  const bundle = { files: [{ path: "widgets/w/tile.tsx", content: TILE }] };
+  expect((await riceWriteIssues(rice, bundle)).join("\n")).toContain(".replaced is a link");
+  await expect(writeRiceBundle(rice, bundle)).rejects.toThrow();
+  expect(await readdir(outside)).toEqual([]);
+  expect(await readFile(join(rice, "widgets/w/tile.tsx"), "utf8")).toBe("LOCAL TILE");
+});
+
+test("widgetFolderIds lists valid widget folders, sorted, without a cap", async () => {
+  expect(await widgetFolderIds(join(root, "missing"))).toEqual([]);
+  expect(await widgetFolderIds(rice)).toEqual([]);
+  for (let i = 0; i < WIDGETS_MAX + 2; i++)
+    await mkdir(join(rice, `widgets/w${i}`), { recursive: true });
+  await mkdir(join(rice, "widgets/Bad Id"));
+  await put("widgets/file.txt", "x");
+  const ids = await widgetFolderIds(rice);
+  expect(ids).toHaveLength(WIDGETS_MAX + 2);
+  expect(ids).toEqual([...ids].sort());
+  expect(ids).not.toContain("Bad Id");
+});
+
+test("collect never reads theme.incoming.css", async () => {
+  await put("theme.incoming.css", "HELD");
+  await put("widgets/w/tile.tsx", TILE);
+  expect(await paths()).toEqual(["widgets/w/tile.tsx"]);
 });
 
 test("collect skips an unreadable file and keeps going", async () => {

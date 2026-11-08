@@ -64,7 +64,9 @@ test("GET /api/widgets lists the widgets, and an empty list when there are none"
   expect(body.widgets.map((w) => w.id)).toEqual(["bad", "crypto"]);
   expect(body.widgets[1]?.moduleUrl).toMatch(/^\/widgets\/crypto\.js\?v=[0-9a-f]{16}$/);
   expect(body.widgets[0]).toMatchObject({ manifest: null, moduleUrl: null, enabled: true });
-  expect(body.widgets[0]?.error).toBe("widget.json is not valid JSON");
+  expect(body.widgets[0]?.error).toBe(
+    "widget.json is not valid JSON (JSON Parse error: Expected '}')",
+  );
 });
 
 test("GET /widgets/<id>.js serves the compiled module as JavaScript, immutable for its own version", async () => {

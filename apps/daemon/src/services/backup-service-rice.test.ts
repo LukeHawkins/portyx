@@ -142,7 +142,9 @@ test("rice backups are never closer than the minimum interval", async () => {
   s.noteRiceChange();
   await wait(80);
   expect(await files()).toHaveLength(base + 1);
-  // A second change right away: its backup waits for the interval to pass.
+  // A second change right away: its backup waits for the interval to pass. The clock moves on
+  // by more than the replace window, so the second backup is a new file.
+  clock += 11 * 60_000;
   await put("theme.css", "b");
   s.noteRiceChange();
   await wait(150);
@@ -192,4 +194,101 @@ test("a restore candidate with a bad rice bundle is not offered", async () => {
   await other.patchSettings({ backupDir: bk });
   const t = new BackupService(other, { validate: validateConfigExport, riceDir: () => rice });
   expect((await t.status()).restore).toBeNull();
+});
+
+async function names(): Promise<string[]> {
+  return await files();
+}
+
+test("rice changes in quick succession replace the newest rice backup, and keep the older restore points", async () => {
+  const s = service();
+  await s.run(); // a backup before any rice change
+  const first = await names();
+  expect(first).toHaveLength(1);
+  await put("theme.css", "one");
+  await s.run(true);
+  const afterOne = await names();
+  expect(afterOne).toHaveLength(2);
+  for (let i = 2; i <= 6; i++) {
+    clock += 60_000; // one minute later, as an AI edit does
+    await put("theme.css", `edit ${i}`);
+    await s.run(true);
+  }
+  const all = await names();
+  // The backup from before the rice changes stays. All rice edits share one more file.
+  expect(all).toHaveLength(2);
+  expect(all).toContain(first[0] as string);
+  const newest = await read(all.at(-1) as string);
+  expect(newest.rice?.files[0]?.content).toBe("edit 6");
+});
+
+test("a rice backup is added, not replaced, when the newest one is 10 minutes old or more", async () => {
+  const s = service();
+  await s.run();
+  await put("theme.css", "one");
+  await s.run(true);
+  clock += 10 * 60_000;
+  await put("theme.css", "two");
+  await s.run(true);
+  expect(await names()).toHaveLength(3);
+});
+
+test("a rice backup never replaces a backup that a config change wrote", async () => {
+  const s = service();
+  await s.run();
+  await put("theme.css", "one");
+  await s.run(true);
+  await store.addShortcut({ kind: "url", target: "https://e2.com", category: "G", pinned: false });
+  await s.run(); // a config backup: newest now
+  await put("theme.css", "two");
+  await s.run(true);
+  // The config backup stays, and the rice change added a file next to it.
+  expect(await names()).toHaveLength(4);
+});
+
+test("a rice change with a changed config does not replace a backup", async () => {
+  const s = service();
+  await s.run();
+  await put("theme.css", "one");
+  await s.run(true);
+  await store.addShortcut({ kind: "url", target: "https://e2.com", category: "G", pinned: false });
+  await put("theme.css", "two");
+  await s.run(true);
+  expect(await names()).toHaveLength(3);
+});
+
+test("a rice-only Mac (no shortcuts, no services) is backed up, and an empty one is not", async () => {
+  const fresh = new ConfigStore(join(root, "config-fresh"));
+  await fresh.patchSettings({ backupDir: bk });
+  const s = new BackupService(fresh, {
+    validate: validateConfigExport,
+    debounceMs: 20,
+    riceDir: () => rice,
+    now: () => new Date(clock++),
+  });
+  await s.run();
+  expect(await files()).toEqual([]);
+  await put("widgets/w/tile.tsx", "T");
+  await s.run();
+  const [name] = await files();
+  expect(name).toBeDefined();
+  expect((await read(name as string)).rice?.files.map((f) => f.path)).toEqual([
+    "widgets/w/tile.tsx",
+  ]);
+});
+
+test("a rice-only backup is offered for restore on a fresh Mac", async () => {
+  const fresh = new ConfigStore(join(root, "config-fresh"));
+  await fresh.patchSettings({ backupDir: bk });
+  const a = new BackupService(fresh, {
+    validate: validateConfigExport,
+    riceDir: () => rice,
+    now: () => new Date(clock++),
+  });
+  await put("theme.css", "x");
+  await a.run();
+  const other = new ConfigStore(join(root, "config-other"));
+  await other.patchSettings({ backupDir: bk });
+  const t = new BackupService(other, { validate: validateConfigExport, riceDir: () => root });
+  expect((await t.status()).restore?.file).toBe((await files())[0] as string);
 });

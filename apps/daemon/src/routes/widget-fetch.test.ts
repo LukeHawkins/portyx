@@ -3,7 +3,12 @@ import type { WidgetLookup } from "@daemon/services/widget-lookup";
 import type { WidgetManifest } from "@shared";
 import { Hono } from "hono";
 import { requestGuard } from "./request-guard";
-import { widgetFetchRoutes } from "./widget-fetch";
+import {
+  WIDGET_FETCH_BURST,
+  WIDGET_FETCH_CACHE_MS,
+  WIDGET_FETCH_REFILL_MS,
+  widgetFetchRoutes,
+} from "./widget-fetch";
 
 const PUBLIC = async () => ["93.184.216.34"];
 
@@ -38,6 +43,9 @@ function setup(
     answer?: (url: string, init: RequestInit) => Response | Promise<Response>;
     timeoutMs?: number;
     maxBytes?: number;
+    now?: () => number;
+    concurrency?: number;
+    cacheBytes?: number;
   } = {},
 ) {
   const manifest =
@@ -45,7 +53,8 @@ function setup(
       ? { title: "Test", hosts: ["api.example.com"] }
       : options.manifest;
   const lookup: WidgetLookup = {
-    get: (id) => (id === "demo" ? { manifest, enabled: options.enabled ?? true } : undefined),
+    get: (id) =>
+      id === "demo" || id === "other" ? { manifest, enabled: options.enabled ?? true } : undefined,
   };
   const f = fakeFetch(options.answer ?? (() => json({ ok: true })));
   const app = new Hono().route(
@@ -55,6 +64,9 @@ function setup(
       resolveHost: options.resolveHost ?? PUBLIC,
       timeoutMs: options.timeoutMs,
       maxBytes: options.maxBytes,
+      now: options.now,
+      concurrency: options.concurrency,
+      cacheBytes: options.cacheBytes,
     }),
   );
   const get = (url: string | null, id = "demo", init: RequestInit = {}) =>
@@ -385,4 +397,160 @@ test("the request guard covers the route: a foreign Host or a cross-site call is
   });
   expect(ok.status).toBe(200);
   expect(f.calls).toHaveLength(1);
+});
+
+/** A clock a test moves by hand. */
+function clock() {
+  let t = 1_000_000;
+  return { now: () => t, advance: (ms: number) => (t += ms) };
+}
+
+const URL_OF = (n: number | string) => `https://api.example.com/x?n=${n}`;
+
+test("500 requests for one URL make one upstream call", async () => {
+  const { get, calls } = setup({
+    answer: async () => {
+      await Bun.sleep(20);
+      return json({ ok: true });
+    },
+  });
+  const results = await Promise.all(Array.from({ length: 500 }, () => get(URL_OF(1))));
+  expect(results.every((r) => r.status === 200)).toBe(true);
+  expect(calls).toHaveLength(1);
+  // The 500 answers all carry the body.
+  expect(await results[499]?.json()).toEqual({ ok: true });
+  // Later requests, inside the cache time, make no call either.
+  expect((await get(URL_OF(1))).status).toBe(200);
+  expect(calls).toHaveLength(1);
+});
+
+test("a reply is cached for 10 s, then read again", async () => {
+  const c = clock();
+  const { get, calls } = setup({ now: c.now });
+  await get(URL_OF(1));
+  c.advance(WIDGET_FETCH_CACHE_MS - 1);
+  await get(URL_OF(1));
+  expect(calls).toHaveLength(1);
+  c.advance(2);
+  await get(URL_OF(1));
+  expect(calls).toHaveLength(2);
+});
+
+test("an upstream max-age longer than 10 s keeps the reply longer", async () => {
+  const c = clock();
+  const { get, calls } = setup({
+    now: c.now,
+    answer: () =>
+      new Response("{}", {
+        headers: { "content-type": "application/json", "cache-control": "public, max-age=60" },
+      }),
+  });
+  await get(URL_OF(1));
+  c.advance(59_000);
+  await get(URL_OF(1));
+  expect(calls).toHaveLength(1);
+  c.advance(2_000);
+  await get(URL_OF(1));
+  expect(calls).toHaveLength(2);
+});
+
+test("an upstream 429 is passed on and cached: 500 requests after it make no new call", async () => {
+  const { get, calls } = setup({ answer: () => json({ error: "slow down" }, 429) });
+  const first = await get(URL_OF(1));
+  expect(first.status).toBe(429);
+  const rest = await Promise.all(Array.from({ length: 500 }, () => get(URL_OF(1))));
+  expect(rest.every((r) => r.status === 429)).toBe(true);
+  expect(calls).toHaveLength(1);
+});
+
+test("a failed call is not cached: the next request tries again", async () => {
+  let n = 0;
+  const { get, calls } = setup({
+    answer: () => {
+      n++;
+      if (n === 1) throw new Error("network");
+      return json({ ok: true });
+    },
+  });
+  expect((await get(URL_OF(1))).status).toBe(502);
+  expect((await get(URL_OF(1))).status).toBe(200);
+  expect(calls).toHaveLength(2);
+});
+
+test("a widget may start 4 upstream calls, then 1 per 5 s: the rest get 429 rate_limited", async () => {
+  const c = clock();
+  const { get, calls } = setup({ now: c.now });
+  for (let i = 0; i < WIDGET_FETCH_BURST; i++) expect((await get(URL_OF(i))).status).toBe(200);
+  const limited = await get(URL_OF("more"));
+  expect(limited.status).toBe(429);
+  expect(await codeOf(limited)).toBe("rate_limited");
+  expect(Number(limited.headers.get("retry-after"))).toBeGreaterThanOrEqual(1);
+  expect(calls).toHaveLength(WIDGET_FETCH_BURST);
+  c.advance(WIDGET_FETCH_REFILL_MS);
+  expect((await get(URL_OF("more"))).status).toBe(200);
+  expect((await get(URL_OF("again"))).status).toBe(429);
+});
+
+test("each widget has its own bucket, and a cached reply costs no token", async () => {
+  const { get, calls } = setup();
+  for (let i = 0; i < WIDGET_FETCH_BURST; i++) await get(URL_OF(i));
+  expect((await get(URL_OF("x"))).status).toBe(429);
+  // The other widget is not limited.
+  expect((await get(URL_OF("x"), "other")).status).toBe(200);
+  // A reply that is in the cache is served to the limited widget.
+  expect((await get(URL_OF(0))).status).toBe(200);
+  expect(calls).toHaveLength(WIDGET_FETCH_BURST + 1);
+});
+
+test("at most the set number of upstream calls run at once", async () => {
+  let release: () => void = () => {};
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const { get, calls } = setup({
+    concurrency: 2,
+    answer: async () => {
+      await gate;
+      return json({ ok: true });
+    },
+  });
+  const a = get(URL_OF(1));
+  const b = get(URL_OF(2));
+  await Bun.sleep(10);
+  const third = await get(URL_OF(3));
+  expect(third.status).toBe(429);
+  expect(await codeOf(third)).toBe("rate_limited");
+  expect(calls).toHaveLength(2);
+  release();
+  expect((await a).status).toBe(200);
+  expect((await b).status).toBe(200);
+  expect((await get(URL_OF(3))).status).toBe(200);
+});
+
+test("the cache holds at most the set number of bytes: the oldest reply goes first", async () => {
+  const big = "x".repeat(600);
+  const { get, calls } = setup({
+    cacheBytes: 1000,
+    answer: () => new Response(big, { headers: { "content-type": "text/plain" } }),
+  });
+  await get(URL_OF(1));
+  await get(URL_OF(2));
+  expect(calls).toHaveLength(2);
+  await get(URL_OF(2));
+  expect(calls).toHaveLength(2);
+  await get(URL_OF(1));
+  expect(calls).toHaveLength(3);
+});
+
+test("a DNS lookup that never answers is stopped by the timer", async () => {
+  const { get, calls } = setup({
+    timeoutMs: 50,
+    resolveHost: () => new Promise<string[]>(() => {}),
+  });
+  const started = Date.now();
+  const res = await get(URL_OF(1));
+  expect(Date.now() - started).toBeLessThan(2000);
+  expect(res.status).toBe(502);
+  expect(await codeOf(res)).toBe("upstream_failed");
+  expect(calls).toHaveLength(0);
 });

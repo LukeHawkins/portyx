@@ -1,3 +1,5 @@
+import { REPLACEABLE_TILES } from "@shared";
+
 /** Docs page that holds the full theme, settings and API reference. */
 export const CUSTOMISE_DOCS_URL =
   "https://github.com/LukeHawkins/portyx/blob/main/docs/customise.md";
@@ -37,19 +39,49 @@ export default function Tile(props: WidgetProps) {
     "https://api.coingecko.com/api/v3/simple/price?ids=bitcoin&vs_currencies=usd",
     { every: 60 },
   );
+  if (data) return <Stat label={props.title} value={\`$\${data.bitcoin.usd.toLocaleString()}\`} sub={error ? "Refresh failed, old value" : "USD"} />;
   if (error) return <Muted>{error}</Muted>;
-  if (loading || !data) return <Muted>Loading</Muted>;
-  return <Stat label={props.title} value={\`$\${data.bitcoin.usd.toLocaleString()}\`} sub="USD" />;
+  if (loading) return <Muted>Loading</Muted>;
+  return null;
 }`;
 
-/** `AGENTS.md`: the guide an AI reads when the user opens the rice folder. */
-export function agentsMd(version: string): string {
+/** A tile with state that survives a reload, and inline styles that use tokens only. */
+export const STATE_EXAMPLE = `import { useEffect, useState } from "react";
+import { Button, Muted, type WidgetProps } from "portyx";
+
+export default function Tile(props: WidgetProps) {
+  const key = \`portyx-widget-\${props.id}\`;
+  const [count, setCount] = useState(() => Number(localStorage.getItem(key) ?? 0));
+  useEffect(() => {
+    localStorage.setItem(key, String(count));
+  }, [key, count]);
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: "0.5rem" }}>
+      <span style={{ fontFamily: "var(--font-display)", fontSize: "2rem", color: "var(--foreground)" }}>
+        {count}
+      </span>
+      <Button onClick={() => setCount(count + 1)}>Add one</Button>
+      <Muted>The count stays after a reload.</Muted>
+    </div>
+  );
+}`;
+
+/** The built-in tiles a widget may replace, as a list for the guide. */
+const REPLACEABLE_LIST = REPLACEABLE_TILES.map((name) => `\`${name}\``).join(", ");
+
+/**
+ * `AGENTS.md`: the guide an AI reads when the user opens the rice folder. `port` is the port the
+ * daemon runs on; without it the guide names the default port.
+ */
+export function agentsMd(version: string, port?: number): string {
+  const where = port === undefined ? "the portyx port (default 5050)" : `http://localhost:${port}`;
+  const api = `http://127.0.0.1:${port ?? 5050}`;
   return `${markerMd(version)}
 # portyx rice folder
 
-This folder holds the files that change how the user's portyx dashboard looks and works. portyx is a local macOS dashboard. It runs at http://localhost:5050.
+This folder holds the files that change how the user's portyx dashboard looks and works. portyx is a local macOS dashboard. It runs at ${where}.
 
-portyx reads this folder live. A saved edit shows on the dashboard in less than a second. No restart is needed.
+portyx reads this folder live. A saved edit shows on the dashboard in about 1 second. No restart is needed.
 
 Ask the user before you guess. Ask where a tile must go. Ask for web addresses. Do not invent them.
 
@@ -80,10 +112,10 @@ Hooks you can use:
 | \`.search-bar\` | The search bar |
 | \`.controls-strip\` | The buttons in the corner of the clock card |
 
-Screen sizes:
-- Wide: above 68.8rem (1100 px). The page has 3 columns.
-- Tablet: 50.0625rem to 68.75rem.
-- Phone: 50rem and below.
+Screen sizes (the same values as in the portyx styles):
+- Wide: width above 68.75rem (1100 px). The page has 3 columns.
+- Tablet: width from 50.0625rem to 68.75rem. The page has 2 columns.
+- Phone: width of 50rem or less. The page has 1 column.
 
 Put a rule in a media query to change one size only. Scope light-theme values under \`:root.light\`. Keep text contrast at 4.5:1 or better.
 
@@ -102,7 +134,15 @@ To undo, delete the rule. The full list of tokens and layout recipes is in the d
 
 ### 2. Settings
 
-Read the settings: \`curl -s http://127.0.0.1:5050/api/config\`. Change them with a PATCH request, or edit \`config.json\` in the data folder. A request that changes data must send \`Content-Type: application/json\`. The full API is in the docs: ${CUSTOMISE_DOCS_URL}
+Read the settings: \`curl -s ${api}/api/config\`.
+
+Change settings with \`PATCH /api/config\`. The body holds flat setting fields. A request that changes data must send \`Content-Type: application/json\`.
+
+\`\`\`bash
+curl -s -X PATCH ${api}/api/config -H 'Content-Type: application/json' -d '{"theme":"light"}'
+\`\`\`
+
+Or edit \`config.json\`. It is in \`~/Library/Application Support/portyx\`, or in the folder that \`PORTYX_CONFIG_DIR\` names. The full API is in the docs: ${CUSTOMISE_DOCS_URL}
 
 ### 3. Widgets
 
@@ -121,12 +161,17 @@ The dashboard draws the glass card and the header. The header shows the title an
 | Field | Type | Meaning |
 |---|---|---|
 | \`title\` | text, 1 to 40 characters | Required. Shown in the header and in Settings. |
-| \`icon\` | text | Optional. \`"lucide:<Name>"\` or \`"si:<slug>"\` (Simple Icons). |
-| \`slot\` | \`"left"\`, \`"centre"\` or \`"right"\` | Optional. The column the tile joins. Default \`"right"\`. |
+| \`icon\` | text | Optional. \`"lucide:<Name>"\` (a PascalCase Lucide name, such as \`lucide:Cloud\`) or \`"si:<slug>"\` (a Simple Icons slug, such as \`si:bitcoin\`). An unknown name shows no icon. |
+| \`slot\` | \`"left"\`, \`"centre"\` or \`"right"\` | Optional. The column the tile joins. Default \`"right"\`. Ignored when \`replaces\` is set. |
 | \`replaces\` | a built-in tile name | Optional. The built-in tile that this widget replaces. |
 | \`hosts\` | list of host names | Optional. The HTTPS hosts the widget may read. Default: none. |
 
 Any other key is an error.
+
+Rules for \`hosts\`:
+- Write each host as an exact lower-case name, such as \`api.coingecko.com\`.
+- Use HTTPS only. Do not write a port, a path, a wildcard or an IP address.
+- A read from a host that is not in the list fails.
 
 Example:
 
@@ -152,11 +197,50 @@ import { Stat, List, Button, Muted, useFetchJson, useInterval, useNow, type Widg
 - \`List({ items })\`: a list. Each item is \`{ label: string; value?: string; href?: string }\`.
 - \`Button({ onClick, children })\`: a button.
 - \`Muted({ children })\`: quiet text for loading and error states.
-- \`useFetchJson<T>(url, options?)\` returns \`{ data, error, loading, refresh }\`. The call goes through the portyx proxy. The host of the URL must be in \`hosts\`. \`options.every\` is the refresh time in seconds. The minimum is 15.
+- \`useFetchJson<T>(url, options?)\` returns \`{ data, error, loading, refresh }\`. The call goes through the portyx proxy. The host of the URL must be in \`hosts\`.
 - \`useInterval(fn, ms)\`: run \`fn\` every \`ms\` milliseconds.
 - \`useNow(everyMs = 1000)\`: the current \`Date\`, updated every \`everyMs\` milliseconds.
 
-The file \`widgets/portyx.d.ts\` has the exact types.
+Rules for \`useFetchJson\`:
+- \`data\` and \`error\` can both be set. After a failed refresh, \`data\` keeps the last good value. Keep it on screen and show the error as a note.
+- \`options.every\` is the refresh time in seconds. The minimum is 15. Use 60 or more for a free API.
+- A server can answer 429 (too many requests). The portyx proxy also answers 429 with the code \`rate_limited\` when a widget reads too often. Read less often.
+- Get all the data in one call. The proxy keeps an answer for 10 seconds, so a repeated read of one URL costs nothing.
+- Never build the URL from \`Date.now()\` or a random value. A new URL on each render fetches again on each render.
+
+The file \`widgets/portyx.d.ts\` has the types of the kit. The folder has no React types, so an editor can flag JSX. Ignore that flag. \`portyx check\` is the test.
+
+### Style your own markup
+
+Use the inline \`style\` prop with CSS tokens only:
+
+- \`var(--foreground)\`: main text.
+- \`var(--muted-foreground)\`: quiet text.
+- \`var(--muted)\`: a quiet fill.
+- \`var(--accent)\` and \`var(--accent-foreground)\`: the accent, and the text on it.
+- \`var(--border)\`: lines.
+- \`var(--glass-fill)\`: the tile fill.
+- \`var(--radius)\`: the corner size.
+- \`var(--font-sans)\`, \`var(--font-display)\` and \`var(--font-mono)\`: the fonts.
+
+Never write a hex or rgb colour. The theme and the light mode change the tokens, and a fixed colour breaks them. Do not use Tailwind classes: the page holds only the classes that the portyx source uses. Use the kit parts first.
+
+portyx has no success colour token. Do not use \`--destructive\` for meaning, because its contrast is low in some themes. Use arrows or signs, such as \`▲ 2.1%\` and \`▼ 0.4%\`.
+
+### Tile size
+
+- A widget that joins a column is at most min(24rem, 35dvh) tall on a wide screen. Its body scrolls.
+- A widget that replaces a tile fills the cell of that tile. The cell is small: Now Playing is about 14rem wide at 1100 px.
+- The header and the padding take about 5rem of the height.
+- Design a compact body. Put the key value first.
+
+### State
+
+React state resets when the file reloads. To keep a value, write it to \`localStorage\` with a key that holds the widget id. This tile keeps a count and uses tokens for style:
+
+\`\`\`tsx
+${STATE_EXAMPLE}
+\`\`\`
 
 ### Example tile
 
@@ -170,11 +254,15 @@ ${EXAMPLE_TILE}
 
 ### Replace a built-in tile
 
-Set \`"replaces"\` in \`widget.json\` to one of: \`todo\`, \`localhost\`, \`quick-launch\`, \`weather\`, \`now-playing\`, \`shortcuts\`. The built-in tile is then not shown, and the widget takes its place. The clock tile cannot be replaced.
+Set \`"replaces"\` in \`widget.json\` to one of: ${REPLACEABLE_LIST}. The built-in tile is then not shown, and the widget takes its place.
+
+- The value \`clock\` swaps only the clock face (greeting, time and date). The search bar and the Settings button stay.
+- Two widgets with the same \`replaces\`: the first folder name in alphabetical order wins. The second gets an error and shows in its \`slot\`.
+- A replacing widget has the class of the tile it replaces, for example \`.tile-weather\`. A theme rule that hides \`.tile-weather\` also hides the widget.
 
 ### Size and place a widget
 
-The tile of a widget has the class \`.tile-widget-<id>\`. Use it in \`theme.css\` like any other tile hook:
+The tile of a widget has the class \`.tile-widget-<id>\`. Use it in \`theme.css\` like any other tile hook. A rule on \`.tile-widget-<id>\` wins for \`order\`, \`max-height\` and the grid placement:
 
 \`\`\`css
 .tile-widget-crypto { min-height: 12rem; }
@@ -187,16 +275,18 @@ Layout recipes are in the docs: ${CUSTOMISE_DOCS_URL}
 
 ## Test a widget
 
-1. Run \`portyx check\`. It compiles and checks every widget. It exits with 0 when all pass.
-2. Save the file. The tile reloads by itself.
-3. An error shows in the tile and in Settings > Widgets.
+1. Run \`portyx check\`. It compiles each widget and checks \`widget.json\`. It exits with 0 when all pass.
+2. \`portyx check\` does not type-check the tile and does not run it. It warns when a tile looks like it holds a secret.
+3. Save the file. The tile reloads by itself.
+4. A runtime error shows in the tile.
+5. A compile error or a manifest error shows in the tile, in Settings > Widgets and in \`portyx check\`.
 
 ## Rules
 
 - Import only \`react\` and \`portyx\`.
 - Read outside data only from the hosts in \`hosts\`, with \`useFetchJson\`.
-- A widget is the user's own code. It runs in the dashboard page. Do not add code that the user did not ask for.
-- Never put a secret, a key or a token in a widget. The page can read it.
+- A widget has full power in the dashboard page. Add only widgets that the user trusts. Do not add code that the user did not ask for.
+- Never put a secret, a key or a token in a widget. The page can read it, and it travels in exports and backups.
 - portyx rewrites \`AGENTS.md\`, \`CLAUDE.md\` and \`widgets/portyx.d.ts\` while their first line stays. To keep an edit, delete the first line.
 `;
 }
