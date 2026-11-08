@@ -188,11 +188,30 @@ interface FetchState<T> {
   done: boolean;
 }
 
-/** One plain sentence from a failed proxy answer: the `{ error, code }` body, else the status. */
-async function proxyError(res: Response): Promise<string> {
-  const body = (await res.json().catch(() => null)) as { error?: unknown } | null;
-  if (body && typeof body.error === "string" && body.error) return body.error;
-  return `The data could not be loaded (status ${res.status}).`;
+/** A failed proxy answer: one plain sentence, and the wait when the proxy said `rate_limited`. */
+class ProxyError extends Error {
+  constructor(
+    message: string,
+    /** Set for a `rate_limited` answer: it is not a failure, so it does not double the wait. */
+    readonly rateLimited: boolean,
+    /** The `Retry-After` header in milliseconds, when it is a number of seconds. */
+    readonly retryAfterMs: number | null,
+  ) {
+    super(message);
+  }
+}
+
+/** A `ProxyError` from a failed proxy answer: the `{ error, code }` body, else the status. */
+async function proxyError(res: Response): Promise<ProxyError> {
+  const body = (await res.json().catch(() => null)) as { error?: unknown; code?: unknown } | null;
+  const message =
+    body && typeof body.error === "string" && body.error
+      ? body.error
+      : `The data could not be loaded (status ${res.status}).`;
+  const header = res.headers.get("retry-after");
+  const seconds = header === null || header.trim() === "" ? Number.NaN : Number(header);
+  const retryAfterMs = Number.isFinite(seconds) && seconds >= 0 ? seconds * 1000 : null;
+  return new ProxyError(message, body?.code === "rate_limited", retryAfterMs);
 }
 
 /**
@@ -201,7 +220,8 @@ async function proxyError(res: Response): Promise<string> {
  * request in flight stop when the widget unmounts. The timer pauses while the tab is hidden; when
  * the tab shows again it fetches once at once if the last fetch is older than `every`. After a
  * failed refresh the last `data` stays and the wait doubles each time (up to 5 minutes); one
- * success sets it back to `every`.
+ * success sets it back to `every`. A `rate_limited` answer is not a failure: the wait follows its
+ * `Retry-After` (never less than the current wait) and does not double.
  */
 export function useFetchJson<T = unknown>(
   url: string,
@@ -222,6 +242,10 @@ export function useFetchJson<T = unknown>(
     let inFlight = false;
     let failures = 0;
     let lastRun = 0;
+    /** The wait planned after the last run: what a tab that shows again measures the age against. */
+    let planned = everyMs ?? 0;
+    /** Set by a `rate_limited` answer for the next plan only: the wait it asked for. */
+    let rateLimitWait: number | null = null;
     let timer: ReturnType<typeof setTimeout> | null = null;
     const controller = new AbortController();
     const proxy = `/api/widgets/${encodeURIComponent(id)}/fetch?url=${encodeURIComponent(url)}`;
@@ -249,7 +273,7 @@ export function useFetchJson<T = unknown>(
       inFlight = true;
       try {
         const res = await fetch(proxy, { signal: controller.signal });
-        if (!res.ok) throw new Error(await proxyError(res));
+        if (!res.ok) throw await proxyError(res);
         const data = (await res.json().catch(() => {
           throw new Error("The answer was not valid JSON.");
         })) as T;
@@ -257,14 +281,19 @@ export function useFetchJson<T = unknown>(
         if (alive) setState({ key, data, error: null, done: true });
       } catch (e) {
         if (!alive) return;
-        failures++;
+        if (e instanceof ProxyError && e.rateLimited) {
+          // Not a failure: ask again when the proxy said, and keep the wait that was.
+          rateLimitWait = Math.max(delay(), e.retryAfterMs ?? 0);
+        } else failures++;
         const error =
           e instanceof Error && e.name !== "TypeError" ? e.message : "Could not reach portyx.";
         setState((prev) => ({ key, data: prev.key === key ? prev.data : null, error, done: true }));
       } finally {
         inFlight = false;
         lastRun = Date.now();
-        schedule(delay());
+        planned = rateLimitWait ?? delay();
+        rateLimitWait = null;
+        schedule(planned);
       }
     };
 
@@ -272,8 +301,8 @@ export function useFetchJson<T = unknown>(
       if (tabHidden()) return clear();
       if (everyMs === null || inFlight) return;
       const age = Date.now() - lastRun;
-      if (age >= everyMs) void run();
-      else schedule(Math.max(0, delay() - age));
+      if (age >= planned) void run();
+      else schedule(planned - age);
     };
 
     void run();

@@ -53,16 +53,16 @@ test("every slot rule is inside :where(), so a plain .tile-widget-<id> rule in t
   expect(wrapped).toHaveLength(3);
 });
 
-test("a column with added widgets keeps a minimum height for the built-in rows and scrolls", () => {
+test("a column with added widgets keeps its built-in rows, sizes widget rows to content and scrolls", () => {
   const wide = media("@media (width > 68.75rem)");
   expect(wide).toMatch(
-    /\.bento-left\[data-widgets\],\s*\.bento-centre\[data-widgets\] \{[^}]*grid-auto-rows: minmax\(0, auto\);[^}]*overflow-y: auto;/,
+    /\.bento-left\[data-widgets\],\s*\.bento-centre\[data-widgets\] \{[^}]*grid-auto-rows: max-content;[^}]*overflow-y: auto;/,
   );
   expect(wide).toMatch(
     /\.bento-left\[data-widgets\] \{\s*grid-template-rows: repeat\(2, minmax\(9rem, 1fr\)\);/,
   );
   expect(wide).toMatch(
-    /\.bento-centre\[data-widgets\] \{\s*grid-template-rows: auto minmax\(9rem, 1fr\) auto;/,
+    /\.bento-centre\[data-widgets\] \{\s*grid-template-rows: auto minmax\(min-content, 1fr\) auto;/,
   );
   // With no widgets the columns keep their rows (no `data-widgets` attribute, no change).
   expect(rule(".bento-left")).toMatch(/grid-template-rows: minmax\(0, 1fr\) minmax\(0, 1fr\)/);

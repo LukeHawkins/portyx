@@ -104,19 +104,19 @@ test("switching a widget on PATCHes disabledWidgets with its id removed", async 
   expect(patches()[0]?.body).toEqual({ disabledWidgets: ["btc"] });
 });
 
-test("a switch sends only ids of listed widgets: a stale id is dropped", async () => {
-  // "gone" was disabled once; its folder was deleted, so it is no longer listed.
-  setup(response, ["news", "gone"]);
+test("a switch keeps ids the list does not show yet: an import's config arrives before its widgets", async () => {
+  // "imported" is in the saved config but not in the widget list (yet): it must stay switched off.
+  setup(response, ["news", "imported"]);
   fireEvent.click(screen.getByRole("button", { name: "Bitcoin" }));
   await waitFor(() => expect(patches()).toHaveLength(1));
-  expect(patches()[0]?.body).toEqual({ disabledWidgets: ["news", "btc"] });
+  expect(patches()[0]?.body).toEqual({ disabledWidgets: ["news", "imported", "btc"] });
 });
 
-test("switching a widget on also drops a stale id", async () => {
-  setup(response, ["gone", "news", "btc"]);
+test("switching a widget on keeps ids the list does not show yet", async () => {
+  setup(response, ["imported", "news", "btc"]);
   fireEvent.click(screen.getByRole("button", { name: "News" }));
   await waitFor(() => expect(patches()).toHaveLength(1));
-  expect(patches()[0]?.body).toEqual({ disabledWidgets: ["btc"] });
+  expect(patches()[0]?.body).toEqual({ disabledWidgets: ["imported", "btc"] });
 });
 
 test("after saving, the switch follows the answer and the widget list is refreshed", async () => {

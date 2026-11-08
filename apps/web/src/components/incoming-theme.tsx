@@ -41,6 +41,7 @@ export function IncomingThemePrompt({ onDone }: { onDone?: () => void }) {
   if (!theme.data?.incoming) return null;
 
   const busy = accept.isPending || discard.isPending;
+  // The error of the last action only: a new click clears the one before.
   const failure = accept.error ?? discard.error;
   return (
     <section aria-label="Incoming theme" className="flex flex-col items-start gap-2">
@@ -52,7 +53,9 @@ export function IncomingThemePrompt({ onDone }: { onDone?: () => void }) {
         <button
           type="button"
           onClick={() => {
-            if (!busy) accept.mutate();
+            if (busy) return;
+            discard.reset();
+            accept.mutate();
           }}
           aria-disabled={busy}
           className={primaryBtnCls}
@@ -62,7 +65,9 @@ export function IncomingThemePrompt({ onDone }: { onDone?: () => void }) {
         <button
           type="button"
           onClick={() => {
-            if (!busy) discard.mutate();
+            if (busy) return;
+            accept.reset();
+            discard.mutate();
           }}
           aria-disabled={busy}
           className={secondaryBtnCls}

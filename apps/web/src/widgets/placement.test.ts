@@ -77,3 +77,17 @@ test("a widget with replaces clock takes the clock face and joins no column", ()
 test("the clock replacement keeps the clock card's tile class", () => {
   expect(REPLACED_TILE_CLASS.clock).toBe("tile-clock");
 });
+
+test("a folder with an invalid name gets no tile in any place, a valid one with an error keeps its tile", () => {
+  const p = placeWidgets([
+    widget("Bad Name", null, { error: "The folder name is not a valid widget id." }),
+    widget("9lives", { slot: "left" }),
+    widget("Upper", { replaces: "clock" }),
+    widget("a".repeat(41), { slot: "centre" }),
+    widget("broken", null, { error: "widget.json is missing." }),
+  ]);
+  expect(p.replaced).toEqual({});
+  expect(ids(p.left)).toEqual([]);
+  expect(ids(p.centre)).toEqual([]);
+  expect(ids(p.right)).toEqual(["broken"]);
+});

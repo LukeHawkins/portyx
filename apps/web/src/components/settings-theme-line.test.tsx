@@ -124,3 +124,57 @@ test("a failed Use shows the daemon error and keeps the buttons", async () => {
     fetchSpy.mockRestore();
   }
 });
+
+for (const code of ["incoming_is_link", "replaced_unusable", "theme_is_link"]) {
+  test(`a 409 ${code} on Use shows its error under the buttons, keeps the prompt and Discard still works`, async () => {
+    let held = true;
+    const posts: string[] = [];
+    const fetchSpy = spyOn(globalThis, "fetch").mockImplementation((async (
+      url: string,
+      init?: RequestInit,
+    ) => {
+      if (init?.method === "POST") posts.push(String(url));
+      if (String(url).endsWith("/accept")) {
+        return Response.json({ error: `The daemon refused (${code}).`, code }, { status: 409 });
+      }
+      if (String(url).endsWith("/discard")) held = false;
+      return Response.json({ ...base, incoming: held });
+    }) as unknown as typeof fetch);
+    try {
+      mountLine({ ...base, incoming: true });
+      fireEvent.click(screen.getByRole("button", { name: "Use" }));
+      await waitFor(() =>
+        expect(screen.getByRole("alert").textContent).toBe(`The daemon refused (${code}).`),
+      );
+      // The prompt stays, with both buttons.
+      expect(screen.getByText("A theme came with this setup. Use it?")).toBeTruthy();
+      expect(screen.getByRole("button", { name: "Use" })).toBeTruthy();
+      fireEvent.click(screen.getByRole("button", { name: "Discard" }));
+      await waitFor(() => expect(posts).toContain("/api/theme/incoming/discard"));
+      await waitFor(() => expect(screen.queryByText(/A theme came with this setup/)).toBeNull());
+    } finally {
+      fetchSpy.mockRestore();
+    }
+  });
+}
+
+test("a failed Discard after a failed Use shows the Discard error, not the old one", async () => {
+  const fetchSpy = spyOn(globalThis, "fetch").mockImplementation((async (url: string) => {
+    if (String(url).endsWith("/accept")) {
+      return Response.json({ error: "Use refused.", code: "incoming_is_link" }, { status: 409 });
+    }
+    if (String(url).endsWith("/discard")) {
+      return Response.json({ error: "Discard failed.", code: "x" }, { status: 500 });
+    }
+    return Response.json({ ...base, incoming: true });
+  }) as unknown as typeof fetch);
+  try {
+    mountLine({ ...base, incoming: true });
+    fireEvent.click(screen.getByRole("button", { name: "Use" }));
+    await waitFor(() => expect(screen.getByRole("alert").textContent).toBe("Use refused."));
+    fireEvent.click(screen.getByRole("button", { name: "Discard" }));
+    await waitFor(() => expect(screen.getByRole("alert").textContent).toBe("Discard failed."));
+  } finally {
+    fetchSpy.mockRestore();
+  }
+});

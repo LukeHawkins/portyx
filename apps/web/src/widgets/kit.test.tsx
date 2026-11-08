@@ -391,6 +391,59 @@ test("useFetchJson doubles the wait after each failure up to 5 minutes and reset
   await waitFor(() => expect(pending()).toEqual([30_000]));
 });
 
+test("useFetchJson keeps the backoff when the tab shows again: it waits for the rest of the delay", async () => {
+  responder = () => new Response(JSON.stringify({ error: "down" }), { status: 502 });
+  renderHook(() => useFetchJson("https://a.example/x", { every: 30 }), { wrapper: inWidget("w") });
+  // The first run failed: the next wait is 60 s, not 30 s.
+  await waitFor(() => expect(pending()).toEqual([60_000]));
+  act(() => setHidden(true));
+  expect(pending()).toEqual([]);
+  // 31 s later the tab shows: older than `every` (30 s), younger than the 60 s backoff.
+  clock += 31_000;
+  act(() => setHidden(false));
+  await new Promise((r) => origSetTimeout(r, 10));
+  expect(fetchCalls).toHaveLength(1);
+  expect(pending()).toEqual([29_000]);
+  // 61 s after the failed run the tab shows: the backoff is over, so it fetches at once.
+  act(() => setHidden(true));
+  clock += 30_000;
+  act(() => setHidden(false));
+  await waitFor(() => expect(fetchCalls).toHaveLength(2));
+});
+
+test("useFetchJson follows Retry-After on a rate_limited answer and does not count it as a failure", async () => {
+  responder = () =>
+    new Response(JSON.stringify({ error: "too many outside requests", code: "rate_limited" }), {
+      status: 429,
+      headers: { "retry-after": "90" },
+    });
+  const { result } = renderHook(() => useFetchJson("https://a.example/x", { every: 30 }), {
+    wrapper: inWidget("w"),
+  });
+  await waitFor(() => expect(pending()).toEqual([90_000]));
+  expect(result.current.error).toBe("too many outside requests");
+  // Again, with no header: the wait stays `every`, it does not double (60 s) on a rate limit.
+  responder = () =>
+    new Response(JSON.stringify({ error: "slow down", code: "rate_limited" }), { status: 429 });
+  act(() => fireLast());
+  await waitFor(() => expect(fetchCalls).toHaveLength(2));
+  await waitFor(() => expect(pending()).toEqual([30_000]));
+  // A Retry-After under `every` never makes it faster than `every`.
+  responder = () =>
+    new Response(JSON.stringify({ error: "x", code: "rate_limited" }), {
+      status: 429,
+      headers: { "retry-after": "1" },
+    });
+  act(() => fireLast());
+  await waitFor(() => expect(fetchCalls).toHaveLength(3));
+  await waitFor(() => expect(pending()).toEqual([30_000]));
+  // The rate limits left no failure behind: the first real failure waits 60 s.
+  responder = () => new Response(JSON.stringify({ error: "down" }), { status: 502 });
+  act(() => fireLast());
+  await waitFor(() => expect(fetchCalls).toHaveLength(4));
+  await waitFor(() => expect(pending()).toEqual([60_000]));
+});
+
 test("useInterval stops while the tab is hidden and runs once on show when the last run is old", () => {
   const calls: number[] = [];
   renderHook(() => useInterval(() => calls.push(1), 2000));

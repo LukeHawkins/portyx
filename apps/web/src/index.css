@@ -252,20 +252,22 @@
     max-height: min(24rem, 35dvh);
   }
 
-  /* A column that has added widgets (`data-widgets`): the two built-in rows keep a minimum height
-     (9rem), so four widgets cannot crush To do and Localhost; the rows the widgets add size to
-     their content, and the column scrolls when all of it does not fit. With no widget the rules
-     above apply and nothing changes. */
+  /* A column that has added widgets (`data-widgets`): the left rows keep a minimum height (9rem),
+     so four widgets cannot crush To do and Localhost. In the centre column the clock row keeps the
+     height of the clock card (`min-content`), so the clock and search never spill out. The rows the
+     widgets add are `max-content` (a widget body scrolls, so an `auto` row shrinks to the header in
+     WebKit); the cap on the tile still limits each one. The column scrolls when all of it does not
+     fit. With no widget the rules above apply and nothing changes. */
   .bento-left[data-widgets],
   .bento-centre[data-widgets] {
-    grid-auto-rows: minmax(0, auto);
+    grid-auto-rows: max-content;
     overflow-y: auto;
   }
   .bento-left[data-widgets] {
     grid-template-rows: repeat(2, minmax(9rem, 1fr));
   }
   .bento-centre[data-widgets] {
-    grid-template-rows: auto minmax(9rem, 1fr) auto;
+    grid-template-rows: auto minmax(min-content, 1fr) auto;
   }
 }
 

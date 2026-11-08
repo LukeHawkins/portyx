@@ -1,4 +1,4 @@
-import type { ReplaceableTile, WidgetInfo } from "@shared";
+import { type ReplaceableTile, WIDGET_ID_PATTERN, type WidgetInfo } from "@shared";
 import { useQuery } from "@tanstack/react-query";
 import { fetchWidgets } from "@web/lib/api";
 
@@ -29,12 +29,14 @@ export const NO_WIDGETS: WidgetPlacement = { replaced: {}, left: [], centre: [],
  * Sort the enabled widgets into their places. A widget with `replaces` takes that tile's place
  * (the first one listed wins; a later widget for the same tile joins its slot instead). Every other
  * widget joins the end of its `slot` column, default right. A widget with no valid manifest has
- * no slot, so it joins the right column and shows its error there.
+ * no slot, so it joins the right column and shows its error there. A folder whose name is not a
+ * valid widget id gets no tile: the user cannot switch it off, so Settings > Widgets shows it with
+ * its error instead.
  */
 export function placeWidgets(widgets: WidgetInfo[]): WidgetPlacement {
   const placement: WidgetPlacement = { replaced: {}, left: [], centre: [], right: [] };
   for (const widget of widgets) {
-    if (!widget.enabled) continue;
+    if (!widget.enabled || !WIDGET_ID_PATTERN.test(widget.id)) continue;
     const target = widget.manifest?.replaces;
     if (target && !placement.replaced[target]) {
       placement.replaced[target] = widget;

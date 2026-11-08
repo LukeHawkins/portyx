@@ -45,10 +45,10 @@ export function SettingsWidgetsSection() {
   });
 
   function toggle(id: string) {
-    // Send only ids of listed widgets: an id of a widget that is gone would be refused by the daemon.
-    const listed = new Set(list.map((w) => w.id));
-    const current = disabled.filter((d) => listed.has(d));
-    save.mutate(current.includes(id) ? current.filter((d) => d !== id) : [...current, id]);
+    // Send the whole saved list, also ids this list does not show yet: just after an import the
+    // config arrives before the widgets, and a filter here would switch the imported widgets on.
+    // The daemon prunes the ids of widgets that are gone.
+    save.mutate(disabled.includes(id) ? disabled.filter((d) => d !== id) : [...disabled, id]);
   }
 
   return (
