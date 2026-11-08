@@ -1,4 +1,9 @@
-import { type RuntimeLoader, renderWidgetFrame, type WidgetStore } from "@daemon/services";
+import {
+  frameVersion,
+  type RuntimeLoader,
+  renderWidgetFrame,
+  type WidgetStore,
+} from "@daemon/services";
 import { WIDGET_ID_PATTERN } from "@shared";
 import { Hono } from "hono";
 
@@ -22,10 +27,11 @@ function requestOrigin(url: string, host: string | undefined): string {
  *   one file for every frame. It holds no user data. `Cross-Origin-Resource-Policy:
  *   cross-origin` lets a sandboxed frame (an opaque origin) load it. The `v` of the current
  *   runtime gets a one-year immutable cache; any other `v` gets the current runtime with
- *   `no-cache`. The request guard exempts this one path from the cross-site rule.
+ *   `no-cache`. With widgets off (`PORTYX_WIDGETS=off`) it is a 404. The request guard exempts this one path from the cross-site rule.
  * - `GET /widgets/<id>/frame?v=<hash>`: one HTML document per widget, with its own CSP, with
  *   `frame-ancestors 'self'` and `X-Frame-Options: SAMEORIGIN` (the dashboard keeps DENY). The
- *   `v` of the current widget gets the immutable cache. An unknown, switched off or failed
+ *   `v` of the current frame (`frameVersion`: widget, title, runtime, template) gets the
+ *   immutable cache; any other `v` gets the current document with `no-store`. An unknown, switched off or failed
  *   widget is a 404. A missing runtime is a 503 with a plain sentence. Only a valid id is looked
  *   up, so no path reaches the disk.
  *
@@ -36,6 +42,8 @@ export function widgetFrameRoutes(store: WidgetStore, loadRuntime: RuntimeLoader
     c.json({ error: "widget not found", code: "not_found" }, 404);
   return new Hono()
     .get("/runtime.js", async (c) => {
+      // Widgets off: the runtime is not served either, so a website cannot detect Portyx by it.
+      if (store.isOff) return notFound(c);
       const loaded = await loadRuntime();
       if ("error" in loaded) {
         return c.json({ error: loaded.error, code: "runtime_missing" }, 503, {
@@ -71,12 +79,15 @@ export function widgetFrameRoutes(store: WidgetStore, loadRuntime: RuntimeLoader
         loaded.runtime,
         origin,
       );
-      const current = c.req.query("v") === found.hash;
+      // A stale `v` (an old widget, title, runtime or template) gets the current document, but the
+      // browser must not keep it for a year under that URL.
+      const current =
+        c.req.query("v") === frameVersion(found.hash, found.title, loaded.runtime.version);
       return new Response(html, {
         status: 200,
         headers: {
           "content-type": "text/html; charset=utf-8",
-          "cache-control": current ? IMMUTABLE : "no-cache",
+          "cache-control": current ? IMMUTABLE : "no-store",
           "content-security-policy": csp,
           "x-frame-options": "SAMEORIGIN",
           "x-content-type-options": "nosniff",

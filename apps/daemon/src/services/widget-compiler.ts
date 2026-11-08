@@ -73,11 +73,35 @@ const ENTRY_SOURCE = `import W from "portyx-widget-tile";window.${WIDGET_EXPORT_
 const ENTRY_TILE_IMPORT = "portyx-widget-tile";
 const ENTRY_PATH = "portyx-widget-entry";
 
+/**
+ * Compile-time values that replace the Node and Bun names which would otherwise hold the rice
+ * folder path or the OS user name. A widget that reads one gets an empty string (or undefined).
+ * `import.meta` itself is not valid in a classic script, so it becomes an empty object.
+ */
+export const BUILD_DEFINE: Record<string, string> = {
+  __dirname: '""',
+  __filename: '""',
+  "process.env.NODE_ENV": '"production"',
+  "import.meta.url": '""',
+  "import.meta.dir": '""',
+  "import.meta.dirname": '""',
+  "import.meta.path": '""',
+  "import.meta.file": '""',
+  "import.meta.filename": '""',
+  "import.meta.env": "{}",
+  "import.meta.main": "false",
+  "import.meta": "{}",
+  "require.main": "undefined",
+};
+
 /** Part of every content hash: a changed shim or entry changes every frame URL, so no old copy is reused. */
 const SHIM_SALT = createHash("sha256")
   .update(JSON.stringify(SHIMS))
   .update("\0iife\0")
   .update(ENTRY_SOURCE)
+  .update("\0define\0")
+  .update(JSON.stringify(BUILD_DEFINE))
+  .update("\0attrs2\0")
   .digest("hex")
   .slice(0, 8);
 
@@ -165,6 +189,137 @@ function describeImport(path: string): string {
 
 const ATTRIBUTE_ERROR = `${WIDGET_ENTRY}: ${IMPORT_RULE}, and an import cannot carry attributes such as with { type: "macro" }`;
 
+const GAP = String.raw`(?:\s|/\*[\s\S]*?\*/|//[^\n]*\n)*`;
+const SPECIFIER = String.raw`(?:"(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*')`;
+/** A static import or re-export whose specifier is followed by `with {` or `assert {`. */
+const STATIC_ATTRIBUTES = new RegExp(
+  `\\b(?:from|import)${GAP}${SPECIFIER}${GAP}\\b(?:with|assert)${GAP}\\{`,
+);
+/** Where a dynamic `import(` may start, with comments and spaces before the bracket. */
+const DYNAMIC_IMPORT = new RegExp(`(?<![\\w$.])import${GAP}\\(`, "g");
+
+function lineOf(source: string, index: number): number {
+  let line = 1;
+  for (let i = 0; i < index && i < source.length; i++) if (source.charCodeAt(i) === 10) line++;
+  return line;
+}
+
+const attributeError = (line: number): string =>
+  `${WIDGET_ENTRY} (line ${line}): ${IMPORT_RULE}, and an import cannot carry attributes such as with { type: "json" }`;
+
+/**
+ * True when `code` (plain JavaScript, JSX already removed) holds a dynamic `import(` with a second
+ * argument. Strings, template texts, comments and regular expressions are skipped. Bun drops the
+ * attributes of a static import when it transpiles, but it keeps the second argument of a
+ * dynamic import, so the transpiled text is the one to read. Returns the 0-based number of the
+ * `import(` call (in order) that has a second argument, or -1.
+ */
+export function dynamicImportWithOptions(code: string): number {
+  type Frame = { close: string; importCall: boolean; commas: number; template?: boolean };
+  const stack: Frame[] = [];
+  let calls = -1;
+  let prev = ""; // the last significant token: a word, a number, or one punctuation character
+  let prevWord = "";
+  let wordAfterDot = false; // the last word came right after a dot, so it is a member name
+  const regexAllowed = (): boolean => {
+    if (prev === "") return true;
+    if (/^[\w$]/.test(prev)) {
+      return /^(?:return|typeof|instanceof|in|of|new|delete|void|throw|case|do|else|yield|await)$/.test(
+        prevWord,
+      );
+    }
+    return !")]}".includes(prev);
+  };
+  let i = 0;
+  const n = code.length;
+  // A template text runs to the closing backtick; `${` opens an expression that ends at its `}`.
+  const readTemplate = (): void => {
+    while (i < n) {
+      const c = code[i];
+      if (c === "\\") i += 2;
+      else if (c === "`") {
+        i++;
+        return;
+      } else if (c === "$" && code[i + 1] === "{") {
+        i += 2;
+        stack.push({ close: "}", importCall: false, commas: 0, template: true });
+        return;
+      } else i++;
+    }
+  };
+  while (i < n) {
+    const c = code[i] as string;
+    if (c === " " || c === "\t" || c === "\n" || c === "\r") {
+      i++;
+    } else if (c === "/" && code[i + 1] === "/") {
+      while (i < n && code[i] !== "\n") i++;
+    } else if (c === "/" && code[i + 1] === "*") {
+      const end = code.indexOf("*/", i + 2);
+      i = end < 0 ? n : end + 2;
+    } else if (c === '"' || c === "'") {
+      i++;
+      while (i < n && code[i] !== c && code[i] !== "\n") i += code[i] === "\\" ? 2 : 1;
+      i++;
+      prev = '"';
+      prevWord = "";
+    } else if (c === "`") {
+      i++;
+      readTemplate();
+      prev = "`";
+      prevWord = "";
+    } else if (c === "/" && regexAllowed()) {
+      i++;
+      let inClass = false;
+      while (i < n && code[i] !== "\n") {
+        const d = code[i];
+        if (d === "\\") i++;
+        else if (d === "[") inClass = true;
+        else if (d === "]") inClass = false;
+        else if (d === "/" && !inClass) break;
+        i++;
+      }
+      i++;
+      prev = "/r";
+      prevWord = "";
+    } else if (/[\w$]/.test(c)) {
+      let j = i;
+      while (j < n && /[\w$]/.test(code[j] as string)) j++;
+      const word = code.slice(i, j);
+      i = j;
+      wordAfterDot = prev === ".";
+      prev = word;
+      prevWord = word;
+    } else {
+      i++;
+      if (c === "(" || c === "[" || c === "{") {
+        const importCall = c === "(" && prevWord === "import" && !wordAfterDot;
+        if (importCall) calls++;
+        stack.push({ close: c === "(" ? ")" : c === "[" ? "]" : "}", importCall, commas: 0 });
+      } else if (c === ")" || c === "]" || c === "}") {
+        const top = stack.pop();
+        if (top?.template) {
+          readTemplate();
+          prev = "`";
+          prevWord = "";
+          continue;
+        }
+        if (top?.importCall && top.commas > 0) return calls;
+      } else if (c === ",") {
+        const top = stack[stack.length - 1];
+        if (top?.importCall) {
+          // A trailing comma (`import(x,)`) is not a second argument.
+          let j = i;
+          while (j < n && /\s/.test(code[j] as string)) j++;
+          if (code[j] !== ")") top.commas++;
+        }
+      }
+      prev = c;
+      prevWord = "";
+    }
+  }
+  return -1;
+}
+
 /** What one scan of the tile source finds. */
 type SourceScan = { error: string } | { exports: readonly string[] } | null;
 
@@ -179,6 +334,10 @@ let scanner: Bun.Transpiler | null = null;
  * cannot parse the source: the build then reports the syntax error with its line.
  */
 function scanSource(source: string): SourceScan {
+  // Bun's scan does not list import attributes, so they are read from the text. This runs first:
+  // it needs no parse, and it also covers a source that does not scan.
+  const attributes = STATIC_ATTRIBUTES.exec(source);
+  if (attributes) return { error: attributeError(lineOf(source, attributes.index)) };
   // bun-types types `macro` as a map, so the cast goes through unknown.
   scanner ??= new Bun.Transpiler({
     loader: "tsx",
@@ -193,6 +352,18 @@ function scanSource(source: string): SourceScan {
   }
   for (const entry of found.imports) {
     if (!ALLOWED_IMPORTS.includes(entry.path)) return { error: describeImport(entry.path) };
+  }
+  // A dynamic import with options (`import(x, { with: ... })`). Only a source that has an
+  // `import(` is transpiled again, so most widgets pay nothing.
+  const calls = [...source.matchAll(DYNAMIC_IMPORT)];
+  if (calls.length > 0) {
+    try {
+      const at = dynamicImportWithOptions(scanner.transformSync(source));
+      if (at >= 0)
+        return { error: attributeError(lineOf(source, (calls[at] ?? calls[0])?.index ?? 0)) };
+    } catch {
+      // The build reports the problem.
+    }
   }
   return { exports: found.exports };
 }
@@ -218,6 +389,8 @@ async function buildModule(
       // A widget must never run code in the daemon while it compiles. Bun's build options in
       // bun-types do not list `macros`, but the build honours it ("Macros are disabled").
       macros: false,
+      // Nothing of the build machine may reach the output: no folder path, no user name.
+      define: BUILD_DEFINE,
       // Fixed here, so a stray tsconfig.json near the rice folder cannot change the output.
       jsx: { runtime: "automatic", importSource: "react", development: false },
       plugins: [

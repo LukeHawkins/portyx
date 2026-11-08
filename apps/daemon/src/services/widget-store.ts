@@ -14,6 +14,7 @@ import { DirWatch } from "./dir-watch";
 import { createMutex, type Mutex } from "./mutex";
 import { defaultRiceDir } from "./theme-service";
 import { type CompileCacheEntry, compileWidgetDir } from "./widget-compiler";
+import { frameVersion } from "./widget-frame";
 import type { WidgetLookup } from "./widget-lookup";
 import type { RuntimeLoader } from "./widget-runtime";
 
@@ -155,6 +156,8 @@ export class WidgetStore implements WidgetLookup {
   private readonly runtime: RuntimeLoader | undefined;
   private readonly off: boolean;
   private runtimeProblem: string | null = null;
+  // The version of the runtime the last check read. It is part of every frame `v`.
+  private runtimeVersion = "";
   private readonly outer: DirWatch;
   private inner: FSWatcher | null = null;
   private innerIno: number | null = null;
@@ -186,6 +189,11 @@ export class WidgetStore implements WidgetLookup {
     this.runtime = options.runtime;
     this.off = options.off ?? widgetsOff();
     this.outer = new DirWatch(this.rice, [WIDGETS_DIR], () => this.schedule(null));
+  }
+
+  /** True when widgets are turned off (`PORTYX_WIDGETS=off`): nothing is served, not even the runtime. */
+  get isOff(): boolean {
+    return this.off;
   }
 
   /** Absolute path of the rice folder. */
@@ -246,6 +254,7 @@ export class WidgetStore implements WidgetLookup {
     if (!this.runtime) return;
     const result = await this.runtime();
     this.runtimeProblem = "error" in result ? result.error : null;
+    this.runtimeVersion = "error" in result ? "" : result.runtime.version;
   }
 
   /** One widget's manifest and on/off state (the fetch proxy reads this). Sync: reads the last scan. */
@@ -327,7 +336,11 @@ export class WidgetStore implements WidgetLookup {
         id: widget.id,
         manifest: widget.manifest,
         enabled,
-        frameUrl: widget.hash !== null ? `${WIDGET_FRAME_PATH(widget.id)}?v=${widget.hash}` : null,
+        // `v` covers the whole frame document: widget, title, runtime and template.
+        frameUrl:
+          widget.hash !== null
+            ? `${WIDGET_FRAME_PATH(widget.id)}?v=${frameVersion(widget.hash, widget.manifest?.title ?? "", this.runtimeVersion)}`
+            : null,
         // A widget that compiled still cannot show without the runtime: say why.
         error: error ?? (widget.hash !== null ? this.runtimeProblem : null),
       };

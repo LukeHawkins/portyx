@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { WIDGET_EXPORT_GLOBAL, WIDGET_RUNTIME_PATH } from "@shared";
 import { cspHash, inlineScript, type WidgetRuntime } from "./widget-runtime";
 
@@ -41,6 +42,38 @@ function escapeHtml(text: string): string {
     .replace(/>/g, "&gt;")
     .replace(/"/g, "&quot;")
     .replace(/'/g, "&#39;");
+}
+
+/**
+ * Hash of the frame template: a render of an empty widget with fixed input, so any change to the
+ * markup, the base CSS or the CSP changes it. Computed once, when the module loads.
+ */
+const TEMPLATE_VERSION = createHash("sha256")
+  .update(
+    JSON.stringify(
+      renderWidgetFrame({ id: "t", title: "t", js: "" }, { js: "", version: "t" }, "http://t"),
+    ),
+  )
+  .digest("hex")
+  .slice(0, 8);
+
+/**
+ * The `v` of a frame URL: 16 hex characters that change when the compiled widget (`hash`), the
+ * title, the runtime version or the frame template changes. The input is short, so the cost per
+ * request is small. The frame document is cached for a year under this `v`, so every part of the
+ * document must be in it.
+ */
+export function frameVersion(hash: string, title: string, runtimeVersion: string): string {
+  return createHash("sha256")
+    .update(TEMPLATE_VERSION)
+    .update("\0")
+    .update(hash)
+    .update("\0")
+    .update(runtimeVersion)
+    .update("\0")
+    .update(title)
+    .digest("hex")
+    .slice(0, 16);
 }
 
 /**

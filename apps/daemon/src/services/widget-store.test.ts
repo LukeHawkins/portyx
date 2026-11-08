@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { WIDGETS_MAX, type WidgetsResponse } from "@shared";
 import type { CompileCacheEntry } from "./widget-compiler";
+import { frameVersion } from "./widget-frame";
 import {
   scanWidgets,
   WIDGET_DEBOUNCE_MS,
@@ -68,7 +69,9 @@ test("a widget is listed with its manifest, a versioned frame URL and no error",
   expect(info?.frameUrl).toMatch(/^\/widgets\/crypto\/frame\?v=[0-9a-f]{16}$/);
   const found = await store.frame("crypto");
   expect(found?.js).toContain("__portyxWidget");
-  expect(info?.frameUrl).toContain(found?.hash as string);
+  expect(info?.frameUrl).toBe(
+    `/widgets/crypto/frame?v=${frameVersion(found?.hash as string, "T", "")}`,
+  );
 });
 
 test("frame() gives the compiled script and the title, and nothing for an unknown, a switched off or a failed widget", async () => {

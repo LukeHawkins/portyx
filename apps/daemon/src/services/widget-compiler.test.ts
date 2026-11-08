@@ -1,9 +1,14 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { homedir, tmpdir, userInfo } from "node:os";
+import { basename, join } from "node:path";
 import { WIDGET_REACT_NAMES, WIDGET_SOURCE_MAX_BYTES } from "@shared";
-import { type CompileCacheEntry, compileWidgetDir, REACT_EXPORTS } from "./widget-compiler";
+import {
+  type CompileCacheEntry,
+  compileWidgetDir,
+  dynamicImportWithOptions,
+  REACT_EXPORTS,
+} from "./widget-compiler";
 
 let root: string;
 let rice: string;
@@ -493,4 +498,88 @@ test("a compile error is cached too: the same bad source does not build again", 
   expect(second.error).toBe("FROM CACHE");
   expect(second.manifest).toEqual({ title: "T" });
   expect(second.js).toBeNull();
+});
+
+test("the compiled output holds no rice folder path and no user name, for every Node and Bun path name", async () => {
+  const source = `const probe = [
+  __dirname, __filename, process.env.NODE_ENV,
+  import.meta.url, import.meta.dir, import.meta.path, import.meta.file,
+  import.meta.dirname, import.meta.filename, import.meta.env, import.meta.main,
+  import.meta.resolve("x"), import.meta, typeof require, require.main,
+];
+export default function Tile() {
+  return <p>{JSON.stringify(probe)}</p>;
+}
+`;
+  const dir = await widget("leak", source);
+  const result = await compileWidgetDir(dir, { root: rice });
+  expect(result.error).toBeNull();
+  const js = result.js as string;
+  const names = new Set([userInfo().username, basename(homedir())]);
+  for (const part of [root, rice, dir, ...[...names].filter((name) => name.length > 2)]) {
+    expect(js).not.toContain(part);
+  }
+  expect(js).not.toContain("/tile.tsx");
+  expect(js).not.toContain("portyx-widget-compiler-");
+  expect(js).not.toContain('"development"');
+});
+
+test("an import with attributes is refused on any specifier, with the line", async () => {
+  const head = 'import { Stat } from "portyx";\n';
+  const body = 'export default function Tile() { return <Stat label="a" value="b" />; }\n';
+  const cases: [string, string][] = [
+    ["static with on portyx", `import { Stat } from "portyx" with { type: "json" };\n${body}`],
+    ["static assert on react", `${head}import R from 'react' assert { type: "json" };\n${body}`],
+    ["side effect import", `${head}import "react" with { type: "css" };\n${body}`],
+    ["type macro", `${head}import { x } from "./m.ts" with { type: "macro" };\n${body}`],
+    ["re-export", `${head}export * from "react" with { type: "json" };\n${body}`],
+    ["named re-export", `${head}export { useState } from "react" with { type: "json" };\n${body}`],
+    ["comment in the gap", `${head}import R from "react" /* x */ with { type: "json" };\n${body}`],
+    ["next line", `${head}import R from "react"\nwith { type: "json" };\n${body}`],
+    ["dynamic literal", `${head}const p = import("react", { with: { type: "json" } });\n${body}`],
+    [
+      "dynamic variable",
+      `${head}const m = "react";\nconst p = import(m, { with: { type: "json" } });\n${body}`,
+    ],
+    ["dynamic nested call", `${head}const p = import(f(1, 2), { with: {} });\n${body}`],
+    [
+      "dynamic after jsx text",
+      `${head}const j = <p>Don't</p>; const p = import(m, { with: {} });\n${body}`,
+    ],
+  ];
+  for (const [name, source] of cases) {
+    const result = await compile(source);
+    expect(result.js, name).toBeNull();
+    expect(result.error, name).toMatch(/attributes/);
+  }
+  const located = await compile(`${head}\n\nimport R from "react" with { type: "json" };\n${body}`);
+  expect(located.error).toContain("line 4");
+  const dynamic = await compile(`${head}\n\nconst p = import(m, { with: {} });\n${body}`);
+  expect(dynamic.error).toContain("line 4");
+});
+
+test("a source with no import attributes is not refused for them", async () => {
+  const result = await compile(`import { Stat } from "portyx";
+// The word with { is fine in a comment about nothing else.
+const text = "with { type: json }";
+export default function Tile() {
+  const wait = new Promise((resolve) => setTimeout(resolve, 1));
+  return <Stat label={text.length > 0 ? "a" : "b"} value={String(wait)} />;
+}
+`);
+  expect(result.error).toBeNull();
+});
+
+test("dynamicImportWithOptions reads only real second arguments", () => {
+  expect(dynamicImportWithOptions('import("a")')).toBe(-1);
+  expect(dynamicImportWithOptions('import("a",)')).toBe(-1);
+  expect(dynamicImportWithOptions('x.import("a", 1)')).toBe(-1);
+  expect(dynamicImportWithOptions('const s = "import(a, b)";')).toBe(-1);
+  expect(dynamicImportWithOptions("const s = `import(a, ${1})`;")).toBe(-1);
+  expect(dynamicImportWithOptions("// import(a, b)\nimport(c)")).toBe(-1);
+  expect(dynamicImportWithOptions('const r = /import(a, b)/; import("a")')).toBe(-1);
+  expect(dynamicImportWithOptions('import("a"); import("b", {})')).toBe(1);
+  expect(dynamicImportWithOptions("import(f(1, 2))")).toBe(-1);
+  expect(dynamicImportWithOptions('const t = `${import("a", {})}`;')).toBe(0);
+  expect(dynamicImportWithOptions('import ("a", {})')).toBe(0);
 });

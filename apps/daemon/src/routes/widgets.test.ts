@@ -57,6 +57,7 @@ beforeEach(async () => {
   config = new ConfigStore(join(root, "config"));
   widgets = new WidgetStore({
     dir: rice,
+    runtime: stubRuntime,
     disabled: async () => (await config.read()).settings.disabledWidgets ?? [],
   });
   widgets.onChange((data) => bus.publish({ type: "widgets", data }));
@@ -177,8 +178,38 @@ test("frame headers: SAMEORIGIN for this route only, framing allowed by CSP, nos
   for (const other of [path, `${path}?v=stale`]) {
     const res2 = await app.request(other);
     expect(res2.status).toBe(200);
-    expect(res2.headers.get("cache-control")).toBe("no-cache");
+    expect(res2.headers.get("cache-control")).toBe("no-store");
     expect(await res2.text()).toBe(current);
+  }
+});
+
+test("the frame v changes when the widget, the title, the runtime or the frame template changes", async () => {
+  await widget("crypto");
+  const first = await frameUrl();
+  // The title is part of the document, so a new title is a new v (the tile is unchanged).
+  await widget("crypto", TILE, '{"title":"Other"}');
+  await widgets.reload();
+  const retitled = await frameUrl();
+  expect(retitled).not.toBe(first);
+  // A new runtime is a new v.
+  const newRuntime: RuntimeLoader = async () => ({
+    runtime: { js: "x", version: "feedfacefeedface" },
+  });
+  widgets = new WidgetStore({ dir: rice, runtime: newRuntime });
+  app = build({ widgetRuntime: newRuntime });
+  const rerun = await frameUrl();
+  expect(rerun).not.toBe(retitled);
+  // A new tile is a new v.
+  await widget("crypto", `${TILE}// changed\n`, '{"title":"Other"}');
+  await widgets.reload();
+  expect(await frameUrl()).not.toBe(rerun);
+  // The current v is cached for a year; the earlier v is served with no-store.
+  const current = await app.request(await frameUrl());
+  expect(current.headers.get("cache-control")).toBe("public, max-age=31536000, immutable");
+  for (const old of [first, retitled, rerun]) {
+    const res = await app.request(old);
+    expect(res.status).toBe(200);
+    expect(res.headers.get("cache-control")).toBe("no-store");
   }
 });
 
@@ -406,4 +437,19 @@ test("with widgets off, the list is empty with disabledBy, and a frame is a 404"
   });
   expect((await app.request(url)).status).toBe(404);
   expect((await app.request("/widgets/crypto/frame")).status).toBe(404);
+});
+
+test("with widgets off, runtime.js is a 404 with and without v, and for HEAD", async () => {
+  widgets = new WidgetStore({ dir: rice, off: true });
+  app = build();
+  for (const path of [
+    "/widgets/runtime.js",
+    `/widgets/runtime.js?v=${RUNTIME_VERSION}`,
+    "/widgets/runtime.js?v=stale",
+  ]) {
+    const res = await app.request(path);
+    expect(res.status).toBe(404);
+    expect(await res.text()).not.toContain("stub runtime");
+  }
+  expect((await app.request("/widgets/runtime.js", { method: "HEAD" })).status).toBe(404);
 });

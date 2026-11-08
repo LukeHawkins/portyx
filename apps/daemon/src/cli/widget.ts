@@ -2,6 +2,7 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { ensureRiceGuides } from "@daemon/services/rice-guides";
 import { defaultRiceDir } from "@daemon/services/theme-service";
+import { widgetsOff } from "@daemon/services/widget-store";
 import { WIDGET_ENTRY, WIDGET_ID_PATTERN, WIDGET_MANIFEST, WIDGETS_DIR } from "@shared";
 import { resolvePort, UsageError } from "./options";
 
@@ -74,6 +75,13 @@ export async function runWidgetNew(
   console.log(`Created widget "${id}":`);
   console.log(`  ${tile}`);
   console.log(`  ${manifest}`);
-  console.log("It shows on your dashboard now.");
+  if (widgetsOff(process.env)) {
+    console.log(
+      "Widgets are off on this Mac (PORTYX_WIDGETS=off), so it does not show on your dashboard.",
+    );
+    console.log("Remove PORTYX_WIDGETS=off and restart the daemon to load it.");
+  } else {
+    console.log("It shows on your dashboard now.");
+  }
   return 0;
 }

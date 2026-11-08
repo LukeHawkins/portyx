@@ -11,12 +11,15 @@ let err: string[];
 let logSpy: ReturnType<typeof spyOn>;
 let errorSpy: ReturnType<typeof spyOn>;
 let saved: string | undefined;
+let savedWidgets: string | undefined;
 
 beforeEach(async () => {
   root = await mkdtemp(join(tmpdir(), "portyx-cli-"));
   rice = join(root, "rice");
   saved = process.env.PORTYX_RICE_DIR;
   process.env.PORTYX_RICE_DIR = rice;
+  savedWidgets = process.env.PORTYX_WIDGETS;
+  delete process.env.PORTYX_WIDGETS;
   out = [];
   err = [];
   logSpy = spyOn(console, "log").mockImplementation((line: unknown) => void out.push(String(line)));
@@ -30,6 +33,8 @@ afterEach(async () => {
   errorSpy.mockRestore();
   if (saved === undefined) delete process.env.PORTYX_RICE_DIR;
   else process.env.PORTYX_RICE_DIR = saved;
+  if (savedWidgets === undefined) delete process.env.PORTYX_WIDGETS;
+  else process.env.PORTYX_WIDGETS = savedWidgets;
   await rm(root, { recursive: true, force: true });
 });
 
@@ -70,6 +75,18 @@ test("widget new creates the tile and the manifest, and the guides", async () =>
   expect(text).toContain(join(dir, "tile.tsx"));
   expect(text).toContain(join(dir, "widget.json"));
   expect(text).toContain("It shows on your dashboard now.");
+});
+
+test("widget new with PORTYX_WIDGETS=off still creates the files and says the truth", async () => {
+  process.env.PORTYX_WIDGETS = "off";
+  expect(await main(["widget", "new", "my-clock"])).toBe(0);
+  const dir = join(rice, "widgets", "my-clock");
+  expect(await readFile(join(dir, "tile.tsx"), "utf8")).toContain("export default function Tile");
+  const text = out.join("\n");
+  expect(text).toContain(join(dir, "tile.tsx"));
+  expect(text).toContain("PORTYX_WIDGETS=off");
+  expect(text).toContain("does not show");
+  expect(text).not.toContain("It shows on your dashboard now.");
 });
 
 test("widget new refuses an existing folder and keeps its files", async () => {

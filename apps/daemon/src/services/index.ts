@@ -103,7 +103,7 @@ export {
   KIT_EXPORTS,
   REACT_EXPORTS,
 } from "./widget-compiler";
-export { renderWidgetFrame, WIDGET_FRAME_CSS } from "./widget-frame";
+export { frameVersion, renderWidgetFrame, WIDGET_FRAME_CSS } from "./widget-frame";
 export type { WidgetLookup } from "./widget-lookup";
 export { ManifestError, validateManifest } from "./widget-manifest";
 export {
