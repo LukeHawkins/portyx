@@ -18,19 +18,21 @@ Commands:
   version             Print the version
   doctor [--port N]   Check media-control, the data and rice folders, the port and Safari
   update [--yes]      Upgrade with Homebrew and restart the service (asks first)
-  init                Create the rice folder and write the AI guides into it
-  widget new <id>     Create a widget (a new tile) in the rice folder
+  init [--port N]     Create the rice folder and write the AI guides into it
+  widget new <id> [--port N]
+                      Create a widget (a new tile) in the rice folder
   check               Compile and check every widget in the rice folder
   help                Print this help
 
-The port is --port, else DAEMON_PORT, else 5050.`;
+The port is --port, else DAEMON_PORT, else 5050. For init and widget new it is the port the
+guides name.`;
 
 /** The options each command takes; anything else is a usage error. */
 const OPTIONS = {
   serve: { valued: ["port"] },
   doctor: { valued: ["port"] },
   update: { flags: ["--yes", "-y"] },
-  init: {},
+  init: { valued: ["port"] },
 } as const;
 
 /** One line, for example `portyx 1.2.3 (abc1234)`. */
@@ -72,7 +74,7 @@ export async function main(argv: readonly string[]): Promise<number | null> {
       case "update":
         return await runUpdate(hasFlag(args, "--yes", "-y"), realUpdateDeps());
       case "init":
-        return await runInit();
+        return await runInit(undefined, resolvePort(args, process.env));
       case "widget":
         return await runWidgetNew(args);
       case "check":

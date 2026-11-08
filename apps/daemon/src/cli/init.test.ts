@@ -122,3 +122,46 @@ test("the usage lists init, widget new and check", async () => {
 test("check is a known command that takes its own arguments", async () => {
   expect(await main(["check", "--any-flag"])).not.toBe(2);
 });
+
+test("init and widget new write the guide with --port, else DAEMON_PORT, else 5050", async () => {
+  const saved = process.env.DAEMON_PORT;
+  try {
+    delete process.env.DAEMON_PORT;
+    expect(await main(["init"])).toBe(0);
+    const agents = () => readFile(join(rice, "AGENTS.md"), "utf8");
+    expect(await agents()).toContain("5050");
+    await rm(join(rice, "AGENTS.md"));
+
+    process.env.DAEMON_PORT = "6001";
+    expect(await main(["init"])).toBe(0);
+    expect(await agents()).toContain("127.0.0.1:6001");
+    await rm(join(rice, "AGENTS.md"));
+
+    expect(await main(["init", "--port", "6002"])).toBe(0);
+    expect(await agents()).toContain("127.0.0.1:6002");
+    expect(await agents()).not.toContain("6001");
+    await rm(join(rice, "AGENTS.md"));
+
+    expect(await main(["widget", "new", "--port=6003", "w1"])).toBe(0);
+    expect(await agents()).toContain("127.0.0.1:6003");
+    await rm(join(rice, "AGENTS.md"));
+
+    expect(await main(["widget", "new", "w2", "--port", "6004"])).toBe(0);
+    expect(await agents()).toContain("127.0.0.1:6004");
+  } finally {
+    if (saved === undefined) delete process.env.DAEMON_PORT;
+    else process.env.DAEMON_PORT = saved;
+  }
+});
+
+test("init and widget new refuse a bad --port, and help lists it", async () => {
+  expect(await main(["init", "--port", "0"])).toBe(2);
+  expect(await main(["init", "--port", "abc"])).toBe(2);
+  expect(await main(["widget", "new", "w3", "--port", "70000"])).toBe(2);
+  expect(await main(["widget", "new", "w3", "--port"])).toBe(2);
+  expect(err.join("\n")).toContain("--port must be a port number");
+  out.length = 0;
+  expect(await main(["help"])).toBe(0);
+  expect(out.join("\n")).toContain("init [--port N]");
+  expect(out.join("\n")).toContain("widget new <id> [--port N]");
+});

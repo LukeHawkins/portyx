@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { ensureRiceGuides } from "@daemon/services/rice-guides";
 import { defaultRiceDir } from "@daemon/services/theme-service";
 import { WIDGET_ENTRY, WIDGET_ID_PATTERN, WIDGET_MANIFEST, WIDGETS_DIR } from "@shared";
-import { UsageError } from "./options";
+import { resolvePort, UsageError } from "./options";
 
 /** A readable title from an id: `my-widget` becomes `My widget`. */
 export function titleFromId(id: string): string {
@@ -20,15 +20,27 @@ export default function Tile(props: WidgetProps) {
 }
 `;
 
+/** The arguments without `--port N` or `--port=N`. */
+function withoutPort(args: readonly string[]): string[] {
+  const out: string[] = [];
+  for (let i = 0; i < args.length; i++) {
+    const arg = args[i] as string;
+    if (arg === "--port") i++;
+    else if (!arg.startsWith("--port=")) out.push(arg);
+  }
+  return out;
+}
+
 /**
  * `portyx widget new <id>`: create `<rice>/widgets/<id>/tile.tsx` and `widget.json`, and refresh
- * the guides. Refuses an existing folder. Resolves to the exit code.
+ * the guides, which name `--port`, else `DAEMON_PORT`, else 5050. Refuses an existing folder. Resolves to the exit code.
  */
 export async function runWidgetNew(
   args: readonly string[],
   riceDir: string = defaultRiceDir(),
 ): Promise<number> {
-  const [sub, id, ...rest] = args;
+  const port = resolvePort(args, process.env);
+  const [sub, id, ...rest] = withoutPort(args);
   if (sub !== "new")
     throw new UsageError(sub ? `unknown widget command "${sub}"` : "widget needs a command: new");
   if (id === undefined) throw new UsageError("widget new needs an id");
@@ -57,7 +69,7 @@ export async function runWidgetNew(
     flag: "wx",
     mode: 0o644,
   });
-  await ensureRiceGuides(riceDir);
+  await ensureRiceGuides(riceDir, port);
 
   console.log(`Created widget "${id}":`);
   console.log(`  ${tile}`);
