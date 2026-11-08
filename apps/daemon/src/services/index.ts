@@ -59,6 +59,15 @@ export {
   type RemindersProbes,
   remindersDisabled,
 } from "./reminders";
+export {
+  bundleWidgetIds,
+  CONFIG_DOCUMENT_MAX_BYTES,
+  collectRiceBundle,
+  RICE_FILES_MAX,
+  riceDigest,
+  riceWriteIssues,
+  writeRiceBundle,
+} from "./rice-bundle";
 export { ServiceMonitor, type ServiceMonitorOptions } from "./service-monitor";
 export {
   defaultShortcutCacheDir,

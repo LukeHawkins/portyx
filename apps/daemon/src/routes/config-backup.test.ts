@@ -231,9 +231,9 @@ test("an older export gets defaults for missing settings and unknown fields are 
   expect(config.services).toEqual([]);
 });
 
-test("import refuses a body over 1 MB with 413 and writes nothing", async () => {
+test("import refuses a body over 16 MB with 413 and writes nothing", async () => {
   const before = await store.read();
-  const res = await post("/api/config/import", `{"pad":"${"x".repeat(1024 * 1024 + 10)}"}`);
+  const res = await post("/api/config/import", `{"pad":"${"x".repeat(16 * 1024 * 1024 + 10)}"}`);
   expect(res.status).toBe(413);
   expect(await store.read()).toEqual(before);
 });

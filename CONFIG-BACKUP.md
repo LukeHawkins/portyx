@@ -10,6 +10,39 @@ Review decisions recorded at build time:
 - Exports and backups hold no to-dos.
 - Import rejects a file without `config.shortcuts` and `config.services` arrays.
 - Rotation deletes only files named `config-<timestamp>.json`, never other files in the folder.
+- The rice bundle (see "The rice bundle" below) rides in the same file as the config, under `rice`.
+
+## The rice bundle
+
+An export and every automatic backup also carry the user's rice folder (`PORTYX_RICE_DIR`, default `~/.config/portyx/`), so a setup moves to another Mac with its look and its widgets. The `rice` field is `{ files: [{ path, content }] }`. A file from an older version has no `rice` field. An import or restore of such a file leaves the rice folder alone.
+
+What goes in:
+- `theme.css`, if it exists.
+- For each widget folder with a valid id: `widgets/<id>/tile.tsx` and `widgets/<id>/widget.json`, if they exist. At most 24 widget folders (the same limit as the widget scan).
+- Nothing else. The generated guides (`AGENTS.md`, `CLAUDE.md`, `widgets/portyx.d.ts`) never go in.
+
+How the daemon reads the files:
+- It reads a regular file only. A link whose real path is outside the rice folder is skipped.
+- A file over its limit (256 KB for `theme.css`, 256 KB for a widget file) is skipped. A file that is not UTF-8 text is skipped. The other files still go in.
+- The whole bundle stays within `RICE_EXPORT_MAX_BYTES` (2 MB of file text). The daemon sorts the theme and the widgets by the time of their newest file, newest first. It adds each one that still fits and skips the one that does not. So the oldest drop first. A widget is never split: its tile and its manifest go in together or stay out together.
+
+When a backup is written:
+- After a config change, as before.
+- After a rice file changes (theme or widget). The daemon waits 2 seconds after the first change, so one burst of edits makes one backup. It writes at most one such backup per minute.
+- A new backup is skipped only when both the config and the rice files equal the newest backup.
+
+How an import or a restore takes the bundle:
+1. The daemon checks the whole bundle before it writes anything. Each path must be exactly `theme.css`, `widgets/<id>/tile.tsx` or `widgets/<id>/widget.json`, with a valid widget id. A `..` path, an absolute path, another file name, a duplicate path, a file over its limit, a total over `RICE_EXPORT_MAX_BYTES`, more than 24 widgets, and text that is not valid UTF-8 are all refused. One bad entry refuses the whole file with the `invalid_config` error and a list of issues. Nothing is written.
+2. The daemon refuses the file the same way when a path it would write is a link, or a folder or file of the wrong kind, on this Mac. It never writes through a link.
+3. It replaces the config. Every widget id in the bundle is added to `settings.disabledWidgets` first.
+4. It writes each file to a temp name, then renames it onto its path. It creates folders as needed. It replaces a file at the same path and leaves all other local files alone.
+5. The answer carries `widgetsOff: [ids]` and `restoreNotes` holds `"widgets_off"`.
+
+Widgets arrive switched OFF. A widget is code. A backup folder can be shared or synced, so a planted backup must not be able to run code. A file in the bundle for a widget that already exists here replaces it, and that widget also goes off, because it is new code. The user turns each widget on in Settings.
+
+If the daemon cannot write a rice file after the config is replaced, it answers 500 with the code `rice_write_failed`. The config is then already applied, and the widgets from the file are already off.
+
+Size limits: the import body limit is 16 MB (it was 1 MB). JSON escaping can make the text of a full bundle longer than 2 MB. The same 16 MB limit applies to a backup file the daemon will read.
 
 ## What happened
 

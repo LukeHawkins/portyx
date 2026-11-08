@@ -163,9 +163,15 @@ export function createWidgetStore(store: ConfigStore): WidgetStore {
   });
 }
 
-/** The backup service for a store: validation rules come from the import validator. */
-export function createBackupService(store: ConfigStore): BackupService {
-  return new BackupService(store, { validate: validateConfigExport });
+/**
+ * The backup service for a store: validation rules come from the import validator. A backup also
+ * holds the rice files of `riceDir` (default: the rice folder of this Mac).
+ */
+export function createBackupService(store: ConfigStore, riceDir?: string): BackupService {
+  return new BackupService(store, {
+    validate: validateConfigExport,
+    ...(riceDir !== undefined ? { riceDir: () => riceDir } : {}),
+  });
 }
 
 /**
@@ -188,11 +194,12 @@ export function createApp(store: ConfigStore, bus: EventBus, options: AppOptions
   const nowPlaying = options.nowPlaying ?? new NowPlayingMonitor(bus);
   const weather = options.weather ?? new WeatherService(store, bus);
   const todos = options.todos ?? new TodoSync(new TodoStore(), bus);
-  const backup = options.backup ?? createBackupService(store);
   const history = options.history ?? new HistoryStore();
   const theme = options.theme ?? new ThemeService();
   const aiTokens = options.aiTokens ?? new AiTokenStore();
   const widgets = options.widgets ?? createWidgetStore(store);
+  // The rice folder the config routes read and write is the folder the widget store watches.
+  const backup = options.backup ?? createBackupService(store, widgets.folder);
   // A change of `disabledWidgets` flips the `enabled` flags and pushes the list again.
   store.onSettingsChange(async (prev, next) => {
     if (JSON.stringify(prev.disabledWidgets ?? []) !== JSON.stringify(next.disabledWidgets ?? [])) {
@@ -263,9 +270,13 @@ export function createApp(store: ConfigStore, bus: EventBus, options: AppOptions
         await monitor.refresh();
         await shortcutMonitor.refresh();
         void shortcutMonitor.warm().catch(() => {});
+        // Rice files may have arrived: read them now, without waiting for the file watchers.
+        await theme.reload();
+        await widgets.reload();
       },
       async () => (await wallpapers.listing()).wallpapers,
       aiTokens,
+      widgets.folder,
     ),
   );
   app.route(
@@ -376,6 +387,8 @@ export const backup = createBackupService(store);
  */
 export const theme = new ThemeService();
 theme.onChange((state) => bus.publish({ type: "theme", data: state }));
+// A changed theme file also causes a (debounced) backup, because backups hold the rice files.
+theme.onChange(() => backup.noteRiceChange());
 
 /**
  * The running daemon's user widgets (`<rice dir>/widgets/`). The server entry calls `start()`
@@ -383,6 +396,8 @@ theme.onChange((state) => bus.publish({ type: "theme", data: state }));
  */
 export const widgets = createWidgetStore(store);
 widgets.onChange((response) => bus.publish({ type: "widgets", data: response }));
+// A changed widget file also causes a (debounced) backup, because backups hold the rice files.
+widgets.onChange(() => backup.noteRiceChange());
 
 /**
  * Live reload for `config.json`: outside edits reach every open tab. After a valid edit the

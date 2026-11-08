@@ -1,14 +1,19 @@
 import { mergeSettings } from "@daemon/services";
 import { legacySettingsBase } from "@daemon/services/config-store";
+import { bundleWidgetIds, RICE_FILES_MAX, riceFileLimit } from "@daemon/services/rice-bundle";
 import {
   CONFIG_EXPORT_FORMAT,
   CONFIG_EXPORT_VERSION,
   DEFAULT_BACKGROUND,
   normalizeTabPriority,
   type PortyxConfig,
+  RICE_EXPORT_MAX_BYTES,
+  type RiceBundle,
+  type RiceFile,
   type ServicePin,
   type Settings,
   type Shortcut,
+  WIDGETS_MAX,
 } from "@shared";
 import {
   assertTextLength,
@@ -276,13 +281,100 @@ export function validateRestoredGateway(raw: unknown): {
   return { gateway: null, refused: true };
 }
 
-export type ImportResult = { ok: true; config: PortyxConfig } | { ok: false; issues: string[] };
+/** `rice` is set only when the document carried a valid rice bundle (it may hold no files). */
+export type ImportResult =
+  | { ok: true; config: PortyxConfig; rice?: RiceBundle }
+  | { ok: false; issues: string[] };
+
+/** A path in an issue sentence: cut short, so a huge value is never echoed back. */
+function shown(value: string): string {
+  const text = value.length > 60 ? `${value.slice(0, 60)}...` : value;
+  return JSON.stringify(text);
+}
+
+/**
+ * Check an untrusted `rice` value before anything is written. Strict: every file path must be
+ * exactly `theme.css`, `widgets/<id>/tile.tsx` or `widgets/<id>/widget.json` with a valid widget id
+ * (no `..`, no absolute path, no other file), the text must be well-formed UTF-8 within the
+ * per-file limit, the whole bundle within RICE_EXPORT_MAX_BYTES, and no path may repeat. One bad
+ * entry refuses the whole bundle. Never throws: each problem becomes an issue sentence.
+ */
+export function validateRiceBundle(
+  value: unknown,
+): { ok: true; rice: RiceBundle } | { ok: false; issues: string[] } {
+  if (!isObject(value)) return { ok: false, issues: ["rice must be an object"] };
+  const issues: string[] = [];
+  for (const key of Object.keys(value)) {
+    if (key !== "files") issues.push(`rice has an unknown key ${shown(key)}`);
+  }
+  const list = value.files;
+  if (!Array.isArray(list)) {
+    issues.push("rice.files must be an array");
+    return { ok: false, issues };
+  }
+  if (list.length > RICE_FILES_MAX) {
+    issues.push(`rice.files holds more than ${RICE_FILES_MAX} files`);
+    return { ok: false, issues };
+  }
+
+  const files: RiceFile[] = [];
+  const paths = new Set<string>();
+  let total = 0;
+  list.forEach((entry, i) => {
+    const at = `rice.files[${i}]`;
+    if (!isObject(entry)) {
+      issues.push(`${at} must be an object`);
+      return;
+    }
+    for (const key of Object.keys(entry)) {
+      if (key !== "path" && key !== "content")
+        issues.push(`${at} has an unknown key ${shown(key)}`);
+    }
+    const { path, content } = entry;
+    if (typeof path !== "string" || typeof content !== "string") {
+      issues.push(`${at} needs a text path and a text content`);
+      return;
+    }
+    const limit = riceFileLimit(path);
+    if (limit === null) {
+      issues.push(
+        `${at}.path ${shown(path)} is not allowed: use theme.css, widgets/<id>/tile.tsx or widgets/<id>/widget.json`,
+      );
+      return;
+    }
+    if (paths.has(path)) {
+      issues.push(`${at}.path ${shown(path)} is a duplicate`);
+      return;
+    }
+    paths.add(path);
+    // A lone surrogate does not survive UTF-8: the text would be written as a different file.
+    const bytes = Buffer.from(content, "utf8");
+    if (bytes.toString("utf8") !== content) {
+      issues.push(`${at}.content is not valid UTF-8 text`);
+      return;
+    }
+    if (bytes.length > limit) {
+      issues.push(`${at}.content is larger than ${limit} bytes`);
+      return;
+    }
+    total += bytes.length;
+    files.push({ path, content });
+  });
+  if (total > RICE_EXPORT_MAX_BYTES) {
+    issues.push(`rice files are larger than ${RICE_EXPORT_MAX_BYTES} bytes in total`);
+  }
+  if (bundleWidgetIds({ files }).length > WIDGETS_MAX) {
+    issues.push(`rice holds more than ${WIDGETS_MAX} widgets`);
+  }
+  return issues.length > 0 ? { ok: false, issues } : { ok: true, rice: { files } };
+}
 
 /**
  * Validate an untrusted `ConfigExport` document into a clean `PortyxConfig`. Never
  * throws on bad input: every problem becomes an issue string. Settings missing from
- * an older export take defaults; unknown fields are dropped. The caller writes only
- * when `ok` (all-or-nothing).
+ * an older export take defaults; unknown fields are dropped. An optional `rice` bundle is
+ * checked strictly (see `validateRiceBundle`); an invalid one refuses the whole document. The
+ * caller writes only when `ok` (all-or-nothing).
  */
 export function validateConfigExport(doc: unknown): ImportResult {
   if (!isObject(doc)) return { ok: false, issues: ["document must be a JSON object"] };
@@ -305,6 +397,11 @@ export function validateConfigExport(doc: unknown): ImportResult {
     shortcuts: validateShortcuts(doc.config.shortcuts, issues),
     settings: validateSettings(doc.config.settings, issues, false),
   };
+  if (doc.rice !== undefined) {
+    const rice = validateRiceBundle(doc.rice);
+    if (!rice.ok) return { ok: false, issues: [...issues, ...rice.issues] };
+    return issues.length > 0 ? { ok: false, issues } : { ok: true, config, rice: rice.rice };
+  }
   return issues.length > 0 ? { ok: false, issues } : { ok: true, config };
 }
 

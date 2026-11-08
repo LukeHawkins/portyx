@@ -1,0 +1,3 @@
+[test]
+# Point every default store at a throwaway folder, so no test reaches the real user folders.
+preload = ["./src/test-setup.ts"]

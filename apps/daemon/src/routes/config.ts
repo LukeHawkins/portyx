@@ -3,6 +3,14 @@ import type { BackupService, ConfigStore, EventBus } from "@daemon/services";
 import { detectLocationByIp } from "@daemon/services";
 import type { AiTokenStore } from "@daemon/services/ai-token-store";
 import { probeWritableDir } from "@daemon/services/config-store";
+import { createMutex } from "@daemon/services/mutex";
+import {
+  bundleWidgetIds,
+  CONFIG_DOCUMENT_MAX_BYTES,
+  collectRiceBundle,
+  riceWriteIssues,
+  writeRiceBundle,
+} from "@daemon/services/rice-bundle";
 import {
   CONFIG_EXPORT_FORMAT,
   CONFIG_EXPORT_VERSION,
@@ -11,6 +19,9 @@ import {
   type PortyxConfig,
   type RestoreNote,
   type RestoreRequest,
+  type RestoreResponse,
+  type RiceBundle,
+  WIDGETS_MAX,
 } from "@shared";
 import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
@@ -20,8 +31,22 @@ import {
   validateRestoredGateway,
 } from "./config-import-validation";
 
-/** Import bodies above this are refused (a real config is a few KB). */
-const IMPORT_MAX_BYTES = 1024 * 1024;
+/** Import bodies above this are refused (a real config is a few KB; the rest is room for the rice bundle). */
+const IMPORT_MAX_BYTES = CONFIG_DOCUMENT_MAX_BYTES;
+
+/** The settings list with the arriving widget ids added. The arriving ids always stay when the list is full. */
+function withWidgetsOff(disabled: readonly string[], arriving: readonly string[]): string[] {
+  const merged = [...disabled, ...arriving.filter((id) => !disabled.includes(id))];
+  if (merged.length <= WIDGETS_MAX) return merged;
+  return [...arriving, ...disabled.filter((id) => !arriving.includes(id))].slice(0, WIDGETS_MAX);
+}
+
+/** What a replace did: the new config, the ids of widgets that arrived (now off), and a rice write failure. */
+interface Applied {
+  config: PortyxConfig;
+  widgetsOff: string[];
+  riceWriteFailed: boolean;
+}
 
 /**
  * `/api/config` — read the whole config (GET), patch settings (PATCH), and
@@ -31,6 +56,11 @@ const IMPORT_MAX_BYTES = 1024 * 1024;
  * replace (import / restore), the same refresh their own CRUD routes trigger.
 
  * Cross-site and DNS-rebinding protection is the global request guard, not this file.
+ *
+ * `riceDir` is the user's rice folder. Export reads `theme.css` and the widget files from it. An
+ * import or restore writes the files of its `rice` bundle into it, and every widget in the bundle
+ * starts switched off (`settings.disabledWidgets`): a widget is code, and a backup folder can be
+ * shared or synced.
  */
 export function configRoutes(
   store: ConfigStore,
@@ -39,7 +69,10 @@ export function configRoutes(
   afterReplace: () => Promise<void>,
   wallpaperNames: () => Promise<string[]>,
   aiToken: AiTokenStore,
+  riceDir: string,
 ): Hono {
+  // Two imports never write the rice folder at the same time.
+  const riceLock = createMutex();
   // Outside edits of config.json (live and at start) follow the import rules.
   store.setExternalValidator(validateLiveConfig);
 
@@ -50,12 +83,17 @@ export function configRoutes(
    * is `gateway` on a restore, and only a loopback or empty one (see `validateRestoredGateway`): the caller passes it. `onlyIfFresh`
    * makes the freshness check and the write one atomic step. Resolves to `null` when
    * refused.
+   *
+   * The rice bundle (if any) is written AFTER the config. The config already lists every arriving
+   * widget as off, so no new code is ever on disk while its widget is enabled.
    */
   async function applyReplace(
     incoming: PortyxConfig,
     onlyIfFresh: boolean,
     restoredGateway: PortyxConfig["settings"]["gateway"] | null = null,
-  ): Promise<PortyxConfig | null> {
+    rice: RiceBundle | null = null,
+  ): Promise<Applied | null> {
+    const arriving = bundleWidgetIds(rice);
     // Back up the state just before it is replaced (no-op when backup is off or fresh).
     await backup.flush();
     // A wallpaper filename only means something inside this Mac's folder: keep the file's
@@ -75,14 +113,42 @@ export function configRoutes(
           wallpapersDir: current.settings.wallpapersDir,
           gateway: restoredGateway ?? current.settings.gateway,
           wallpaper,
+          disabledWidgets: withWidgetsOff(incoming.settings.disabledWidgets ?? [], arriving),
         },
       };
     });
     if (next === null) return null;
     bus.publish({ type: "config", data: next });
+    let riceWriteFailed = false;
+    if (rice && rice.files.length > 0) {
+      await riceLock(() => writeRiceBundle(riceDir, rice)).catch(() => {
+        riceWriteFailed = true;
+      });
+    }
     // Monitor refresh failures (network, disk) must not turn a done write into a 500.
     await afterReplace().catch(() => {});
-    return next;
+    return { config: next, widgetsOff: arriving, riceWriteFailed };
+  }
+
+  /** Refuse a bundle that would write through a link on this Mac. Nothing has been changed yet. */
+  async function riceBlocked(rice: RiceBundle | null | undefined): Promise<string[]> {
+    return rice ? riceWriteIssues(riceDir, rice) : [];
+  }
+
+  const riceWriteError = {
+    error:
+      "the rice files could not be written; the config was applied and the widgets from the file are switched off",
+    code: "rice_write_failed",
+  } as const;
+
+  /** The answer body: the config, plus `restoreNotes` and `widgetsOff` only when they apply. */
+  function answer(applied: Applied, notes: RestoreNote[]): RestoreResponse {
+    const all = applied.widgetsOff.length > 0 ? [...notes, "widgets_off" as const] : notes;
+    return {
+      ...applied.config,
+      ...(all.length > 0 ? { restoreNotes: all } : {}),
+      ...(applied.widgetsOff.length > 0 ? { widgetsOff: applied.widgetsOff } : {}),
+    };
   }
 
   const invalid = (issues: string[]): ImportErrorResponse => ({
@@ -99,6 +165,7 @@ export function configRoutes(
         version: CONFIG_EXPORT_VERSION,
         exportedAt: new Date().toISOString(),
         config: await store.read(),
+        rice: await collectRiceBundle(riceDir),
       };
       c.header(
         "Content-Disposition",
@@ -111,7 +178,7 @@ export function configRoutes(
       bodyLimit({
         maxSize: IMPORT_MAX_BYTES,
         onError: (c) =>
-          c.json({ error: "import body is larger than 1 MB", code: "payload_too_large" }, 413),
+          c.json({ error: "import body is larger than 16 MB", code: "payload_too_large" }, 413),
       }),
       async (c) => {
         let doc: unknown;
@@ -124,7 +191,13 @@ export function configRoutes(
         if (!result.ok) {
           return c.json(invalid(result.issues), 400);
         }
-        return c.json(await applyReplace(result.config, false));
+        const blocked = await riceBlocked(result.rice);
+        if (blocked.length > 0) return c.json(invalid(blocked), 400);
+        const applied = await applyReplace(result.config, false, null, result.rice ?? null);
+        if (applied === null)
+          return c.json({ error: "import failed", code: "internal_error" }, 500);
+        if (applied.riceWriteFailed) return c.json(riceWriteError, 500);
+        return c.json(answer(applied, []));
       },
     )
     .get("/backup", async (c) => c.json(await backup.status()))
@@ -153,13 +226,17 @@ export function configRoutes(
       // back only when empty or loopback; otherwise this Mac's gateway stays (an import always keeps it).
       const { gateway, refused } = validateRestoredGateway(found.gateway);
       const before = (await store.read()).settings.gateway.baseUrl;
-      const restored = await applyReplace(found.config, true, gateway);
-      if (restored === null) {
+      const blocked = await riceBlocked(found.rice);
+      if (blocked.length > 0) return c.json(invalid(blocked), 400);
+      const applied = await applyReplace(found.config, true, gateway, found.rice);
+      if (applied === null) {
         return c.json(
           { error: "restore is only offered for a fresh config", code: "not_fresh" },
           409,
         );
       }
+      if (applied.riceWriteFailed) return c.json(riceWriteError, 500);
+      const restored = applied.config;
       // Response contract: the restored config, plus `restoreNotes` ONLY when non-empty. A note
       // is a stable code for the web app. `"gateway_not_restored"`: the backup gateway was not empty
       // and not loopback, so this Mac's gateway was kept. `"ai_token_not_restored"`: the restored gateway is
@@ -171,7 +248,8 @@ export function configRoutes(
       if (restored.settings.gateway.baseUrl !== "" && (await aiToken.get()) === null) {
         notes.push("ai_token_not_restored");
       }
-      return c.json(notes.length > 0 ? { ...restored, restoreNotes: notes } : restored);
+      // `"widgets_off"` (added by `answer`): widgets arrived with the backup and start switched off.
+      return c.json(answer(applied, notes));
     })
     .patch("/", async (c) => {
       let body: unknown;

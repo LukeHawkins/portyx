@@ -60,7 +60,7 @@ test("the slot and replaces values come from the contract lists", () => {
     expect(validateManifest({ title: "A", replaces }).replaces).toBe(replaces);
   }
   expect(refused({ title: "A", slot: "top" })).toContain("slot must be one of");
-  expect(refused({ title: "A", replaces: "clock" })).toContain("replaces must be one of");
+  expect(refused({ title: "A", replaces: "calendar" })).toContain("replaces must be one of");
   expect(refused({ title: "A", replaces: 1 })).toContain("replaces must be one of");
 });
 

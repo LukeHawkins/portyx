@@ -313,7 +313,7 @@ test("an /api write over 256 KB is refused with 413, a smaller one passes", asyn
   expect((await post("ok")).status).not.toBe(413);
 });
 
-test("the config import keeps a 1 MB limit, above the 256 KB default", async () => {
+test("the config import keeps a 16 MB limit, above the 256 KB default", async () => {
   const send = (size: number) => {
     const body = JSON.stringify({ pad: "a".repeat(size) });
     return testApp.request("/api/config/import", {
@@ -322,9 +322,10 @@ test("the config import keeps a 1 MB limit, above the 256 KB default", async () 
       body,
     });
   };
-  // 300 KB passes the size check (400 invalid config, not 413); 2 MB is too large.
+  // 300 KB and 2 MB pass the size check (400 invalid config, not 413); above 16 MB is too large.
   expect((await send(300 * 1024)).status).toBe(400);
-  expect((await send(2 * 1024 * 1024)).status).toBe(413);
+  expect((await send(2 * 1024 * 1024)).status).toBe(400);
+  expect((await send(16 * 1024 * 1024 + 1024)).status).toBe(413);
 });
 
 test("the AI proxy keeps a 1 MB limit, above the 256 KB default", async () => {

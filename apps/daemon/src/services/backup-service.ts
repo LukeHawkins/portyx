@@ -9,9 +9,12 @@ import {
   CONFIG_EXPORT_VERSION,
   type ConfigExport,
   type PortyxConfig,
+  type RiceBundle,
 } from "@shared";
 import { type ConfigStore, DATA_DIR_MODE, DATA_FILE_MODE } from "./config-store";
 import { createMutex, type Mutex } from "./mutex";
+import { CONFIG_DOCUMENT_MAX_BYTES, collectRiceBundle, riceDigest } from "./rice-bundle";
+import { defaultRiceDir } from "./theme-service";
 
 /**
  * Backup file names are `config-<UTC timestamp, filename-safe>.json`. The pattern is
@@ -33,7 +36,7 @@ export function backupFileName(at: Date): string {
 /** Result of validating an untrusted document (injected so services never import routes). */
 export type BackupValidator = (
   doc: unknown,
-) => { ok: true; config: PortyxConfig } | { ok: false; issues: string[] };
+) => { ok: true; config: PortyxConfig; rice?: RiceBundle } | { ok: false; issues: string[] };
 
 export interface BackupServiceOptions {
   /** Validates a backup file's document. Required: the route layer owns the rules. */
@@ -46,6 +49,10 @@ export interface BackupServiceOptions {
   keep?: number;
   /** Clock, injectable for tests. */
   now?: () => Date;
+  /** The rice folder a backup reads. Read at call time. Defaults to `PORTYX_RICE_DIR`, else `~/.config/portyx/`. */
+  riceDir?: () => string;
+  /** The least time between two backups that a rice file change causes (ms). Default 60000. */
+  riceMinIntervalMs?: number;
 }
 
 function isObject(v: unknown): v is Record<string, unknown> {
@@ -76,6 +83,8 @@ interface BackupEntry {
   name: string;
   at: number;
   doc: unknown;
+  /** Fingerprint of the file's rice bundle ("" when it holds no rice files). */
+  rice: string;
   /** True when the name holds a real, non-future time: only these count toward the keep limit. */
   counts: boolean;
 }
@@ -86,8 +95,8 @@ function nameTime(name: string): number {
   return m ? Date.parse(`${m[1]}T${m[2]}:${m[3]}:${m[4]}.${m[5]}Z`) : Number.NaN;
 }
 
-/** A backup larger than this is not one of ours (a real config is a few KB). */
-const BACKUP_MAX_BYTES = 1024 * 1024;
+/** A backup larger than this is not one of ours (a real config is a few KB, a rice bundle is capped). */
+const BACKUP_MAX_BYTES = CONFIG_DOCUMENT_MAX_BYTES;
 
 /** A config with no shortcuts and no services: a fresh install, nothing worth restoring. */
 export function isFreshConfig(config: PortyxConfig): boolean {
@@ -97,7 +106,9 @@ export function isFreshConfig(config: PortyxConfig): boolean {
 /**
  * Automatic config backup. After each config write (debounced) it saves a
  * `ConfigExport` to the effective folder, skips the write when the newest backup
- * already holds the same config, and keeps the newest N files. Every failure is
+ * already holds the same config and the same rice files, and keeps the newest N files.
+ * A change of a rice file (`noteRiceChange`) also causes a backup, debounced and never more than
+ * once per `riceMinIntervalMs`. Every failure is
  * recorded in the status and swallowed: a backup can never crash the daemon or
  * block a config write. Constructed inert; `start()` subscribes and runs one check.
  */
@@ -108,8 +119,12 @@ export class BackupService {
   private readonly debounceMs: number;
   private readonly keep: number;
   private readonly now: () => Date;
+  private readonly riceDir: () => string;
+  private readonly riceMinIntervalMs: number;
   private readonly serial: Mutex = createMutex();
   private timer: ReturnType<typeof setTimeout> | null = null;
+  private riceTimer: ReturnType<typeof setTimeout> | null = null;
+  private lastRiceRun = Number.NEGATIVE_INFINITY;
   private unsubscribe: (() => void) | null = null;
   private lastError: string | null = null;
 
@@ -120,6 +135,8 @@ export class BackupService {
     this.debounceMs = options.debounceMs ?? 2_000;
     this.keep = options.keep ?? BACKUP_KEEP;
     this.now = options.now ?? (() => new Date());
+    this.riceDir = options.riceDir ?? defaultRiceDir;
+    this.riceMinIntervalMs = options.riceMinIntervalMs ?? 60_000;
   }
 
   /** Subscribe to config writes and run the start-up check. Idempotent. */
@@ -135,6 +152,25 @@ export class BackupService {
     this.unsubscribe = null;
     if (this.timer) clearTimeout(this.timer);
     this.timer = null;
+    if (this.riceTimer) clearTimeout(this.riceTimer);
+    this.riceTimer = null;
+  }
+
+  /**
+   * A rice file (the theme or a widget file) changed. Back up after the debounce time, and never
+   * sooner than `riceMinIntervalMs` after the last backup that a rice change caused. Changes that
+   * arrive while a backup is waiting join it: the backup reads the files when it runs. Inert until
+   * `start()`.
+   */
+  noteRiceChange(): void {
+    if (!this.unsubscribe || this.riceTimer) return;
+    const wait = Math.max(this.debounceMs, this.lastRiceRun + this.riceMinIntervalMs - Date.now());
+    this.riceTimer = setTimeout(() => {
+      this.riceTimer = null;
+      this.lastRiceRun = Date.now();
+      void this.run();
+    }, wait);
+    this.riceTimer.unref?.();
   }
 
   /** Effective folder: `settings.backupDir`, else the env fallback, else null (off). */
@@ -185,12 +221,16 @@ export class BackupService {
     if (isFreshConfig(config)) return;
     await mkdir(dir, { recursive: true, mode: DATA_DIR_MODE });
 
+    const rice = await collectRiceBundle(this.riceDir());
     const { taken, entries } = await this.scan(dir);
     const newest = entries.at(-1);
     if (newest) {
       const doc = newest.doc;
       const saved = isObject(doc) ? doc.config : undefined;
-      if (isDeepStrictEqual(saved, JSON.parse(JSON.stringify(config)))) {
+      if (
+        isDeepStrictEqual(saved, JSON.parse(JSON.stringify(config))) &&
+        newest.rice === riceDigest(rice)
+      ) {
         this.lastError = null;
         return;
       }
@@ -209,6 +249,7 @@ export class BackupService {
       version: CONFIG_EXPORT_VERSION,
       exportedAt: at.toISOString(),
       config,
+      rice,
     };
     // Temp file in the same folder, then rename: a crash never leaves a truncated backup.
     // The temp name starts with "." and ends ".tmp", so it never matches a backup name.
@@ -227,7 +268,7 @@ export class BackupService {
 
     // Rotate: keep the newest N; never the file just written; only our own names. A file that
     // does not parse or is dated in the future is never deleted and does not count toward N.
-    const all = [...entries.filter((e) => e.counts), { name, at: at.getTime(), doc: null }];
+    const all = [...entries.filter((e) => e.counts), { name, at: at.getTime() }];
     for (const old of all.slice(0, Math.max(0, all.length - this.keep))) {
       if (old.name === name || !isBackupFile(old.name)) continue;
       await unlink(join(dir, old.name)).catch(() => {});
@@ -261,11 +302,18 @@ export class BackupService {
         if (!info.isFile() || info.size > BACKUP_MAX_BYTES) continue;
         const doc: unknown = JSON.parse(await readFile(join(dir, name), "utf8"));
         if (!isObject(doc)) continue;
+        // Keep the fingerprint, not the text: the scan holds every backup in memory at once.
+        const saved = doc.rice;
+        const rice =
+          isObject(saved) && Array.isArray(saved.files)
+            ? riceDigest(saved as unknown as RiceBundle)
+            : "";
+        delete doc.rice;
         const named = nameTime(name);
         let at = named;
         const counts = Number.isFinite(at) && at <= now;
         if (!counts) at = info.mtimeMs <= now ? info.mtimeMs : 0;
-        entries.push({ name, at, doc, counts });
+        entries.push({ name, at, doc, rice, counts });
       } catch {
         // vanished meanwhile, or does not parse: not a backup
       }
@@ -317,7 +365,7 @@ export class BackupService {
   async readRestorable(
     file: string,
   ): Promise<
-    | { ok: true; config: PortyxConfig; gateway: unknown }
+    | { ok: true; config: PortyxConfig; gateway: unknown; rice: RiceBundle | null }
     | { ok: false; reason: "bad_name" | "not_found" | "invalid"; issues: string[] }
   > {
     if (!isBackupFile(file)) return { ok: false, reason: "bad_name", issues: [] };
@@ -335,6 +383,7 @@ export class BackupService {
       ok: true,
       config: result.config,
       gateway: isObject(settings) ? settings.gateway : undefined,
+      rice: result.rice ?? null,
     };
   }
 
