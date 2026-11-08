@@ -392,3 +392,18 @@ test("disabledWidgets is saved, flips enabled in the list and publishes a widget
   await patch({ disabledWidgets: ["b"] });
   expect(events.filter((e) => e.type === "widgets")).toHaveLength(1);
 });
+
+test("with widgets off, the list is empty with disabledBy, and a frame is a 404", async () => {
+  await widget("crypto");
+  const url = await frameUrl();
+  expect(url).toContain("/widgets/crypto/frame");
+  widgets = new WidgetStore({ dir: rice, off: true });
+  app = build();
+  expect(await list()).toEqual({
+    dir: join(rice, "widgets"),
+    widgets: [],
+    disabledBy: "PORTYX_WIDGETS",
+  });
+  expect((await app.request(url)).status).toBe(404);
+  expect((await app.request("/widgets/crypto/frame")).status).toBe(404);
+});

@@ -266,3 +266,10 @@ test("a click right after a finished save builds on that save, not on the list o
     globalThis.fetch = ok;
   }
 });
+
+test("when widgets are off on this Mac, one line shows and there are no switches", () => {
+  setup({ dir: "/x/widgets", widgets: [], disabledBy: "PORTYX_WIDGETS" });
+  expect(screen.getByText("Widgets are turned off on this Mac (PORTYX_WIDGETS=off).")).toBeTruthy();
+  expect(screen.queryAllByRole("button")).toHaveLength(0);
+  expect(screen.queryByText("No widgets yet.")).toBeNull();
+});

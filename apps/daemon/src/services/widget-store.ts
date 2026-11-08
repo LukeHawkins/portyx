@@ -47,6 +47,11 @@ export interface WidgetStoreOptions {
    * that reason as its `error`. Without it, the store does not check.
    */
   runtime?: RuntimeLoader;
+  /**
+   * Widgets are turned off: nothing is scanned, compiled, watched or served. Default: read
+   * `PORTYX_WIDGETS` (see `widgetsOff`).
+   */
+  off?: boolean;
 }
 
 /** One scanned widget folder, before the on/off state is added. */
@@ -58,6 +63,12 @@ export interface ScannedWidget {
   error: string | null;
   /** The content hash that keys the compile cache; set for a success and for a compile error. */
   cacheKey: string | null;
+}
+
+/** True when `PORTYX_WIDGETS` is `off`, `0` or `false` (case-insensitive): no widget loads. */
+export function widgetsOff(env: Record<string, string | undefined> = process.env): boolean {
+  const value = env.PORTYX_WIDGETS?.trim().toLowerCase();
+  return value === "off" || value === "0" || value === "false";
 }
 
 /** The error of a folder whose name is not a valid widget id. */
@@ -142,6 +153,7 @@ export class WidgetStore implements WidgetLookup {
   private readonly watchRetryMs: number;
   private readonly readDisabled: () => readonly string[] | Promise<readonly string[]>;
   private readonly runtime: RuntimeLoader | undefined;
+  private readonly off: boolean;
   private runtimeProblem: string | null = null;
   private readonly outer: DirWatch;
   private inner: FSWatcher | null = null;
@@ -172,6 +184,7 @@ export class WidgetStore implements WidgetLookup {
     this.watchRetryMs = options.watchRetryMs ?? WIDGET_WATCH_RETRY_MS;
     this.readDisabled = options.disabled ?? (() => []);
     this.runtime = options.runtime;
+    this.off = options.off ?? widgetsOff();
     this.outer = new DirWatch(this.rice, [WIDGETS_DIR], () => this.schedule(null));
   }
 
@@ -187,6 +200,7 @@ export class WidgetStore implements WidgetLookup {
 
   /** Load once, then watch. Idempotent. */
   start(): void {
+    if (this.off) return;
     this.running = true;
     this.outer.start();
     void this.reload().catch(() => {});
@@ -208,6 +222,7 @@ export class WidgetStore implements WidgetLookup {
 
   /** The current list, loading it first if nothing has loaded it yet. */
   async response(): Promise<WidgetsResponse> {
+    if (this.off) return this.build();
     if (!this.loaded) await this.reload();
     await this.checkRuntime();
     return this.build();
@@ -218,6 +233,7 @@ export class WidgetStore implements WidgetLookup {
    * switched off or did not compile.
    */
   async frame(id: string): Promise<{ js: string; hash: string; title: string } | undefined> {
+    if (this.off) return undefined;
     if (!this.loaded) await this.reload();
     const found = this.scanned.find((widget) => widget.id === id);
     if (!found || this.disabled.has(id)) return undefined;
@@ -234,6 +250,7 @@ export class WidgetStore implements WidgetLookup {
 
   /** One widget's manifest and on/off state (the fetch proxy reads this). Sync: reads the last scan. */
   get(id: string): { manifest: WidgetManifest | null; enabled: boolean } | undefined {
+    if (this.off) return undefined;
     const found = this.scanned.find((widget) => widget.id === id);
     if (!found) return undefined;
     return { manifest: found.manifest, enabled: !this.disabled.has(id) };
@@ -246,6 +263,7 @@ export class WidgetStore implements WidgetLookup {
    */
   reload(changed?: ReadonlySet<string>): Promise<void> {
     return this.lock(async () => {
+      if (this.off) return;
       await this.armInner();
       await this.loadDisabled();
       await this.checkRuntime();
@@ -267,6 +285,7 @@ export class WidgetStore implements WidgetLookup {
   /** Read `disabledWidgets` again (after a settings change); notify when an `enabled` flag changed. */
   refreshEnabled(): Promise<void> {
     return this.lock(async () => {
+      if (this.off) return;
       await this.loadDisabled();
       this.finish();
     });
@@ -291,6 +310,7 @@ export class WidgetStore implements WidgetLookup {
   }
 
   private build(): WidgetsResponse {
+    if (this.off) return { dir: this.widgetsDir, widgets: [], disabledBy: "PORTYX_WIDGETS" };
     // Two enabled widgets for one built-in tile: the first listed takes the place (the dashboard
     // does the same), and the second gets an error. It still shows in its slot.
     const replacedBy = new Map<string, string>();

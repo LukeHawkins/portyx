@@ -221,6 +221,11 @@ export interface WidgetsResponse {
   /** Absolute path of `<rice>/widgets`, so the UI and the guides can name it. */
   dir: string;
   widgets: WidgetInfo[];
+  /**
+   * Set when widgets are turned off for this daemon by an environment variable (managed Macs).
+   * Then `widgets` is empty and no widget loads or runs.
+   */
+  disabledBy?: "PORTYX_WIDGETS";
 }
 
 /**

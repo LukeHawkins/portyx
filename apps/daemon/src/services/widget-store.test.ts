@@ -6,7 +6,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { WIDGETS_MAX, type WidgetsResponse } from "@shared";
 import type { CompileCacheEntry } from "./widget-compiler";
-import { scanWidgets, WIDGET_DEBOUNCE_MS, WIDGET_MAX_WAIT_MS, WidgetStore } from "./widget-store";
+import {
+  scanWidgets,
+  WIDGET_DEBOUNCE_MS,
+  WIDGET_MAX_WAIT_MS,
+  WidgetStore,
+  widgetsOff,
+} from "./widget-store";
 
 let root: string;
 let rice: string;
@@ -456,4 +462,46 @@ test("a reload reads a small file into a small buffer, not into 256 KiB of zeros
   expect(unsafe.mock.calls.every(([size]) => (size as number) < 10_000)).toBe(true);
   zeroed.mockRestore();
   unsafe.mockRestore();
+});
+
+test("widgetsOff accepts off, 0 and false in any case, and nothing else", () => {
+  for (const value of ["off", "OFF", "Off", "0", "false", "FALSE", " off "]) {
+    expect(widgetsOff({ PORTYX_WIDGETS: value })).toBe(true);
+  }
+  for (const value of [undefined, "", "on", "1", "true", "no"]) {
+    expect(widgetsOff({ PORTYX_WIDGETS: value })).toBe(false);
+  }
+});
+
+test("with widgets off, the store lists nothing, serves no frame, and starts no watcher", async () => {
+  await widget("crypto");
+  const watchFn = (() => {
+    throw new Error("a watcher must not start");
+  }) as unknown as typeof import("node:fs").watch;
+  store = new WidgetStore({ dir: rice, off: true, watchFn });
+  const outerStart = spyOn((store as unknown as { outer: { start(): void } }).outer, "start");
+  store.start();
+  expect(outerStart).not.toHaveBeenCalled();
+  await store.reload();
+  expect(await store.response()).toEqual({
+    dir: join(rice, "widgets"),
+    widgets: [],
+    disabledBy: "PORTYX_WIDGETS",
+  });
+  expect(await store.frame("crypto")).toBeUndefined();
+  expect(store.get("crypto")).toBeUndefined();
+});
+
+test("the store reads PORTYX_WIDGETS when `off` is not given", async () => {
+  await widget("crypto");
+  const before = process.env.PORTYX_WIDGETS;
+  process.env.PORTYX_WIDGETS = "OFF";
+  try {
+    store = new WidgetStore({ dir: rice });
+  } finally {
+    if (before === undefined) delete process.env.PORTYX_WIDGETS;
+    else process.env.PORTYX_WIDGETS = before;
+  }
+  expect((await store.response()).disabledBy).toBe("PORTYX_WIDGETS");
+  expect((await store.response()).widgets).toEqual([]);
 });

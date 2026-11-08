@@ -33,7 +33,7 @@ test("a healthy install passes every check with exit code 0", async () => {
       },
     }),
   );
-  expect(checks.map((check) => check.status)).toEqual(["ok", "ok", "ok", "ok", "ok"]);
+  expect(checks.map((check) => check.status)).toEqual(["ok", "ok", "ok", "ok", "ok", "ok"]);
   expect(byName(checks, "data folder")?.detail).toContain("config.json present");
   expect(byName(checks, "rice folder")?.detail).toContain("theme.css present");
   expect(byName(checks, "Safari")?.detail).toBe("homepage: http://localhost:5050");
@@ -136,4 +136,14 @@ test("Safari warns, never ok, when the preference is another URL, unset or unrea
     deps({ spawn: async () => Promise.reject(new Error("sandbox")) }),
   );
   expect(byName(thrown, "Safari")?.detail).toContain("could not check");
+});
+
+test("doctor lists the widgets state: on by default, off with PORTYX_WIDGETS", async () => {
+  const on = await runDoctor(5050, deps({}));
+  expect(byName(on, "widgets")).toMatchObject({ status: "ok", detail: "on" });
+  for (const value of ["off", "0", "FALSE"]) {
+    const off = await runDoctor(5050, deps({ env: { PORTYX_WIDGETS: value } }));
+    expect(byName(off, "widgets")?.detail).toContain("off on this Mac (PORTYX_WIDGETS=off)");
+    expect(byName(off, "widgets")?.status).toBe("ok");
+  }
 });

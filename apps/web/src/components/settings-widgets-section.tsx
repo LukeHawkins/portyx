@@ -82,6 +82,17 @@ export function SettingsWidgetsSection() {
     });
   }
 
+  if (widgets.data?.disabledBy) {
+    return (
+      <div id={WIDGETS_SECTION_DOM_ID}>
+        <SectionLabel>Widgets</SectionLabel>
+        <p className="px-1 text-foreground/80 text-sm">
+          Widgets are turned off on this Mac ({widgets.data.disabledBy}=off).
+        </p>
+      </div>
+    );
+  }
+
   return (
     <div id={WIDGETS_SECTION_DOM_ID}>
       <SectionLabel>Widgets</SectionLabel>

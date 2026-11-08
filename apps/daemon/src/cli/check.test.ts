@@ -97,3 +97,10 @@ test("JSX key props and plain words do not raise a secret warning", async () => 
   expect(await runCheck([], rice)).toBe(0);
   expect(out).toEqual(["ok      list"]);
 });
+
+test("with widgets off, check says so and exits 0 even with a broken widget", async () => {
+  await widget("bad", `import _ from "lodash";\nexport default () => <div>{_.x}</div>;`);
+  expect(await runCheck([], rice, { PORTYX_WIDGETS: "off" })).toBe(0);
+  expect(out).toHaveLength(1);
+  expect(out[0]).toContain("widgets are off on this Mac (PORTYX_WIDGETS=off)");
+});

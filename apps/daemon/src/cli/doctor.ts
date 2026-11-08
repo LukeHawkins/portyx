@@ -2,6 +2,7 @@ import { stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { THEME_FILE } from "@shared";
+import { widgetsOff } from "../services/widget-store";
 
 /**
  * `portyx doctor`: read-only checks of an install. It never writes a file and never
@@ -125,6 +126,17 @@ export async function runDoctor(port: number, deps: DoctorDeps): Promise<Check[]
       detail: `${rice} (${hasTheme ? `${THEME_FILE} present` : `no ${THEME_FILE}`})`,
     });
   }
+
+  checks.push(
+    widgetsOff(deps.env)
+      ? {
+          name: "widgets",
+          status: "ok",
+          detail: "off on this Mac (PORTYX_WIDGETS=off)",
+          hint: "unset PORTYX_WIDGETS and restart portyx to turn widgets on",
+        }
+      : { name: "widgets", status: "ok", detail: "on" },
+  );
 
   const portState = await deps.probePort(port);
   if (portState === "portyx") {

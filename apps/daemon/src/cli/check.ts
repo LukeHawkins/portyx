@@ -2,7 +2,7 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { WIDGET_ENTRY, WIDGETS_DIR } from "@shared";
 import { defaultRiceDir } from "../services/theme-service";
-import { scanWidgets } from "../services/widget-store";
+import { scanWidgets, widgetsOff } from "../services/widget-store";
 
 /**
  * Text in a tile that looks like a secret. Each rule is one linear pattern. JSX `key={...}` and
@@ -39,7 +39,12 @@ export function secretHints(source: string): string[] {
 export async function runCheck(
   _args: string[],
   riceDir: string = defaultRiceDir(),
+  env: Record<string, string | undefined> = process.env,
 ): Promise<number> {
+  if (widgetsOff(env)) {
+    console.log("widgets are off on this Mac (PORTYX_WIDGETS=off): nothing to check");
+    return 0;
+  }
   const widgets = await scanWidgets(riceDir);
   const lines: string[] = [];
   let failed = 0;
