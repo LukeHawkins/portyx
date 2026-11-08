@@ -76,7 +76,12 @@ export interface RestoreRequest {
  * - `gateway_not_restored`: the backup named a gateway that is not empty and not on this Mac
  *   (loopback). A file must never repoint the AI token, so this Mac's gateway was kept.
  */
-export type RestoreNote = "ai_token_not_restored" | "gateway_not_restored" | "widgets_off";
+export type RestoreNote =
+  | "ai_token_not_restored"
+  | "gateway_not_restored"
+  | "widgets_off"
+  | "rice_files_replaced"
+  | "theme_incoming";
 
 /**
  * 200 body from `POST /api/config/restore`: the restored config, plus `restoreNotes` only
@@ -90,6 +95,19 @@ export type RestoreResponse = PortyxConfig & {
    * Present only when at least one widget arrived (`restoreNotes` then holds `widgets_off`).
    */
   widgetsOff?: string[];
+  /**
+   * Local rice files that the bundle replaced (relative paths). The daemon keeps a copy of each
+   * in `replacedDir` before it writes (note `rice_files_replaced`). Absent when nothing was replaced.
+   */
+  replacedFiles?: string[];
+  /** Absolute path of the folder that holds the copies of `replacedFiles`. */
+  replacedDir?: string;
+  /**
+   * True when the bundle carried a theme.css. It is held as an incoming theme and is not active
+   * until the user accepts it (note `theme_incoming`), because a theme could disguise the
+   * dashboard, for example the widget switches.
+   */
+  themeIncoming?: boolean;
 };
 
 /** `POST /api/config/import` 200 body: the same shape as a restore answer. */

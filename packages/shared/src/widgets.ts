@@ -117,7 +117,8 @@ export type WidgetFetchErrorCode =
   | "bad_url"
   | "host_not_allowed"
   | "upstream_failed"
-  | "too_large";
+  | "too_large"
+  | "rate_limited";
 
 /** Options for the kit's `useFetchJson` hook. */
 export interface FetchJsonOptions {

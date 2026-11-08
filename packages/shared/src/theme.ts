@@ -22,4 +22,13 @@ export interface ThemeState {
   version: string | null;
   /** Why the file was not loaded (too large, unreadable), or null. */
   error: string | null;
+  /**
+   * True when an imported or restored theme waits for the user (THEME_INCOMING_FILE). It is not
+   * active. `POST /api/theme/incoming/accept` makes it the theme (the current one is kept as a
+   * copy); `POST /api/theme/incoming/discard` deletes it.
+   */
+  incoming?: boolean;
 }
+
+/** The held theme from an import or restore, in the rice folder, until the user accepts it. */
+export const THEME_INCOMING_FILE = "theme.incoming.css";

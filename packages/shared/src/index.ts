@@ -94,7 +94,7 @@ export type {
   WeatherState,
 } from "./weather";
 export { AI_PROXY_PREFIX, type AiStatus, type AiTokenUpdate } from "./ai";
-export { THEME_FILE, THEME_MAX_BYTES, type ThemeState } from "./theme";
+export { THEME_FILE, THEME_INCOMING_FILE, THEME_MAX_BYTES, type ThemeState } from "./theme";
 export {
   type FetchJsonOptions,
   type FetchJsonResult,
