@@ -87,7 +87,9 @@ export function realUpdateDeps(): UpdateDeps {
     interactive: Boolean(process.stdin.isTTY && process.stdout.isTTY),
     confirm: (question) => /^y(es)?$/i.test((prompt(`${question} [y/N]`) ?? "").trim()),
     run: async (command) => {
-      const child = Bun.spawn(resolveBrewCommand(command), { stdio: ["inherit", "inherit", "inherit"] });
+      const child = Bun.spawn(resolveBrewCommand(command), {
+        stdio: ["inherit", "inherit", "inherit"],
+      });
       return await child.exited;
     },
     print: (line) => console.log(line),

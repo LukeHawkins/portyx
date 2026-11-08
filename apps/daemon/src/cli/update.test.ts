@@ -1,5 +1,11 @@
 import { expect, test } from "bun:test";
-import { isHomebrewInstall, resolveBrewCommand, runUpdate, UPDATE_COMMANDS, type UpdateDeps } from "./update";
+import {
+  isHomebrewInstall,
+  resolveBrewCommand,
+  runUpdate,
+  UPDATE_COMMANDS,
+  type UpdateDeps,
+} from "./update";
 
 const BREW_PATH = "/opt/homebrew/Cellar/portyx/1.0.0/bin/portyx";
 
