@@ -24,7 +24,7 @@ import {
 import { cn } from "@web/lib/utils";
 import { useUiStore } from "@web/store/ui";
 import { useWidgetPlacement } from "@web/widgets/placement";
-import { WidgetTile } from "@web/widgets/widget-tile";
+import { WidgetFace, WidgetTile } from "@web/widgets/widget-tile";
 import { type CSSProperties, memo, type ReactNode } from "react";
 
 // Cascade order. Each tile's entrance fires when its *own* query settles (see
@@ -131,6 +131,9 @@ export function Dashboard({ onSettingsOpen }: { onSettingsOpen: () => void }) {
       builtIn
     );
   };
+  // A widget that replaces the clock takes only the face. The card keeps the search bar and the
+  // controls strip (Settings), so a widget never locks the user out. The sweep belongs to the face.
+  const clockWidget = placement.replaced.clock;
   // Widgets that join the end of a column.
   let added = 0;
   const columnTiles = (widgets: WidgetInfo[], slot: WidgetSlot): ReactNode[] =>
@@ -195,12 +198,28 @@ export function Dashboard({ onSettingsOpen }: { onSettingsOpen: () => void }) {
         )}
 
         <TileBoundary className="tile-clock" queryKey={["config"]} queryFn={fetchConfig}>
-          <GlassCard {...tile(CLOCK, "tile-clock relative flex flex-col gap-6 p-8")}>
-            <MemoClockSweep />
+          <GlassCard
+            {...tile(
+              CLOCK,
+              clockWidget
+                ? cn(
+                    "tile-clock tile-widget",
+                    `tile-widget-${clockWidget.id}`,
+                    "relative flex flex-col gap-6 p-8",
+                  )
+                : "tile-clock relative flex flex-col gap-6 p-8",
+            )}
+            data-widget-replaces={clockWidget ? "clock" : undefined}
+          >
+            {!clockWidget && <MemoClockSweep />}
             <div className="controls-strip absolute top-4 right-4 z-10">
               <ControlsStrip onSettingsOpen={onSettingsOpen} />
             </div>
-            <MemoClockTile />
+            {clockWidget ? (
+              <WidgetFace key={clockWidget.id} widget={clockWidget} />
+            ) : (
+              <MemoClockTile />
+            )}
             <SearchBar />
           </GlassCard>
         </TileBoundary>

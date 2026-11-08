@@ -109,6 +109,32 @@ test("a good import stores the returned config", async () => {
   await waitFor(() => expect(queryClient.getQueryData<PortyxConfig>(["config"])).toEqual(next));
 });
 
+test("an import that brings widgets says they are off and offers Settings > Widgets", async () => {
+  const next = { ...config, restoreNotes: ["widgets_off"], widgetsOff: ["a", "b"] };
+  importResponse = () => Response.json(next);
+  const queryClient = mount();
+  chooseFile("{}");
+  fireEvent.click(await screen.findByText("Replace everything"));
+  await screen.findByText(
+    "2 widgets came with this setup. They are code, so they are off until you turn them on in Settings > Widgets.",
+  );
+  expect(screen.getByRole("button", { name: "Open Widgets" })).toBeTruthy();
+  // The cached config holds no import-only fields.
+  const cached = queryClient.getQueryData<Record<string, unknown>>(["config"]);
+  expect(cached && "widgetsOff" in cached).toBe(false);
+  expect(cached && "restoreNotes" in cached).toBe(false);
+});
+
+test("an import with no widgets shows no widgets note", async () => {
+  importResponse = () => Response.json(config);
+  mount();
+  chooseFile("{}");
+  fireEvent.click(await screen.findByText("Replace everything"));
+  await screen.findByText("Config imported");
+  expect(screen.queryByText(/came with this setup/)).toBeNull();
+  expect(screen.queryByRole("button", { name: "Open Widgets" })).toBeNull();
+});
+
 test("backupStatusText covers off, error and a healthy backup", () => {
   expect(backupStatusText(off)).toBe("Backup is off");
   expect(backupStatusText({ ...off, dir: "/b", error: "disk full" })).toBe(

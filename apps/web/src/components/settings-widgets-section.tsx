@@ -19,6 +19,14 @@ function Hint() {
  * (saved to `settings.disabledWidgets` through PATCH /api/config), its id, and the error line when
  * it cannot load. Also the widgets folder path and how to make a widget.
  */
+/** The DOM id of the Widgets section, so a note can scroll Settings to it. */
+export const WIDGETS_SECTION_DOM_ID = "settings-widgets";
+
+/** Scroll the open Settings dialog to the Widgets section. A no-op when it is not on screen. */
+export function scrollToWidgetsSection(): void {
+  document.getElementById(WIDGETS_SECTION_DOM_ID)?.scrollIntoView?.({ block: "start" });
+}
+
 export function SettingsWidgetsSection() {
   const queryClient = useQueryClient();
   const widgets = useQuery({ queryKey: ["widgets"], queryFn: fetchWidgets });
@@ -41,7 +49,7 @@ export function SettingsWidgetsSection() {
   }
 
   return (
-    <div>
+    <div id={WIDGETS_SECTION_DOM_ID}>
       <SectionLabel>Widgets</SectionLabel>
       {list.length === 0 ? (
         <>

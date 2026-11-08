@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import type { WidgetInfo, WidgetManifest } from "@shared";
-import { placeWidgets } from "@web/widgets/placement";
+import { placeWidgets, REPLACED_TILE_CLASS } from "@web/widgets/placement";
 
 function widget(
   id: string,
@@ -64,4 +64,16 @@ test("a widget with no valid manifest joins the right column to show its error",
     widget("broken", null, { moduleUrl: null, error: "widget.json is missing." }),
   ]);
   expect(ids(p.right)).toEqual(["broken"]);
+});
+
+test("a widget with replaces clock takes the clock face and joins no column", () => {
+  const p = placeWidgets([widget("face", { replaces: "clock" })]);
+  expect(p.replaced.clock?.id).toBe("face");
+  expect(p.left).toEqual([]);
+  expect(p.centre).toEqual([]);
+  expect(p.right).toEqual([]);
+});
+
+test("the clock replacement keeps the clock card's tile class", () => {
+  expect(REPLACED_TILE_CLASS.clock).toBe("tile-clock");
 });

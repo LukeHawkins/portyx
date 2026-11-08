@@ -1,5 +1,6 @@
 import type { PortyxConfig, RestoreResponse } from "@shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { OPEN_SETTINGS_EVENT } from "@web/components/tiles/weather-tile";
 import { focusRing } from "@web/components/ui/settings-primitives";
 import { fetchBackupStatus, ImportError, restoreConfig } from "@web/lib/api";
 import { useState } from "react";
@@ -18,6 +19,19 @@ function readDismissed(): string | null {
 /** Cache key for the notes to show after a restore (set by `useRestoreBackup`). */
 const RESTORE_NOTES_KEY = ["restore-notes"];
 
+/** The ending every widgets-off note shares, so the notice can tell it from other notes. */
+const WIDGETS_OFF_END = "Settings > Widgets.";
+
+/** The note for widgets that came with an import or a restore. They start off, as they are code. */
+export function widgetsOffNote(count: number): string {
+  return count === 1
+    ? `1 widget came with this setup. It is code, so it is off until you turn it on in ${WIDGETS_OFF_END}`
+    : `${count} widgets came with this setup. They are code, so they are off until you turn them on in ${WIDGETS_OFF_END}`;
+}
+
+/** The Settings section id that `OPEN_SETTINGS_EVENT` can open at (`detail: { section }`). */
+export const WIDGETS_SECTION = "widgets";
+
 /**
  * What a restore cannot bring back, as plain sentences. The daemon sends the
  * `ai_token_not_restored` note when the AI token was left out. An image background with no
@@ -33,6 +47,7 @@ export function restoreNotes(config: RestoreResponse): string[] {
       "Set your AI gateway again in Settings: a backup restores only a gateway on this Mac",
     );
   }
+  if (config.widgetsOff?.length) notes.push(widgetsOffNote(config.widgetsOff.length));
   const settings = config.settings;
   if (settings?.background?.mode === "image" && !settings.wallpapersDir) {
     notes.push("Pick your image folder again in Settings > Background");
@@ -46,10 +61,10 @@ export function useRestoreBackup() {
   return useMutation({
     mutationFn: (file: string) => restoreConfig(file),
     onSuccess: (response) => {
-      const { restoreNotes: _notes, ...config } = response;
+      const { restoreNotes: _notes, widgetsOff: _widgetsOff, ...config } = response;
       queryClient.setQueryData<string[]>(RESTORE_NOTES_KEY, restoreNotes(response));
       queryClient.setQueryData<PortyxConfig>(["config"], config);
-      for (const key of ["shortcuts", "services", "backup-status"]) {
+      for (const key of ["shortcuts", "services", "backup-status", "widgets"]) {
         void queryClient.invalidateQueries({ queryKey: [key] });
       }
     },
@@ -85,7 +100,21 @@ export function RestoreNotice() {
             {n}
           </p>
         ))}
-        <div className="flex justify-end">
+        <div className="flex justify-end gap-2">
+          {notes.data.some((n) => n.endsWith(WIDGETS_OFF_END)) && (
+            <button
+              type="button"
+              onClick={() => {
+                window.dispatchEvent(
+                  new CustomEvent(OPEN_SETTINGS_EVENT, { detail: { section: WIDGETS_SECTION } }),
+                );
+                setNotesClosed(true);
+              }}
+              className={`rounded-lg border border-border bg-foreground/[0.04] px-3 py-1.5 text-foreground text-sm transition-colors hover:bg-foreground/[0.08] ${focusRing}`}
+            >
+              Open Widgets
+            </button>
+          )}
           <button
             type="button"
             onClick={() => setNotesClosed(true)}

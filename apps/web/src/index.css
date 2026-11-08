@@ -237,7 +237,8 @@
 /* --- User widget tiles (apps/web/src/widgets) ----------------------------
    A widget tile is a glass card with the classes `tile-widget tile-widget-<id>`. One that replaces
    a built-in tile also carries that tile's class (`tile-todo`, …) and `data-widget-replaces`, so it
-   keeps the built-in tile's grid cell and its order below. One that joins a column has
+   keeps the built-in tile's grid cell and its order below. A widget that replaces "clock" swaps only
+   the face (greeting, time, date): the card, its search bar and its controls strip stay. One that joins a column has
    `data-widget-slot="left|centre|right"` and is appended to that column (an implicit auto row).
    On a wide window an added widget is at most the smaller of 24rem and 35% of the window height,
    and its body scrolls. A theme can override `max-height`, `grid-column` and `grid-row`. */

@@ -5,6 +5,7 @@ import type {
   ChooseFolderResponse,
   HealthResponse,
   ImportErrorResponse,
+  ImportResponse,
   NowPlayingCommand,
   NowPlayingState,
   PortyxConfig,
@@ -317,7 +318,7 @@ async function throwImportError(res: Response, fallback: string): Promise<never>
 export const CONFIG_EXPORT_URL = "/api/config/export";
 
 /** Replace the whole config with the contents of an export file. Rejects with `ImportError` on 400. */
-export async function importConfig(file: File): Promise<PortyxConfig> {
+export async function importConfig(file: File): Promise<ImportResponse> {
   let body: unknown;
   try {
     body = JSON.parse(await file.text());
@@ -330,7 +331,7 @@ export async function importConfig(file: File): Promise<PortyxConfig> {
     body: JSON.stringify(body),
   });
   if (!res.ok) return throwImportError(res, "Import failed");
-  return (await res.json()) as PortyxConfig;
+  return (await res.json()) as ImportResponse;
 }
 
 /** Fetch the automatic backup status. */

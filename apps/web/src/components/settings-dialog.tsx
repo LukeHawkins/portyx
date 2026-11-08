@@ -1,12 +1,15 @@
 import type { AccentColor, PortyxConfig } from "@shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { BackgroundSection } from "@web/components/settings-background-section";
 import { AiBackendSection } from "@web/components/settings-ai-section";
+import { BackgroundSection } from "@web/components/settings-background-section";
 import { SettingsBackupSection } from "@web/components/settings-backup-section";
 import { KeyboardSection } from "@web/components/settings-keyboard-section";
 import { SettingsLocationSection } from "@web/components/settings-location-section";
 import { SettingsSearchSection } from "@web/components/settings-search-section";
-import { SettingsWidgetsSection } from "@web/components/settings-widgets-section";
+import {
+  SettingsWidgetsSection,
+  scrollToWidgetsSection,
+} from "@web/components/settings-widgets-section";
 import { ModalDialog } from "@web/components/ui/modal-dialog";
 import { canSave, SaveButton } from "@web/components/ui/save-button";
 import { focusRing, inputCls, SectionLabel } from "@web/components/ui/settings-primitives";
@@ -14,7 +17,7 @@ import { ToggleRow } from "@web/components/ui/toggle-row";
 import { fetchConfig, patchConfig } from "@web/lib/api";
 import { useUiStore } from "@web/store/ui";
 import { Check, ChevronDown, X } from "lucide-react";
-import { type FormEvent, useId, useState } from "react";
+import { type FormEvent, useEffect, useId, useState } from "react";
 
 /** Validation text under a field; shown only once the user changed something and the value is invalid. */
 function FieldProblem({ id, text }: { id: string; text: string | null }) {
@@ -391,7 +394,17 @@ function AccentColorSection({
  * PATCH /api/config and propagate to every open tab over SSE (DESIGN.md §8).
  * Services and shortcuts are managed directly in their tiles.
  */
-export function SettingsDialog({ onClose }: { onClose: () => void }) {
+export function SettingsDialog({
+  onClose,
+  section,
+}: {
+  onClose: () => void;
+  /** Open scrolled to this section. Only "widgets" is known. */
+  section?: string;
+}) {
+  useEffect(() => {
+    if (section === "widgets") scrollToWidgetsSection();
+  }, [section]);
   const config = useQuery({ queryKey: ["config"], queryFn: fetchConfig });
   const queryClient = useQueryClient();
   const mutation = useMutation({

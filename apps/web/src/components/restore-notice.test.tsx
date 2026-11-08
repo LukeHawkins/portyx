@@ -2,7 +2,8 @@ import { afterAll, afterEach, beforeAll, beforeEach, expect, mock, test } from "
 import type { BackupStatus } from "@shared";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { RESTORE_DISMISSED_KEY, RestoreNotice } from "./restore-notice";
+import { RESTORE_DISMISSED_KEY, RestoreNotice, restoreNotes } from "./restore-notice";
+import { OPEN_SETTINGS_EVENT } from "./tiles/weather-tile";
 
 afterEach(cleanup);
 
@@ -46,6 +47,7 @@ function mount() {
       <RestoreNotice />
     </QueryClientProvider>,
   );
+  return queryClient;
 }
 
 test("shows the offer when restore is set", async () => {
@@ -166,4 +168,81 @@ test("a plain restore leaves no follow-up notes", async () => {
   await waitFor(() => expect(restoreBody).toBeDefined());
   await new Promise((r) => setTimeout(r, 50));
   expect(screen.queryByText("OK")).toBeNull();
+});
+
+const widgetsNote = (n: number) =>
+  `${n} widgets came with this setup. They are code, so they are off until you turn them on in Settings > Widgets.`;
+
+test("after a restore with widgets, the notice says they are off and offers Settings > Widgets", async () => {
+  restoreResponse = {
+    services: [],
+    shortcuts: [],
+    settings: {},
+    restoreNotes: ["widgets_off"],
+    widgetsOff: ["clock-face", "news"],
+  };
+  mount();
+  fireEvent.click(await screen.findByText("Restore"));
+  expect(await screen.findByText(widgetsNote(2))).toBeTruthy();
+  const opened: unknown[] = [];
+  const onOpen = (e: Event) => opened.push((e as CustomEvent).detail);
+  window.addEventListener(OPEN_SETTINGS_EVENT, onOpen);
+  fireEvent.click(screen.getByRole("button", { name: "Open Widgets" }));
+  window.removeEventListener(OPEN_SETTINGS_EVENT, onOpen);
+  expect(opened).toEqual([{ section: "widgets" }]);
+});
+
+test("one widget gets the singular sentence", async () => {
+  restoreResponse = { services: [], shortcuts: [], settings: {}, widgetsOff: ["news"] };
+  mount();
+  fireEvent.click(await screen.findByText("Restore"));
+  expect(
+    await screen.findByText(
+      "1 widget came with this setup. It is code, so it is off until you turn it on in Settings > Widgets.",
+    ),
+  ).toBeTruthy();
+});
+
+test("restoreNotes adds the widgets note only when widgetsOff is not empty", () => {
+  expect(restoreNotes({ services: [], shortcuts: [], settings: {} } as never)).toEqual([]);
+  expect(
+    restoreNotes({ services: [], shortcuts: [], settings: {}, widgetsOff: [] } as never),
+  ).toEqual([]);
+  expect(
+    restoreNotes({
+      services: [],
+      shortcuts: [],
+      settings: {},
+      widgetsOff: ["a", "b", "c"],
+    } as never),
+  ).toEqual([widgetsNote(3)]);
+});
+
+test("a restore with no widgets shows no Open Widgets button", async () => {
+  restoreResponse = {
+    services: [],
+    shortcuts: [],
+    settings: {},
+    restoreNotes: ["gateway_not_restored"],
+  };
+  mount();
+  fireEvent.click(await screen.findByText("Restore"));
+  await screen.findByText(/Set your AI gateway again/);
+  expect(screen.queryByRole("button", { name: "Open Widgets" })).toBeNull();
+});
+
+test("a restore keeps the import-only fields out of the cached config", async () => {
+  restoreResponse = {
+    services: [],
+    shortcuts: [],
+    settings: {},
+    restoreNotes: ["widgets_off"],
+    widgetsOff: ["news"],
+  };
+  const queryClient = mount();
+  fireEvent.click(await screen.findByText("Restore"));
+  await screen.findByText(/came with this setup/);
+  const cached = queryClient.getQueryData<Record<string, unknown>>(["config"]);
+  expect(cached && "widgetsOff" in cached).toBe(false);
+  expect(cached && "restoreNotes" in cached).toBe(false);
 });

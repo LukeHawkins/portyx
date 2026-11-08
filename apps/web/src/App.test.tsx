@@ -1,6 +1,6 @@
 import { afterEach, expect, mock, test } from "bun:test";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import { OPEN_SETTINGS_EVENT } from "@web/components/tiles/weather-tile";
 import { App, currentModals, ModalBoundary, rebuildLazy } from "./App";
 
@@ -85,4 +85,30 @@ test("the weather tile's open-settings event opens the Settings dialog", async (
   );
   window.dispatchEvent(new CustomEvent(OPEN_SETTINGS_EVENT));
   expect(await screen.findByRole("dialog", { name: "Settings", hidden: true })).toBeTruthy();
+});
+
+test("the open-settings event can name the Widgets section and Settings scrolls to it", async () => {
+  const scrolled: string[] = [];
+  const proto = Element.prototype as unknown as { scrollIntoView?: () => void };
+  const prev = proto.scrollIntoView;
+  Object.defineProperty(Element.prototype, "scrollIntoView", {
+    configurable: true,
+    value(this: Element) {
+      scrolled.push(this.id);
+    },
+  });
+  try {
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={queryClient}>
+        <App />
+      </QueryClientProvider>,
+    );
+    window.dispatchEvent(new CustomEvent(OPEN_SETTINGS_EVENT, { detail: { section: "widgets" } }));
+    await screen.findByRole("dialog", { name: "Settings", hidden: true });
+    await waitFor(() => expect(scrolled).toEqual(["settings-widgets"]));
+  } finally {
+    if (prev) proto.scrollIntoView = prev;
+    else delete proto.scrollIntoView;
+  }
 });

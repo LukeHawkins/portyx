@@ -1,8 +1,9 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import type { WidgetInfo, WidgetManifest, WidgetsResponse } from "@shared";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { Dashboard } from "@web/components/dashboard";
+import { useUiStore } from "@web/store/ui";
 import { setWidgetImporter } from "@web/widgets/widget-module";
 
 afterEach(cleanup);
@@ -40,7 +41,7 @@ function widget(
   };
 }
 
-function setup(widgets: WidgetInfo[] | null) {
+function setup(widgets: WidgetInfo[] | null, onSettingsOpen: () => void = () => {}) {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false, staleTime: Number.POSITIVE_INFINITY } },
   });
@@ -67,7 +68,7 @@ function setup(widgets: WidgetInfo[] | null) {
   if (widgets) client.setQueryData<WidgetsResponse>(["widgets"], { dir: "/rice/widgets", widgets });
   const view = render(
     <QueryClientProvider client={client}>
-      <Dashboard onSettingsOpen={() => {}} />
+      <Dashboard onSettingsOpen={onSettingsOpen} />
     </QueryClientProvider>,
   );
   return { client, ...view };
@@ -208,4 +209,52 @@ test("a new module URL pushed for a widget swaps its content in place", async ()
   });
   await screen.findByText("hot v2");
   expect(container.querySelectorAll(".tile-widget-hot")).toHaveLength(1);
+});
+
+test("a widget that replaces the clock swaps only the face: search bar, controls and Settings stay", async () => {
+  const opened: number[] = [];
+  const { container } = setup([widget("face", { replaces: "clock" })], () => opened.push(1));
+  await screen.findByText("body of face");
+  const card = container.querySelectorAll(".tile-clock");
+  expect(card).toHaveLength(1);
+  const el = card[0] as Element;
+  // The card keeps the clock cell and gains the widget classes and the replaces marker.
+  expect(el.classList.contains("tile-widget")).toBe(true);
+  expect(el.classList.contains("tile-widget-face")).toBe(true);
+  expect(el.getAttribute("data-widget-replaces")).toBe("clock");
+  expect(el.hasAttribute("data-widget-slot")).toBe(false);
+  // The face (greeting, time, date) is gone; the widget body is in the card.
+  expect(el.querySelector(".clock-time") === null).toBe(true);
+  expect(el.querySelector(".clock-greeting") === null).toBe(true);
+  expect(el.textContent).toContain("body of face");
+  // The search bar and the controls strip stay, with the Settings button.
+  expect(el.querySelector(".search-bar") === null).toBe(false);
+  expect(el.querySelector(".controls-strip") === null).toBe(false);
+  fireEvent.click(screen.getByLabelText("Open settings"));
+  expect(opened).toHaveLength(1);
+});
+
+test("with the clock face replaced the sweep is hidden, and it shows when the face is not replaced", async () => {
+  useUiStore.setState({ showClockSweep: true });
+  try {
+    const plain = setup([]);
+    await act(async () => {});
+    expect(plain.container.querySelector(".tile-clock line[vector-effect]") === null).toBe(false);
+    expect(plain.container.querySelector(".clock-time") === null).toBe(false);
+    plain.unmount();
+    cleanup();
+
+    const { container } = setup([widget("face", { replaces: "clock" })]);
+    await screen.findByText("body of face");
+    expect(container.querySelector(".tile-clock line[vector-effect]") === null).toBe(true);
+  } finally {
+    useUiStore.setState({ showClockSweep: false });
+  }
+});
+
+test("a disabled clock widget leaves the clock face as it was", async () => {
+  const { container } = setup([widget("face", { replaces: "clock" }, { enabled: false })]);
+  await act(async () => {});
+  expect(container.querySelector(".clock-time") === null).toBe(false);
+  expect(container.querySelector(".tile-widget") === null).toBe(true);
 });

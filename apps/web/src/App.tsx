@@ -73,7 +73,17 @@ export function App() {
   const { openModal, closeModal } = useUiStore(
     useShallow((s) => ({ openModal: s.openModal, closeModal: s.closeModal })),
   );
-  const openSettings = useCallback(() => setSettingsOpen(true), []);
+  const [settingsSection, setSettingsSection] = useState<string | undefined>();
+  const openSettings = useCallback(() => {
+    setSettingsSection(undefined);
+    setSettingsOpen(true);
+  }, []);
+  // The open-settings event may name a section (`detail: { section }`), for example "widgets".
+  const openSettingsFromEvent = useCallback((e: Event) => {
+    const section = (e as CustomEvent<{ section?: string } | null>).detail?.section;
+    setSettingsSection(typeof section === "string" ? section : undefined);
+    setSettingsOpen(true);
+  }, []);
   const closeSettings = useCallback(() => setSettingsOpen(false), []);
   const dismissModals = useCallback(() => {
     rebuildLazy();
@@ -82,9 +92,9 @@ export function App() {
   }, [closeModal]);
   const aiAvailable = useAiAvailable();
   useEffect(() => {
-    window.addEventListener(OPEN_SETTINGS_EVENT, openSettings);
-    return () => window.removeEventListener(OPEN_SETTINGS_EVENT, openSettings);
-  }, [openSettings]);
+    window.addEventListener(OPEN_SETTINGS_EVENT, openSettingsFromEvent);
+    return () => window.removeEventListener(OPEN_SETTINGS_EVENT, openSettingsFromEvent);
+  }, [openSettingsFromEvent]);
   const { Settings, Assistant, MeetingNotes } = modals;
 
   return (
@@ -99,7 +109,7 @@ export function App() {
       <Dashboard onSettingsOpen={openSettings} />
       <ModalBoundary resetKey={`${settingsOpen}|${openModal}`} onFail={dismissModals}>
         <Suspense fallback={null}>
-          {settingsOpen && <Settings onClose={closeSettings} />}
+          {settingsOpen && <Settings onClose={closeSettings} section={settingsSection} />}
           {aiAvailable && openModal === "assistant" && <Assistant onClose={closeModal} />}
           {aiAvailable && openModal === "meeting-notes" && <MeetingNotes onClose={closeModal} />}
         </Suspense>

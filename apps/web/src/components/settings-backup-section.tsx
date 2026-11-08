@@ -1,5 +1,7 @@
 import type { BackupStatus, PortyxConfig } from "@shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { widgetsOffNote } from "@web/components/restore-notice";
+import { scrollToWidgetsSection } from "@web/components/settings-widgets-section";
 import { FolderField, validateFolder } from "@web/components/ui/folder-field";
 import { focusRing, primaryBtnCls, SectionLabel } from "@web/components/ui/settings-primitives";
 import {
@@ -30,6 +32,7 @@ export function SettingsBackupSection({ configData }: { configData: PortyxConfig
   const [pendingFile, setPendingFile] = useState<File | null>(null);
   const [issues, setIssues] = useState<string[]>([]);
   const [message, setMessage] = useState<string | null>(null);
+  const [widgetsOff, setWidgetsOff] = useState(0);
 
   const status = useQuery({ queryKey: ["backup-status"], queryFn: fetchBackupStatus });
 
@@ -37,13 +40,15 @@ export function SettingsBackupSection({ configData }: { configData: PortyxConfig
 
   const importMutation = useMutation({
     mutationFn: importConfig,
-    onSuccess: (config) => {
+    onSuccess: (response) => {
+      const { restoreNotes: _notes, widgetsOff: arrived, ...config } = response;
       queryClient.setQueryData<PortyxConfig>(["config"], config);
-      for (const key of ["shortcuts", "services", "backup-status"]) {
+      for (const key of ["shortcuts", "services", "backup-status", "widgets"]) {
         void queryClient.invalidateQueries({ queryKey: [key] });
       }
       setPendingFile(null);
       setIssues([]);
+      setWidgetsOff(arrived?.length ?? 0);
       setMessage("Config imported");
     },
     onError: (err) => {
@@ -64,6 +69,7 @@ export function SettingsBackupSection({ configData }: { configData: PortyxConfig
     if (!file) return;
     setIssues([]);
     setMessage(null);
+    setWidgetsOff(0);
     importMutation.reset();
     setPendingFile(file);
   }
@@ -155,6 +161,14 @@ export function SettingsBackupSection({ configData }: { configData: PortyxConfig
         <p role="status" className="mt-2 text-muted-foreground text-sm">
           {message}
         </p>
+      )}
+      {widgetsOff > 0 && !importFailed && (
+        <div role="status" className="mt-2 flex flex-col items-start gap-2">
+          <p className="text-muted-foreground text-sm">{widgetsOffNote(widgetsOff)}</p>
+          <button type="button" onClick={scrollToWidgetsSection} className={secondaryBtnCls}>
+            Open Widgets
+          </button>
+        </div>
       )}
 
       <div className="mt-4">

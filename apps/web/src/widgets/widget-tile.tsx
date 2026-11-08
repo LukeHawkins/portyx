@@ -77,6 +77,25 @@ function WidgetBody({ widget }: { widget: WidgetInfo }) {
   );
 }
 
+/** What a widget shows in a body: its error, a load message, or the widget itself. */
+function WidgetContent({ widget }: { widget: WidgetInfo }) {
+  if (widget.error !== null) return <WidgetProblem message={widget.error} />;
+  if (widget.moduleUrl === null) return <WidgetProblem message="The widget did not compile." />;
+  return <WidgetBody widget={widget} />;
+}
+
+/**
+ * A widget that replaces the clock face: only the body, in the place of the greeting, time and
+ * date. The clock card (its search bar and controls strip) is drawn by the dashboard around it.
+ */
+export const WidgetFace = memo(function WidgetFace({ widget }: { widget: WidgetInfo }) {
+  return (
+    <div className="tile-widget-body flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto">
+      <WidgetContent widget={widget} />
+    </div>
+  );
+});
+
 interface WidgetTileProps {
   widget: WidgetInfo;
   /** The built-in tile this widget takes the place of, if any (also gives it that tile's classes). */
@@ -117,13 +136,7 @@ export const WidgetTile = memo(function WidgetTile({
         icon={icon ? <DaemonIcon icon={icon} className="size-3.5" /> : undefined}
       />
       <div className="tile-widget-body flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto">
-        {widget.error !== null ? (
-          <WidgetProblem message={widget.error} />
-        ) : widget.moduleUrl === null ? (
-          <WidgetProblem message="The widget did not compile." />
-        ) : (
-          <WidgetBody widget={widget} />
-        )}
+        <WidgetContent widget={widget} />
       </div>
     </GlassCard>
   );

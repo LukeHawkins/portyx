@@ -4,6 +4,7 @@ import { fetchWidgets } from "@web/lib/api";
 
 /** The `tile-*` class of each built-in tile a widget may replace (the theme hooks of that tile). */
 export const REPLACED_TILE_CLASS: Record<ReplaceableTile, string> = {
+  clock: "tile-clock",
   todo: "tile-todo",
   localhost: "tile-services",
   "quick-launch": "tile-pinned",
