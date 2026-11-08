@@ -22,6 +22,9 @@ import {
   validateConfigExport,
   wallpaperRoutes,
   weatherRoutes,
+  widgetFetchRoutes,
+  widgetModuleRoutes,
+  widgetRoutes,
 } from "@daemon/routes";
 import {
   AiTokenStore,
@@ -41,6 +44,7 @@ import {
   TodoSync,
   WallpaperStore,
   WeatherService,
+  WidgetStore,
 } from "@daemon/services";
 import { Hono, type MiddlewareHandler } from "hono";
 import { bodyLimit } from "hono/body-limit";
@@ -112,6 +116,12 @@ export interface AppOptions {
    * tests inject one pointed at a throwaway folder.
    */
   theme?: ThemeService;
+  /**
+   * User widgets (`<rice>/widgets/`). Defaults to one over `PORTYX_RICE_DIR` that reads
+   * `disabledWidgets` from settings (inert until `start()`); tests inject one pointed at a
+   * throwaway folder.
+   */
+  widgets?: WidgetStore;
 }
 
 /** Default cap for an `/api` write body. Routes that need more are listed in `BODY_LIMIT_OVERRIDES`. */
@@ -146,6 +156,13 @@ function securityHeaders(): MiddlewareHandler {
   };
 }
 
+/** The widget store for a config store: `disabledWidgets` is read from its settings. */
+export function createWidgetStore(store: ConfigStore): WidgetStore {
+  return new WidgetStore({
+    disabled: async () => (await store.read()).settings.disabledWidgets ?? [],
+  });
+}
+
 /** The backup service for a store: validation rules come from the import validator. */
 export function createBackupService(store: ConfigStore): BackupService {
   return new BackupService(store, { validate: validateConfigExport });
@@ -175,6 +192,13 @@ export function createApp(store: ConfigStore, bus: EventBus, options: AppOptions
   const history = options.history ?? new HistoryStore();
   const theme = options.theme ?? new ThemeService();
   const aiTokens = options.aiTokens ?? new AiTokenStore();
+  const widgets = options.widgets ?? createWidgetStore(store);
+  // A change of `disabledWidgets` flips the `enabled` flags and pushes the list again.
+  store.onSettingsChange(async (prev, next) => {
+    if (JSON.stringify(prev.disabledWidgets ?? []) !== JSON.stringify(next.disabledWidgets ?? [])) {
+      await widgets.refreshEnabled();
+    }
+  });
   // Switching search history off deletes what was stored.
   store.onSettingsChange(async (prev, next) => {
     if (prev.searchHistory && !next.searchHistory) await history.clear();
@@ -246,7 +270,18 @@ export function createApp(store: ConfigStore, bus: EventBus, options: AppOptions
   );
   app.route(
     "/api/events",
-    eventRoutes(store, bus, monitor, shortcutMonitor, nowPlaying, weather, todos, theme),
+    eventRoutes(
+      store,
+      bus,
+      monitor,
+      shortcutMonitor,
+      nowPlaying,
+      weather,
+      todos,
+      theme,
+      {},
+      widgets,
+    ),
   );
   app.route("/api/services", serviceRoutes(store, bus, monitor));
   app.route("/api/shortcuts", shortcutRoutes(store, bus, shortcutMonitor, shortcutIcons));
@@ -256,6 +291,10 @@ export function createApp(store: ConfigStore, bus: EventBus, options: AppOptions
   app.route("/api/todos", todoRoutes(todos));
   app.route("/api/wallpapers", wallpaperRoutes(wallpapers));
   app.route("/api/weather", weatherRoutes(weather));
+  app.route("/api/widgets", widgetRoutes(widgets));
+  app.route("/api/widgets", widgetFetchRoutes(widgets));
+  // Compiled widget modules. Before the SPA catch-all below, which would answer them with index.html.
+  app.route("/widgets", widgetModuleRoutes(widgets));
 
   // Prod: serve the built SPA, falling back to index.html for client-side routes.
   // From disk when webDist is set, else from the files embedded in the binary.
@@ -339,6 +378,13 @@ export const theme = new ThemeService();
 theme.onChange((state) => bus.publish({ type: "theme", data: state }));
 
 /**
+ * The running daemon's user widgets (`<rice dir>/widgets/`). The server entry calls `start()`
+ * after binding (two watchers) and each change is published as a `widgets` event.
+ */
+export const widgets = createWidgetStore(store);
+widgets.onChange((response) => bus.publish({ type: "widgets", data: response }));
+
+/**
  * Live reload for `config.json`: outside edits reach every open tab. After a valid edit the
  * monitors re-scan, like after an import. Started by the server entry; inert until then.
  */
@@ -374,6 +420,7 @@ export const app = createApp(store, bus, {
   todos,
   backup,
   theme,
+  widgets,
   webDist: isProduction ? webDist : undefined,
   embeddedSpa: isProduction && !webDist ? (embedded ?? undefined) : undefined,
 });

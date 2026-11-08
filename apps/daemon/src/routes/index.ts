@@ -31,3 +31,5 @@ export { validateTodoCreate, validateTodoPatch } from "./todo-validation";
 export { todoRoutes } from "./todos";
 export { wallpaperRoutes } from "./wallpapers";
 export { weatherRoutes } from "./weather";
+export { widgetFetchRoutes } from "./widget-fetch";
+export { widgetModuleRoutes, widgetRoutes } from "./widgets";

@@ -8,6 +8,7 @@ import type {
   ThemeService,
   TodoSync,
   WeatherService,
+  WidgetStore,
 } from "@daemon/services";
 import { Hono } from "hono";
 import { streamSSE } from "hono/streaming";
@@ -26,7 +27,7 @@ export const MAX_STREAMS = 32;
 
 /**
  * `GET /api/events` — the SSE channel. On connect it pushes the current config,
- * services, shortcuts, now-playing, to-dos, weather, and theme snapshots so a freshly-opened
+ * services, shortcuts, now-playing, to-dos, weather, theme, and widgets snapshots so a freshly-opened
  * tab converges immediately, then relays every bus event until the client disconnects.
  * A periodic `ping` keeps the connection alive.
  */
@@ -40,6 +41,7 @@ export function eventRoutes(
   todos: TodoSync,
   theme: ThemeService,
   limits: { maxStreams?: number; heartbeatMs?: number; maxPending?: number } = {},
+  widgets?: WidgetStore,
 ): Hono {
   const maxStreams = limits.maxStreams ?? MAX_STREAMS;
   const heartbeatMs = limits.heartbeatMs ?? HEARTBEAT_MS;
@@ -80,10 +82,11 @@ export function eventRoutes(
         stream.onAbort(release);
         if (stream.aborted) return;
 
-        const [config, todoSnapshot, themeState] = await Promise.all([
+        const [config, todoSnapshot, themeState, widgetsState] = await Promise.all([
           store.read(),
           todos.snapshot(),
           theme.state(),
+          widgets?.response(),
         ]);
         if (stream.aborted) return;
         const send = (event: string, data: unknown) =>
@@ -95,6 +98,7 @@ export function eventRoutes(
         send("todos", todoSnapshot);
         send("weather", weather.state);
         send("theme", themeState);
+        if (widgetsState) send("widgets", widgetsState);
         ready = true;
         for (const frame of held) void writer.write(frame());
         held.length = 0;

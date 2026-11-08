@@ -1,5 +1,6 @@
 import { mkdir } from "node:fs/promises";
 import { OPEN_BIN, type ThemeService } from "@daemon/services";
+import { ensureRiceGuides } from "@daemon/services/rice-guides";
 import { Hono } from "hono";
 import { realSpawn, type SpawnFn } from "./system";
 
@@ -15,7 +16,8 @@ function matches(header: string | undefined, etag: string): boolean {
 /**
  * `/api/theme` and `/api/theme.css`: the user's theme file. Only the one file in the rice
  * folder is served; there is no path parameter, so nothing else on disk can be reached.
- * `POST /api/theme/reveal` creates the folder if it is missing and opens it in Finder.
+ * `POST /api/theme/reveal` creates the folder if it is missing, writes the AI guides into it
+ * (`ensureRiceGuides`) and opens it in Finder.
  * Mounted at `/api`.
  */
 export function themeRoutes(theme: ThemeService, spawn: SpawnFn = realSpawn): Hono {
@@ -25,6 +27,9 @@ export function themeRoutes(theme: ThemeService, spawn: SpawnFn = realSpawn): Ho
       try {
         // Only a missing folder is created. An existing folder keeps its mode and content.
         await mkdir(theme.folder, { recursive: true, mode: 0o700 });
+        // The guides (AGENTS.md and more) make the folder useful to an AI. A failure here
+        // must not stop the folder from opening.
+        await ensureRiceGuides(theme.folder).catch(() => {});
         const result = await spawn([OPEN_BIN, theme.folder]);
         if (result.code !== 0) throw new Error("open failed");
       } catch {

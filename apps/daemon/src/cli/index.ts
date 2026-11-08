@@ -1,8 +1,11 @@
 import { buildInfo } from "@daemon/build-info";
+import { runCheck } from "./check";
 import { doctorExitCode, formatChecks, realDoctorDeps, runDoctor } from "./doctor";
+import { runInit } from "./init";
 import { assertKnownOptions, hasFlag, resolvePort, UsageError } from "./options";
 import { serve } from "./serve";
 import { realUpdateDeps, runUpdate } from "./update";
+import { runWidgetNew } from "./widget";
 
 /**
  * The `portyx` command line, compiled into the same binary as the daemon.
@@ -15,6 +18,9 @@ Commands:
   version             Print the version
   doctor [--port N]   Check media-control, the data and rice folders, the port and Safari
   update [--yes]      Upgrade with Homebrew and restart the service (asks first)
+  init                Create the rice folder and write the AI guides into it
+  widget new <id>     Create a widget (a new tile) in the rice folder
+  check               Compile and check every widget in the rice folder
   help                Print this help
 
 The port is --port, else DAEMON_PORT, else 5050.`;
@@ -24,6 +30,7 @@ const OPTIONS = {
   serve: { valued: ["port"] },
   doctor: { valued: ["port"] },
   update: { flags: ["--yes", "-y"] },
+  init: {},
 } as const;
 
 /** One line, for example `portyx 1.2.3 (abc1234)`. */
@@ -42,7 +49,10 @@ export async function main(argv: readonly string[]): Promise<number | null> {
   const implicitServe = first === undefined || first.startsWith("--port");
   const [command, ...args] = implicitServe ? ["serve", ...argv] : argv;
   try {
-    assertKnownOptions(args, OPTIONS[command as keyof typeof OPTIONS] ?? {});
+    // `widget` and `check` take their own arguments and check them themselves.
+    if (command !== "widget" && command !== "check") {
+      assertKnownOptions(args, OPTIONS[command as keyof typeof OPTIONS] ?? {});
+    }
     switch (command) {
       case "serve":
         await serve(resolvePort(args, process.env));
@@ -61,6 +71,12 @@ export async function main(argv: readonly string[]): Promise<number | null> {
       }
       case "update":
         return await runUpdate(hasFlag(args, "--yes", "-y"), realUpdateDeps());
+      case "init":
+        return await runInit();
+      case "widget":
+        return await runWidgetNew(args);
+      case "check":
+        return await runCheck(args);
       case "help":
       case "--help":
       case "-h":

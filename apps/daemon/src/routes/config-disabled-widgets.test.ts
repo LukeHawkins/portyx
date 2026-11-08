@@ -1,0 +1,132 @@
+import { afterEach, beforeEach, expect, test } from "bun:test";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { createApp } from "@daemon/app";
+import { ConfigStore, defaultConfig, EventBus, WidgetStore } from "@daemon/services";
+import { WIDGETS_MAX } from "@shared";
+import type { Hono } from "hono";
+import { ValidationError, validateSettingsPatch } from "./config-validation";
+
+let root: string;
+let dir: string;
+let app: Hono;
+let store: ConfigStore;
+const widgets: WidgetStore[] = [];
+
+beforeEach(async () => {
+  root = await mkdtemp(join(tmpdir(), "portyx-disabled-widgets-"));
+  dir = join(root, "config");
+  store = new ConfigStore(dir);
+  app = makeApp(store);
+});
+
+afterEach(async () => {
+  for (const w of widgets.splice(0)) w.stop();
+  await rm(root, { recursive: true, force: true });
+});
+
+function makeApp(s: ConfigStore): Hono {
+  const w = new WidgetStore({ dir: join(root, "rice") });
+  widgets.push(w);
+  return createApp(s, new EventBus(), { widgets: w });
+}
+
+function patch(body: unknown): Promise<Response> {
+  return Promise.resolve(
+    app.request("/api/config", {
+      method: "PATCH",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(body),
+    }),
+  );
+}
+
+function refused(value: unknown): string {
+  try {
+    validateSettingsPatch({ disabledWidgets: value });
+  } catch (err) {
+    expect(err).toBeInstanceOf(ValidationError);
+    return (err as Error).message;
+  }
+  throw new Error("expected a ValidationError");
+}
+
+test("a fresh config has an empty disabledWidgets list", async () => {
+  expect(defaultConfig().settings.disabledWidgets).toEqual([]);
+  expect((await store.read()).settings.disabledWidgets).toEqual([]);
+});
+
+test("a legacy config without the field reads as an empty list", async () => {
+  await mkdir(dir, { recursive: true });
+  await writeFile(
+    join(dir, "config.json"),
+    JSON.stringify({ services: [], shortcuts: [], settings: { theme: "light" } }),
+  );
+  const config = await new ConfigStore(dir).read();
+  expect(config.settings.theme).toBe("light");
+  expect(config.settings.disabledWidgets).toEqual([]);
+});
+
+test("a stored list keeps its valid, distinct ids and drops the rest", async () => {
+  await mkdir(dir, { recursive: true });
+  await writeFile(
+    join(dir, "config.json"),
+    JSON.stringify({
+      services: [],
+      shortcuts: [],
+      settings: { disabledWidgets: ["a", "a", "B", 7, "x y", "b-2", null] },
+    }),
+  );
+  expect((await new ConfigStore(dir).read()).settings.disabledWidgets).toEqual(["a", "b-2"]);
+  await writeFile(
+    join(dir, "config.json"),
+    JSON.stringify({ services: [], shortcuts: [], settings: { disabledWidgets: "a" } }),
+  );
+  expect((await new ConfigStore(dir).read()).settings.disabledWidgets).toEqual([]);
+});
+
+test("validation: an array of distinct valid ids, at most WIDGETS_MAX", () => {
+  expect(validateSettingsPatch({ disabledWidgets: [] }).disabledWidgets).toEqual([]);
+  expect(validateSettingsPatch({ disabledWidgets: ["a", "b-1"] }).disabledWidgets).toEqual([
+    "a",
+    "b-1",
+  ]);
+  for (const bad of ["a", null, {}, [1], ["A"], ["1a"], ["a b"], ["a/b"], [""], ["a".repeat(41)]]) {
+    expect(refused(bad)).toContain("disabledWidgets");
+  }
+  expect(refused(["a", "a"])).toBe("disabledWidgets must not repeat an id");
+  const many = Array.from({ length: WIDGETS_MAX + 1 }, (_, i) => `w${i}`);
+  expect(refused(many)).toContain(`at most ${WIDGETS_MAX}`);
+  expect(
+    validateSettingsPatch({ disabledWidgets: many.slice(0, WIDGETS_MAX) }).disabledWidgets,
+  ).toHaveLength(WIDGETS_MAX);
+});
+
+test("PATCH /api/config saves the list and refuses a bad one with 400", async () => {
+  const ok = await patch({ disabledWidgets: ["clock-two"] });
+  expect(ok.status).toBe(200);
+  expect((await store.read()).settings.disabledWidgets).toEqual(["clock-two"]);
+  // Another field's patch keeps the list.
+  await patch({ displayName: "Luke" });
+  expect((await store.read()).settings.disabledWidgets).toEqual(["clock-two"]);
+  const bad = await patch({ disabledWidgets: ["Bad Id"] });
+  expect(bad.status).toBe(400);
+  expect(((await bad.json()) as { code: string }).code).toBeString();
+  expect((await store.read()).settings.disabledWidgets).toEqual(["clock-two"]);
+  await patch({ disabledWidgets: [] });
+  expect((await store.read()).settings.disabledWidgets).toEqual([]);
+});
+
+test("an export and import round trip keeps the list", async () => {
+  await patch({ disabledWidgets: ["a", "b"] });
+  const exported = await (await app.request("/api/config/export")).json();
+  await patch({ disabledWidgets: [] });
+  const res = await app.request("/api/config/import", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(exported),
+  });
+  expect(res.status).toBe(200);
+  expect((await store.read()).settings.disabledWidgets).toEqual(["a", "b"]);
+});

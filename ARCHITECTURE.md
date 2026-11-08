@@ -109,6 +109,12 @@ Users and AI agents customise portyx by editing files and see the result at once
 - A valid outside edit reaches the write observers like any write, so `BackupService` backs it up. It also runs the settings listeners (for example, search history off clears the history).
 - `history.json` is not watched.
 
+**User widgets.** `<rice dir>/widgets/<id>/tile.tsx` and `widget.json` (contract: `packages/shared/src/widgets.ts`), handled by `WidgetStore` (`services/widget-store.ts`). The store scans the folder, validates each manifest strictly (`services/widget-manifest.ts`) and compiles each tile with `Bun.build` at runtime (`services/widget-compiler.ts`), also inside the compiled binary.
+- A widget may import only `react`, `react/jsx-runtime` and `portyx`. The compiler resolves them to virtual shims that read `window.__portyxKit`, so the module holds no React and no bare import. Any other import, an import with attributes (`with { type: "macro" }`), `bun`, `bun:*` and `node:*` are refused. Macros are off in the build: a widget never runs code in the daemon.
+- The compile is a pure transform. The tile and the manifest are read by the daemon (regular files, at most `WIDGET_SOURCE_MAX_BYTES`, real path inside the rice folder) and handed to Bun from memory. A link that leads outside the rice folder is refused.
+- Compiled modules are cached by a content hash (source plus shims). `GET /api/widgets` returns `WidgetsResponse` and `GET /widgets/<id>.js?v=<hash>` returns the module (`text/javascript`, immutable for the current hash, `no-cache` for another or no `v`, 404 for an unknown widget or one that did not compile). The request guard applies its `Sec-Fetch-Site` rule to `/widgets/*` too.
+- One recursive watcher on the widgets folder and one on the rice folder (debounced about 100 ms) publish a `widgets` SSE event when the list changes, and a change of `settings.disabledWidgets` republishes it. Every new SSE client gets the current list on connect. `portyx check` compiles every widget and exits 0 only when all pass.
+
 ### Request guard
 
 One middleware (`apps/daemon/src/routes/request-guard.ts`) is mounted once in `createApp` for every path (`app.use("*", ...)`), so the dashboard pages are guarded too. No route has its own guard. There are 4 rules. They run in this order: Host, `Sec-Fetch-Site`, Origin, content type. A failure returns `{ error, code }`.

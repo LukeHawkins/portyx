@@ -44,6 +44,11 @@ function isApiPath(path: string): boolean {
   return path === "/api" || path.startsWith("/api/");
 }
 
+/** Compiled user widgets: `/widgets/<id>.js`. Served only to the dashboard's own page. */
+function isWidgetPath(path: string): boolean {
+  return path.startsWith("/widgets/");
+}
+
 function isJson(contentType: string | undefined): boolean {
   if (contentType === undefined) return false;
   return contentType.split(";")[0]?.trim().toLowerCase() === "application/json";
@@ -66,7 +71,8 @@ function isJson(contentType: string | undefined): boolean {
  * 4. `Sec-Fetch-Site: cross-site` is refused (`cross_site`). `same-site` is refused in
  *    production and allowed in dev (the Vite dev server). `same-origin`, `none` and no header pass.
  *
- * Rules 2 to 4 apply to `/api/*` only: a cross-site `GET /` loads the dashboard.
+ * Rules 2 to 4 apply to `/api/*` only: a cross-site `GET /` loads the dashboard. The widget
+ * modules (`/widgets/*`) are user code, not the page, so rule 4 applies to them as well.
  *
  * No mutating route takes a non-JSON body, so there is no per-route exception.
  */
@@ -78,7 +84,7 @@ export function requestGuard(): MiddlewareHandler {
     }
     // The guard is mounted on `*`. The browser rules below protect the API only: a
     // cross-site link to the dashboard page must load it (`frame-ancestors` stops framing).
-    if (!isApiPath(c.req.path)) {
+    if (!isApiPath(c.req.path) && !isWidgetPath(c.req.path)) {
       await next();
       return;
     }

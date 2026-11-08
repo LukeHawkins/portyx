@@ -49,6 +49,7 @@ const SETTINGS_KEYS = [
   "searchHistory",
   "tabPriority",
   "onboarded",
+  "disabledWidgets",
 ] as const;
 // A live reload reads this Mac's own `config.json`, so those three keys ARE this Mac's values:
 // they are kept, and validated like a PATCH (a path trick or a non-http gateway is refused).

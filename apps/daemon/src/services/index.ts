@@ -87,3 +87,18 @@ export {
   type WeatherServiceOptions,
   wmoCondition,
 } from "./weather-service";
+export {
+  type CompiledWidget,
+  type CompileOptions,
+  compileWidgetDir,
+  KIT_EXPORTS,
+  REACT_EXPORTS,
+} from "./widget-compiler";
+export type { WidgetLookup } from "./widget-lookup";
+export { ManifestError, validateManifest } from "./widget-manifest";
+export {
+  type ScannedWidget,
+  scanWidgets,
+  WidgetStore,
+  type WidgetStoreOptions,
+} from "./widget-store";

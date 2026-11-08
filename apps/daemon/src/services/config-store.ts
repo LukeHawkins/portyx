@@ -17,6 +17,8 @@ import {
   type SettingsPatch,
   type Shortcut,
   type ShortcutKind,
+  WIDGET_ID_PATTERN,
+  WIDGETS_MAX,
 } from "@shared";
 import { HTTPException } from "hono/http-exception";
 import { LOCATION_AUTO_DEFAULT } from "./geo-detect";
@@ -172,6 +174,7 @@ export function defaultConfig(): PortyxConfig {
       overlayOpacity: 1,
       searchHistory: true,
       tabPriority: [...DEFAULT_TAB_PRIORITY],
+      disabledWidgets: [],
       // A fresh install shows the welcome card once; a stored config without the field
       // belongs to an existing user (see `withDefaults`).
       onboarded: false,
@@ -449,6 +452,15 @@ function knownTabPriority(value: unknown): Settings["tabPriority"] | null {
   return list;
 }
 
+/** The valid, distinct widget ids of a stored list (at most `WIDGETS_MAX`); [] when it is not a list. */
+function knownDisabledWidgets(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+  const ids = value.filter(
+    (id): id is string => typeof id === "string" && WIDGET_ID_PATTERN.test(id),
+  );
+  return [...new Set(ids)].slice(0, WIDGETS_MAX);
+}
+
 /** Layer a persisted (possibly partial / older-schema) document over defaults. */
 function withDefaults(parsed: PersistedConfig): PortyxConfig {
   const d = defaultConfig();
@@ -496,6 +508,8 @@ function withDefaults(parsed: PersistedConfig): PortyxConfig {
         typeof s.searchHistory === "boolean" ? s.searchHistory : d.settings.searchHistory,
       // A non-empty list of only unknown targets falls back to the default (an empty list is kept).
       tabPriority: knownTabPriority(s.tabPriority) ?? d.settings.tabPriority,
+      // Keep the valid, distinct ids of a stored list; an older config has none.
+      disabledWidgets: knownDisabledWidgets(s.disabledWidgets),
       // A stored config without the field belongs to an existing user: no welcome card.
       onboarded: typeof s.onboarded === "boolean" ? s.onboarded : true,
     },
@@ -520,6 +534,9 @@ export function mergeSettings(current: Settings, patch: SettingsPatch): Settings
     overlayOpacity: patch.overlayOpacity ?? current.overlayOpacity,
     searchHistory: patch.searchHistory ?? current.searchHistory,
     tabPriority: patch.tabPriority ? [...patch.tabPriority] : current.tabPriority,
+    disabledWidgets: patch.disabledWidgets
+      ? [...patch.disabledWidgets]
+      : (current.disabledWidgets ?? []),
     onboarded: patch.onboarded ?? current.onboarded,
   };
 }

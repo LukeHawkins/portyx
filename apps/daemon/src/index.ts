@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs";
 import {
   app,
   backup,
@@ -10,8 +11,10 @@ import {
   theme,
   todos,
   weather,
+  widgets,
 } from "@daemon/app";
-import { autoDetectLocationAtStartup, gateOnActivity } from "@daemon/services";
+import { autoDetectLocationAtStartup, defaultRiceDir, gateOnActivity } from "@daemon/services";
+import { ensureRiceGuides } from "@daemon/services/rice-guides";
 
 // Bind loopback only: the daemon is the machine's native trust boundary and must
 // never be reachable from the LAN (see ARCHITECTURE.md invariants).
@@ -53,6 +56,12 @@ backup.start();
 // Live reload: one watcher on the rice folder (theme.css) and one on the config folder
 // (config.json, outside edits only). Both release on shutdown. No polling.
 theme.start();
+// User widgets: scan and compile `<rice>/widgets/` once, then watch it.
+widgets.start();
+// The generated guides (AGENTS.md, CLAUDE.md, kit types) are written only into a rice folder
+// that already exists: starting the daemon never creates it.
+const riceDir = defaultRiceDir();
+if (existsSync(riceDir)) void ensureRiceGuides(riceDir).catch(() => {});
 // The first config read can fail for a moment (EMFILE, EIO): retry until the watcher runs.
 const startConfigWatcher = (delayMs: number): void => {
   configWatcher.start().catch(() => {
@@ -67,6 +76,7 @@ startConfigWatcher(1_000);
 for (const signal of ["SIGTERM", "SIGINT"] as const) {
   process.on(signal, () => {
     theme.stop();
+    widgets.stop();
     configWatcher.stop();
     void backup.flush().finally(() => process.exit(0));
   });

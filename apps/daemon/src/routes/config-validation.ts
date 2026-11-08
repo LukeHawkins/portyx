@@ -5,6 +5,8 @@ import {
   isAbsoluteFolderPath,
   isTabPriority,
   type SettingsPatch,
+  WIDGET_ID_PATTERN,
+  WIDGETS_MAX,
 } from "@shared";
 
 /**
@@ -27,6 +29,26 @@ export function assertTextLength(value: string, field: string): string {
     throw new ValidationError(`${field} must be at most ${TEXT_MAX} characters`);
   }
   return value;
+}
+
+/** A list of distinct widget ids (at most `WIDGETS_MAX`). */
+function validateDisabledWidgets(value: unknown): string[] {
+  if (!Array.isArray(value) || value.length > WIDGETS_MAX) {
+    throw new ValidationError(
+      `disabledWidgets must be a list of at most ${WIDGETS_MAX} widget ids`,
+    );
+  }
+  const seen = new Set<string>();
+  for (const id of value) {
+    if (typeof id !== "string" || !WIDGET_ID_PATTERN.test(id)) {
+      throw new ValidationError(
+        "disabledWidgets must hold widget ids: lowercase letters, digits and dashes, starting with a letter",
+      );
+    }
+    if (seen.has(id)) throw new ValidationError("disabledWidgets must not repeat an id");
+    seen.add(id);
+  }
+  return [...value];
 }
 
 function isObject(v: unknown): v is Record<string, unknown> {
@@ -271,6 +293,9 @@ export function validateSettingsPatch(body: unknown): SettingsPatch {
           throw new ValidationError("tabPriority must be a list of distinct, known Tab targets");
         }
         patch.tabPriority = [...body.tabPriority];
+        break;
+      case "disabledWidgets":
+        patch.disabledWidgets = validateDisabledWidgets(body.disabledWidgets);
         break;
       default:
         throw new ValidationError(`unknown settings field: ${key}`);
