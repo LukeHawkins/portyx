@@ -97,6 +97,11 @@ export default defineConfig({
         target: "http://127.0.0.1:37291",
         changeOrigin: true,
       },
+      // Compiled user widgets (`/widgets/<id>.js?v=<hash>`) come from the daemon too.
+      "/widgets": {
+        target: "http://127.0.0.1:37291",
+        changeOrigin: true,
+      },
     },
   },
 });

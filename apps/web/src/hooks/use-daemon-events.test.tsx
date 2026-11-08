@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
-import type { PortyxConfig, ServicesResponse } from "@shared";
+import type { PortyxConfig, ServicesResponse, WidgetsResponse } from "@shared";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { renderHook } from "@testing-library/react";
 import { useUiStore } from "@web/store/ui";
@@ -109,6 +109,24 @@ test("applies a services frame", () => {
   };
   FakeEventSource.last?.emit("services", JSON.stringify(payload));
   expect(queryClient.getQueryData<ServicesResponse>(["services"])).toEqual(payload);
+});
+
+test("applies a widgets frame", () => {
+  mountHook();
+  const payload: WidgetsResponse = {
+    dir: "/rice/widgets",
+    widgets: [
+      {
+        id: "btc",
+        manifest: { title: "Bitcoin" },
+        enabled: true,
+        moduleUrl: "/widgets/btc.js?v=abc",
+        error: null,
+      },
+    ],
+  };
+  FakeEventSource.last?.emit("widgets", JSON.stringify(payload));
+  expect(queryClient.getQueryData<WidgetsResponse>(["widgets"])).toEqual(payload);
 });
 
 test("swallows a malformed frame without applying or throwing", () => {

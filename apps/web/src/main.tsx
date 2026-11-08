@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { App } from "@web/App";
+import { installWidgetKit } from "@web/widgets/kit";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import "@web/index.css";
@@ -20,6 +21,9 @@ const queryClient = new QueryClient({
     },
   },
 });
+
+// User widgets read React and the kit from `window.__portyxKit`: set it before any widget loads.
+installWidgetKit();
 
 const root = document.getElementById("root");
 if (!root) throw new Error("Root element #root not found");

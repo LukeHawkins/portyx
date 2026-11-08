@@ -18,6 +18,7 @@ import type {
   TodosResponse,
   WallpaperListResponse,
   WeatherState,
+  WidgetsResponse,
 } from "@shared";
 
 /** Fetch the list of installed .app bundles on this Mac (for the app picker). */
@@ -52,6 +53,13 @@ export async function revealThemeFolder(): Promise<void> {
     body: "{}",
   });
   if (!res.ok) return throwApiError(res, "Could not open the folder");
+}
+
+/** Fetch the user widgets (manifest, module URL, error) and the widgets folder path. */
+export async function fetchWidgets(): Promise<WidgetsResponse> {
+  const res = await fetch("/api/widgets");
+  if (!res.ok) throw new Error(`Widgets fetch failed: ${res.status}`);
+  return (await res.json()) as WidgetsResponse;
 }
 
 /** Fetch the user theme file state (path, exists, version, error). */

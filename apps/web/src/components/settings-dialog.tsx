@@ -6,6 +6,7 @@ import { SettingsBackupSection } from "@web/components/settings-backup-section";
 import { KeyboardSection } from "@web/components/settings-keyboard-section";
 import { SettingsLocationSection } from "@web/components/settings-location-section";
 import { SettingsSearchSection } from "@web/components/settings-search-section";
+import { SettingsWidgetsSection } from "@web/components/settings-widgets-section";
 import { ModalDialog } from "@web/components/ui/modal-dialog";
 import { canSave, SaveButton } from "@web/components/ui/save-button";
 import { focusRing, inputCls, SectionLabel } from "@web/components/ui/settings-primitives";
@@ -478,6 +479,10 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
         <div className="border-t border-border" />
 
         <AccentColorSection onPatch={mutation.mutate} />
+
+        <div className="border-t border-border" />
+
+        <SettingsWidgetsSection />
 
         <div className="border-t border-border" />
 

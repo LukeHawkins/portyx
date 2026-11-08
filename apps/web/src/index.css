@@ -217,6 +217,39 @@
   min-height: 0;
 }
 
+/* Right column. `display: contents` keeps the shortcuts tile a direct child of `.bento`, which the
+   documented theme moves rely on, until a user widget joins this column (`data-widgets`). Then it is
+   a one-column stack: the first tile (shortcuts, or the widget that replaced it) fills the height
+   left over and each added widget takes its own height. */
+.bento-right {
+  display: contents;
+}
+.bento-right[data-widgets] {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  grid-auto-rows: auto;
+  gap: var(--space-bento);
+  min-width: 0;
+  min-height: 0;
+}
+
+/* --- User widget tiles (apps/web/src/widgets) ----------------------------
+   A widget tile is a glass card with the classes `tile-widget tile-widget-<id>`. One that replaces
+   a built-in tile also carries that tile's class (`tile-todo`, …) and `data-widget-replaces`, so it
+   keeps the built-in tile's grid cell and its order below. One that joins a column has
+   `data-widget-slot="left|centre|right"` and is appended to that column (an implicit auto row).
+   On a wide window an added widget is at most the smaller of 24rem and 35% of the window height,
+   and its body scrolls. A theme can override `max-height`, `grid-column` and `grid-row`. */
+.tile-widget {
+  min-height: 0;
+}
+@media (width > 68.75rem) {
+  .tile-widget[data-widget-slot] {
+    max-height: min(24rem, 35dvh);
+  }
+}
+
 /* --- Tablet layout: 801px–1100px ----------------------------------------
    Two-column grid. Flatten all three wrapper containers with display:contents
    so individual tiles become direct grid children, then set order to produce:
@@ -228,6 +261,8 @@
     min-height: 100dvh;
   }
   .bento-left,
+  .bento-right,
+  .bento-right[data-widgets],
   .bento-centre,
   .bento-centre-top {
     display: contents;
@@ -242,6 +277,7 @@
   .tile-now-playing { order: 5; }
   .tile-todo        { order: 6; }
   .tile-services    { order: 7; }
+  .tile-widget[data-widget-slot] { order: 8; }
 }
 
 /* --- Mobile layout: ≤800px -----------------------------------------------
@@ -255,6 +291,8 @@
     min-height: 100dvh;
   }
   .bento-left,
+  .bento-right,
+  .bento-right[data-widgets],
   .bento-centre {
     display: contents;
   }
@@ -267,6 +305,7 @@
   .bento-centre-top   { order: 4; }
   .tile-todo          { order: 5; }
   .tile-services      { order: 6; }
+  .tile-widget[data-widget-slot] { order: 8; }
   .ql-header          { display: none; }
 }
 

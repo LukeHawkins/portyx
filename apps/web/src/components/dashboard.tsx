@@ -1,3 +1,5 @@
+import type { ReplaceableTile, WidgetInfo, WidgetSlot } from "@shared";
+import { WIDGETS_MAX } from "@shared";
 import { type QueryKey, useQueries, useQuery } from "@tanstack/react-query";
 import { ControlsStrip } from "@web/components/controls-strip";
 import { SearchBar } from "@web/components/search-bar";
@@ -21,6 +23,8 @@ import {
 } from "@web/lib/api";
 import { cn } from "@web/lib/utils";
 import { useUiStore } from "@web/store/ui";
+import { useWidgetPlacement } from "@web/widgets/placement";
+import { WidgetTile } from "@web/widgets/widget-tile";
 import { type CSSProperties, memo, type ReactNode } from "react";
 
 // Cascade order. Each tile's entrance fires when its *own* query settles (see
@@ -38,6 +42,11 @@ const SHORTCUTS = 6;
 const REVEAL_STEP_MS = 30;
 const DELAY_STYLES: CSSProperties[] = Array.from({ length: 7 }, (_, i) => ({
   animationDelay: `${i * REVEAL_STEP_MS}ms`,
+}));
+
+/** Widget tiles enter after the built-in cascade (seven steps), then one more step each. */
+const WIDGET_DELAY_STYLES: CSSProperties[] = Array.from({ length: WIDGETS_MAX }, (_, i) => ({
+  animationDelay: `${Math.min(DELAY_STYLES.length + i, 12) * REVEAL_STEP_MS}ms`,
 }));
 
 const MemoClockTile = memo(ClockTile);
@@ -95,6 +104,11 @@ function TileBoundary({
  * centre stack (pinned quick-launch → clock → weather + now-playing), tall right
  * rail (shortcuts).
  *
+ * User widgets (`apps/web/src/widgets/`) either take the place of a built-in tile (that tile
+ * is then not rendered) or join the end of a column. The right column sits in `.bento-right`,
+ * which is `display: contents` (the shortcuts tile stays a direct grid child, as themes expect)
+ * until a widget joins that column.
+ *
  * The tile queries are subscribed here (as well as inside each tile — TanStack
  * dedupes by key) purely to drive the entrance: a tile reveals the moment its
  * backing query has content, so the animation always plays over real data.
@@ -106,6 +120,28 @@ export function Dashboard({ onSettingsOpen }: { onSettingsOpen: () => void }) {
   // While the daemon stream is down the live tiles (services, Now Playing) show their
   // last values: dim them (CSS, `.live-wrap[data-live="off"]`) so they do not read as current.
   const live = useUiStore((s) => (s.connected ? "on" : "off"));
+
+  const placement = useWidgetPlacement();
+  // A widget in the place of a built-in tile, or that tile itself.
+  const slotTile = (name: ReplaceableTile, index: number, builtIn: ReactNode): ReactNode => {
+    const widget = placement.replaced[name];
+    return widget ? (
+      <WidgetTile key={widget.id} widget={widget} replaces={name} style={DELAY_STYLES[index]} />
+    ) : (
+      builtIn
+    );
+  };
+  // Widgets that join the end of a column.
+  let added = 0;
+  const columnTiles = (widgets: WidgetInfo[], slot: WidgetSlot): ReactNode[] =>
+    widgets.map((widget) => (
+      <WidgetTile
+        key={widget.id}
+        widget={widget}
+        slot={slot}
+        style={WIDGET_DELAY_STYLES[Math.min(added++, WIDGETS_MAX - 1)]}
+      />
+    ));
 
   // Per-tile readiness in cascade order. `isPending` is false once a query has
   // settled (success or error). The shortcuts query feeds both the pinned strip
@@ -130,20 +166,33 @@ export function Dashboard({ onSettingsOpen }: { onSettingsOpen: () => void }) {
   return (
     <main className="bento relative">
       <div className="bento-left">
-        <TileBoundary className="tile-todo" queryKey={["todos"]} queryFn={fetchTodos}>
-          <MemoTodoTile {...tile(TODO, "tile-todo")} />
-        </TileBoundary>
-        <div className="live-wrap" data-live={live}>
-          <TileBoundary className="tile-services" queryKey={["services"]} queryFn={fetchServices}>
-            <MemoServicesTile {...tile(SERVICES, "tile-services")} />
-          </TileBoundary>
-        </div>
+        {slotTile(
+          "todo",
+          TODO,
+          <TileBoundary className="tile-todo" queryKey={["todos"]} queryFn={fetchTodos}>
+            <MemoTodoTile {...tile(TODO, "tile-todo")} />
+          </TileBoundary>,
+        )}
+        {slotTile(
+          "localhost",
+          SERVICES,
+          <div className="live-wrap" data-live={live}>
+            <TileBoundary className="tile-services" queryKey={["services"]} queryFn={fetchServices}>
+              <MemoServicesTile {...tile(SERVICES, "tile-services")} />
+            </TileBoundary>
+          </div>,
+        )}
+        {columnTiles(placement.left, "left")}
       </div>
 
       <div className="bento-centre">
-        <TileBoundary className="tile-pinned" queryKey={["shortcuts"]} queryFn={fetchShortcuts}>
-          <MemoPinnedTile {...tile(PINNED, "tile-pinned")} />
-        </TileBoundary>
+        {slotTile(
+          "quick-launch",
+          PINNED,
+          <TileBoundary className="tile-pinned" queryKey={["shortcuts"]} queryFn={fetchShortcuts}>
+            <MemoPinnedTile {...tile(PINNED, "tile-pinned")} />
+          </TileBoundary>,
+        )}
 
         <TileBoundary className="tile-clock" queryKey={["config"]} queryFn={fetchConfig}>
           <GlassCard {...tile(CLOCK, "tile-clock relative flex flex-col gap-6 p-8")}>
@@ -157,24 +206,44 @@ export function Dashboard({ onSettingsOpen }: { onSettingsOpen: () => void }) {
         </TileBoundary>
 
         <div className="bento-centre-top">
-          <TileBoundary className="tile-weather" queryKey={["weather"]} queryFn={fetchWeather}>
-            <MemoWeatherTile {...tile(WEATHER, "tile-weather")} />
-          </TileBoundary>
-          <div className="live-wrap" data-live={live}>
-            <TileBoundary
-              className="tile-now-playing"
-              queryKey={["nowplaying"]}
-              queryFn={fetchNowPlaying}
-            >
-              <MemoNowPlayingTile {...tile(NOW_PLAYING, "tile-now-playing")} />
-            </TileBoundary>
-          </div>
+          {slotTile(
+            "weather",
+            WEATHER,
+            <TileBoundary className="tile-weather" queryKey={["weather"]} queryFn={fetchWeather}>
+              <MemoWeatherTile {...tile(WEATHER, "tile-weather")} />
+            </TileBoundary>,
+          )}
+          {slotTile(
+            "now-playing",
+            NOW_PLAYING,
+            <div className="live-wrap" data-live={live}>
+              <TileBoundary
+                className="tile-now-playing"
+                queryKey={["nowplaying"]}
+                queryFn={fetchNowPlaying}
+              >
+                <MemoNowPlayingTile {...tile(NOW_PLAYING, "tile-now-playing")} />
+              </TileBoundary>
+            </div>,
+          )}
         </div>
+        {columnTiles(placement.centre, "centre")}
       </div>
 
-      <TileBoundary className="tile-shortcuts" queryKey={["shortcuts"]} queryFn={fetchShortcuts}>
-        <MemoShortcutsTile {...tile(SHORTCUTS, "tile-shortcuts")} />
-      </TileBoundary>
+      <div className="bento-right" data-widgets={placement.right.length > 0 ? "" : undefined}>
+        {slotTile(
+          "shortcuts",
+          SHORTCUTS,
+          <TileBoundary
+            className="tile-shortcuts"
+            queryKey={["shortcuts"]}
+            queryFn={fetchShortcuts}
+          >
+            <MemoShortcutsTile {...tile(SHORTCUTS, "tile-shortcuts")} />
+          </TileBoundary>,
+        )}
+        {columnTiles(placement.right, "right")}
+      </div>
     </main>
   );
 }

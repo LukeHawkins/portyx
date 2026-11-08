@@ -6,6 +6,7 @@ import type {
   ThemeState,
   TodosResponse,
   WeatherState,
+  WidgetsResponse,
 } from "@shared";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { fetchConfig, fetchTheme } from "@web/lib/api";
@@ -97,6 +98,9 @@ export function useDaemonEvents(): void {
       });
       on<WeatherState>("weather", (data) =>
         queryClient.setQueryData<WeatherState>(["weather"], data),
+      );
+      on<WidgetsResponse>("widgets", (data) =>
+        queryClient.setQueryData<WidgetsResponse>(["widgets"], data),
       );
 
       // Track connection state for the offline indicator. EventSource reconnects
