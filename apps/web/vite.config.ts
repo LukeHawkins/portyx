@@ -4,7 +4,8 @@ import { fileURLToPath, URL } from "node:url";
 import { brotliCompressSync, constants, gzipSync } from "node:zlib";
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
-import { defineConfig, type Plugin } from "vite";
+import { build, defineConfig, type Plugin } from "vite";
+import { widgetRuntimeConfig } from "./vite.widget-runtime";
 
 // The release build (ops/build-binary.ts) passes PORTYX_VERSION so the UI matches `portyx version`.
 const { version: packageVersion } = JSON.parse(readFileSync("./package.json", "utf-8")) as {
@@ -29,6 +30,29 @@ function userThemeLink(): Plugin {
           injectTo: "head",
         },
       ],
+    },
+  };
+}
+
+/**
+ * After the SPA is written, build the widget runtime into the same `dist` (see
+ * `vite.widget-runtime.ts`): one self-contained script the daemon serves to widget frames. It runs
+ * BEFORE `precompress`, so the runtime gets its `.br` and `.gz` too, and `bun run build:binary`
+ * embeds it with the rest of `dist`.
+ */
+function widgetRuntime(): Plugin {
+  let outDir = "";
+  return {
+    name: "portyx-widget-runtime",
+    apply: "build",
+    configResolved: (config) => {
+      outDir = resolve(config.root, config.build.outDir);
+    },
+    closeBundle: {
+      order: "pre",
+      async handler() {
+        await build(widgetRuntimeConfig(outDir));
+      },
     },
   };
 }
@@ -73,7 +97,7 @@ function precompress(): Plugin {
 }
 
 export default defineConfig({
-  plugins: [react(), tailwindcss(), userThemeLink(), precompress()],
+  plugins: [react(), tailwindcss(), userThemeLink(), widgetRuntime(), precompress()],
   define: { __APP_VERSION__: JSON.stringify(version) },
   // The single `.env.local` lives at the monorepo root (see DEVOPS.md), not in
   // apps/web — point Vite there so `VITE_*` vars (e.g. the dev daemon URL) inline
@@ -97,7 +121,8 @@ export default defineConfig({
         target: "http://127.0.0.1:37291",
         changeOrigin: true,
       },
-      // Compiled user widgets (`/widgets/<id>.js?v=<hash>`) come from the daemon too.
+      // Widget frames (`/widgets/<id>/frame`) and the runtime (`/widgets/runtime.js`) come from the
+      // daemon too. The runtime is read from this app's `dist`: run `bun run build` once for it.
       "/widgets": {
         target: "http://127.0.0.1:37291",
         changeOrigin: true,

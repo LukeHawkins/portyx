@@ -4,9 +4,8 @@ import { GlassCard, TileHeader } from "@web/components/ui/glass-card";
 import { focusRing } from "@web/components/ui/settings-primitives";
 import { cn } from "@web/lib/utils";
 import { REPLACED_TILE_CLASS } from "@web/widgets/placement";
-import { WidgetIdContext } from "@web/widgets/widget-id-context";
-import { useWidgetModule } from "@web/widgets/widget-module";
-import { Component, type CSSProperties, memo, type ReactNode } from "react";
+import { WidgetFrame } from "@web/widgets/widget-frame";
+import { type CSSProperties, memo, useState } from "react";
 
 /** A calm message card body: what is wrong, in one sentence, with an optional retry. */
 function WidgetProblem({ message, onRetry }: { message: string; onRetry?: () => void }) {
@@ -28,60 +27,27 @@ function WidgetProblem({ message, onRetry }: { message: string; onRetry?: () => 
 }
 
 /**
- * Contains a widget that throws while it renders: its tile body shows the error message, and the
- * tile header and the rest of the dashboard stay. It resets when `resetKey` (the loaded component,
- * which is new after each file change) changes, so saving a fixed file recovers the tile at once.
+ * What a widget shows in a body: its error, or the widget in its sandboxed frame. A widget that
+ * throws while it renders shows its message inside the frame (the runtime catches it); a frame that
+ * never starts shows the card here.
  */
-export class WidgetBoundary extends Component<
-  { resetKey: unknown; children: ReactNode },
-  { error: Error | null }
-> {
-  state: { error: Error | null } = { error: null };
-
-  static getDerivedStateFromError(error: unknown) {
-    return { error: error instanceof Error ? error : new Error(String(error)) };
-  }
-
-  componentDidCatch(error: unknown) {
-    console.error("portyx: a widget failed to render", error);
-  }
-
-  componentDidUpdate(prev: { resetKey: unknown }) {
-    if (this.state.error && !Object.is(prev.resetKey, this.props.resetKey)) this.retry();
-  }
-
-  retry = () => this.setState({ error: null });
-
-  render() {
-    if (this.state.error) {
-      return <WidgetProblem message={this.state.error.message} onRetry={this.retry} />;
-    }
-    return this.props.children;
-  }
-}
-
-/** The body of a widget tile that has a module: loading, the component, or a load error. */
-function WidgetBody({ widget }: { widget: WidgetInfo }) {
-  const loaded = useWidgetModule(widget.moduleUrl);
-  const title = widget.manifest?.title ?? widget.id;
-  if (loaded.status === "error") return <WidgetProblem message={loaded.message} />;
-  if (loaded.status === "loading")
-    return <p className="text-muted-foreground/70 text-sm">Loading…</p>;
-  const { Component: Tile } = loaded;
-  return (
-    <WidgetBoundary resetKey={Tile}>
-      <WidgetIdContext.Provider value={widget.id}>
-        <Tile id={widget.id} title={title} />
-      </WidgetIdContext.Provider>
-    </WidgetBoundary>
-  );
-}
-
-/** What a widget shows in a body: its error, a load message, or the widget itself. */
-function WidgetContent({ widget }: { widget: WidgetInfo }) {
+function WidgetContent({ widget, fill }: { widget: WidgetInfo; fill: boolean }) {
+  const [problem, setProblem] = useState<string | null>(null);
   if (widget.error !== null) return <WidgetProblem message={widget.error} />;
-  if (widget.moduleUrl === null) return <WidgetProblem message="The widget did not compile." />;
-  return <WidgetBody widget={widget} />;
+  if (widget.frameUrl === null) return <WidgetProblem message="The widget did not compile." />;
+  const title = widget.manifest?.title ?? widget.id;
+  return (
+    <>
+      {problem !== null && <WidgetProblem message={problem} />}
+      <WidgetFrame
+        id={widget.id}
+        title={title}
+        frameUrl={widget.frameUrl}
+        fill={fill && problem === null}
+        onProblem={setProblem}
+      />
+    </>
+  );
 }
 
 /**
@@ -91,7 +57,7 @@ function WidgetContent({ widget }: { widget: WidgetInfo }) {
 export const WidgetFace = memo(function WidgetFace({ widget }: { widget: WidgetInfo }) {
   return (
     <div className="tile-widget-body flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto">
-      <WidgetContent widget={widget} />
+      <WidgetContent widget={widget} fill />
     </div>
   );
 });
@@ -136,7 +102,7 @@ export const WidgetTile = memo(function WidgetTile({
         icon={icon ? <DaemonIcon icon={icon} className="size-3.5" /> : undefined}
       />
       <div className="tile-widget-body flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto">
-        <WidgetContent widget={widget} />
+        <WidgetContent widget={widget} fill={replaces !== undefined} />
       </div>
     </GlassCard>
   );

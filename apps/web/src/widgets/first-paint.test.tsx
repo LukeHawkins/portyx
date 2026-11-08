@@ -112,19 +112,28 @@ test("the dashboard does not ask for the widget list until the first paint", asy
   await waitFor(() => expect(urls.filter((u) => u.endsWith("/api/widgets"))).toHaveLength(1));
 });
 
-test("no widget code is loaded before the first paint: only widget-module.ts imports the kit, lazily", () => {
+test("the dashboard page never imports the widget runtime, the kit or preact: frames load them", () => {
   const read = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
-  // A static `import ... from "@web/widgets/kit"` pulls the kit into the first bundle.
-  const staticKit = /^import (?!type\b)[^;]*from "@web\/widgets\/kit";/m;
+  // The runtime (preact, the kit, the bootstrap) is its own build, loaded by the frames. A static or
+  // dynamic import of it from the page would pull a second UI library into the dashboard bundle.
+  const runtimeImport =
+    /from "(?:@web\/widgets\/(?:kit|runtime|frame-bridge)|\.\/(?:kit|runtime|frame-bridge)|preact[^"]*)"|import\("(?:@web\/widgets\/(?:kit|runtime)|preact[^"]*)"\)/;
   for (const file of [
     "../main.tsx",
     "../components/dashboard.tsx",
     "./placement.ts",
     "./widget-tile.tsx",
-    "./widget-module.ts",
+    "./widget-frame.tsx",
+    "./host-bridge.ts",
   ]) {
-    expect(read(file), file).not.toMatch(staticKit);
+    expect(read(file), file).not.toMatch(runtimeImport);
   }
-  expect(read("../main.tsx")).not.toMatch(/installWidgetKit/);
-  expect(read("./widget-module.ts")).toMatch(/await import\("@web\/widgets\/kit"\)/);
+});
+
+test("the frames start after the first paint: the iframe is only rendered from the widget list, which loads after it", () => {
+  const read = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
+  // The widget list request waits for the first paint (WidgetsLoader), and a frame exists only for a
+  // widget in that list.
+  expect(read("./placement.ts")).toMatch(/useAfterFirstPaint\(\)/);
+  expect(read("./widget-tile.tsx")).toMatch(/<WidgetFrame/);
 });

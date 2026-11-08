@@ -120,7 +120,7 @@ test("applies a widgets frame", () => {
         id: "btc",
         manifest: { title: "Bitcoin" },
         enabled: true,
-        moduleUrl: "/widgets/btc.js?v=abc",
+        frameUrl: "/widgets/btc/frame?v=abc",
         error: null,
       },
     ],

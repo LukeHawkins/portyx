@@ -4,25 +4,18 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { Dashboard } from "@web/components/dashboard";
 import { useUiStore } from "@web/store/ui";
-import { setWidgetImporter } from "@web/widgets/widget-module";
 
 afterEach(cleanup);
 
 const origFetch = globalThis.fetch;
-let modules: Record<string, unknown> = {};
 
 beforeEach(() => {
-  modules = {};
   // Nothing here reaches the network: every query is seeded, any other call gets an empty answer.
   globalThis.fetch = (() => Promise.resolve(new Response("{}"))) as unknown as typeof fetch;
-  setWidgetImporter((url) =>
-    url in modules ? Promise.resolve(modules[url]) : Promise.reject(new Error("not found")),
-  );
 });
 
 afterEach(() => {
   globalThis.fetch = origFetch;
-  setWidgetImporter(null);
 });
 
 function widget(
@@ -30,12 +23,11 @@ function widget(
   manifest: Partial<WidgetManifest> = {},
   rest: Partial<WidgetInfo> = {},
 ): WidgetInfo {
-  modules[`/widgets/${id}.js?v=1`] = { default: () => <p>body of {id}</p> };
   return {
     id,
     manifest: { title: `Widget ${id}`, ...manifest },
     enabled: true,
-    moduleUrl: `/widgets/${id}.js?v=1`,
+    frameUrl: `/widgets/${id}/frame?v=1`,
     error: null,
     ...rest,
   };
@@ -95,7 +87,7 @@ test("with no widgets the built-in tiles render as before and the right column i
 
 test("a widget that replaces a tile renders in its place and the built-in tile is not rendered", async () => {
   const { container } = setup([widget("mytodo", { replaces: "todo" })]);
-  await screen.findByText("body of mytodo");
+  await screen.findByTitle("Widget mytodo");
   const todo = container.querySelectorAll(".tile-todo");
   expect(todo).toHaveLength(1);
   expect(todo[0]?.classList.contains("tile-widget-mytodo")).toBe(true);
@@ -103,6 +95,8 @@ test("a widget that replaces a tile renders in its place and the built-in tile i
   expect(column(container, "bento-left").firstElementChild).toBe(todo[0] as Element);
   expect(screen.queryByText("To Do")).toBeNull();
   expect(container.querySelectorAll(".tile-services")).toHaveLength(1);
+  // The widget is a sandboxed frame that fills the cell.
+  expect(todo[0]?.querySelector("iframe")?.getAttribute("src")).toBe("/widgets/mytodo/frame?v=1");
 });
 
 test("replaces works for each replaceable tile and keeps the other built-in tiles", async () => {
@@ -115,7 +109,7 @@ test("replaces works for each replaceable tile and keeps the other built-in tile
   ] as const;
   for (const [replaces, cls] of cases) {
     const { container, unmount } = setup([widget("w", { replaces })]);
-    await screen.findByText("body of w");
+    await screen.findByTitle("Widget w");
     const tiles = container.querySelectorAll(`.${cls}`);
     expect(tiles).toHaveLength(1);
     expect(tiles[0]?.classList.contains("tile-widget")).toBe(true);
@@ -127,7 +121,7 @@ test("replaces works for each replaceable tile and keeps the other built-in tile
 
 test("a widget with no slot joins the end of the right column and the column becomes a stack", async () => {
   const { container } = setup([widget("news")]);
-  await screen.findByText("body of news");
+  await screen.findByTitle("Widget news");
   const right = column(container, "bento-right");
   expect(right.hasAttribute("data-widgets")).toBe(true);
   expect(lastTile(right)?.classList.contains("tile-widget-news")).toBe(true);
@@ -137,8 +131,8 @@ test("a widget with no slot joins the end of the right column and the column bec
 
 test("slot left and centre join the end of those columns", async () => {
   const { container } = setup([widget("l", { slot: "left" }), widget("c", { slot: "centre" })]);
-  await screen.findByText("body of l");
-  await screen.findByText("body of c");
+  await screen.findByTitle("Widget l");
+  await screen.findByTitle("Widget c");
   expect(lastTile(column(container, "bento-left"))?.classList.contains("tile-widget-l")).toBe(true);
   expect(lastTile(column(container, "bento-centre"))?.classList.contains("tile-widget-c")).toBe(
     true,
@@ -148,7 +142,7 @@ test("slot left and centre join the end of those columns", async () => {
 
 test("several widgets keep the daemon order in their column", async () => {
   const { container } = setup([widget("a", { slot: "left" }), widget("b", { slot: "left" })]);
-  await screen.findByText("body of b");
+  await screen.findByTitle("Widget b");
   const tiles = [...column(container, "bento-left").children].map((el) => el.className);
   expect(tiles.at(-2)).toContain("tile-widget-a");
   expect(tiles.at(-1)).toContain("tile-widget-b");
@@ -166,7 +160,7 @@ test("a widget with an error shows its error card in its place", async () => {
     widget(
       "bad",
       { replaces: "weather" },
-      { moduleUrl: null, error: "tile.tsx: unexpected end of file." },
+      { frameUrl: null, error: "tile.tsx: unexpected end of file." },
     ),
   ]);
   await act(async () => {});
@@ -185,7 +179,7 @@ test("a widgets update (as pushed over SSE) adds and removes tiles without a rel
       widgets: [widget("live", { replaces: "now-playing" })],
     });
   });
-  await screen.findByText("body of live");
+  await screen.findByTitle("Widget live");
   expect(container.querySelectorAll(".tile-now-playing")).toHaveLength(1);
   expect(screen.queryByText("Now Playing")).toBeNull();
   await act(async () => {
@@ -196,25 +190,26 @@ test("a widgets update (as pushed over SSE) adds and removes tiles without a rel
   expect(screen.getByText("Nothing Playing")).toBeTruthy();
 });
 
-test("a new module URL pushed for a widget swaps its content in place", async () => {
+test("a new frame URL pushed for a widget loads it in the same frame element", async () => {
   const first = widget("hot");
   const { client, container } = setup([first]);
-  await screen.findByText("body of hot");
-  modules["/widgets/hot.js?v=2"] = { default: () => <p>hot v2</p> };
+  const frame = await screen.findByTitle("Widget hot");
   await act(async () => {
     client.setQueryData<WidgetsResponse>(["widgets"], {
       dir: "/rice/widgets",
-      widgets: [{ ...first, moduleUrl: "/widgets/hot.js?v=2" }],
+      widgets: [{ ...first, frameUrl: "/widgets/hot/frame?v=2" }],
     });
   });
-  await screen.findByText("hot v2");
+  await waitFor(() => expect(frame.getAttribute("src")).toBe("/widgets/hot/frame?v=2"));
   expect(container.querySelectorAll(".tile-widget-hot")).toHaveLength(1);
+  expect(container.querySelectorAll("iframe")).toHaveLength(1);
+  expect(container.querySelector("iframe") === frame).toBe(true);
 });
 
 test("a widget that replaces the clock swaps only the face: search bar, controls and Settings stay", async () => {
   const opened: number[] = [];
   const { container } = setup([widget("face", { replaces: "clock" })], () => opened.push(1));
-  await screen.findByText("body of face");
+  await screen.findByTitle("Widget face");
   const card = container.querySelectorAll(".tile-clock");
   expect(card).toHaveLength(1);
   const el = card[0] as Element;
@@ -226,7 +221,7 @@ test("a widget that replaces the clock swaps only the face: search bar, controls
   // The face (greeting, time, date) is gone; the widget body is in the card.
   expect(el.querySelector(".clock-time") === null).toBe(true);
   expect(el.querySelector(".clock-greeting") === null).toBe(true);
-  expect(el.textContent).toContain("body of face");
+  expect(el.querySelector("iframe")?.getAttribute("src")).toBe("/widgets/face/frame?v=1");
   // The search bar and the controls strip stay, with the Settings button.
   expect(el.querySelector(".search-bar") === null).toBe(false);
   expect(el.querySelector(".controls-strip") === null).toBe(false);
@@ -245,7 +240,7 @@ test("with the clock face replaced the sweep is hidden, and it shows when the fa
     cleanup();
 
     const { container } = setup([widget("face", { replaces: "clock" })]);
-    await screen.findByText("body of face");
+    await screen.findByTitle("Widget face");
     expect(container.querySelector(".tile-clock line[vector-effect]") === null).toBe(true);
   } finally {
     useUiStore.setState({ showClockSweep: false });
@@ -267,7 +262,7 @@ test("a column with added widgets carries data-widgets, so CSS can give it row m
   }
   none.unmount();
   const { container } = setup([widget("l", { slot: "left" }), widget("c", { slot: "centre" })]);
-  await screen.findByText("body of l");
+  await screen.findByTitle("Widget l");
   expect(column(container, "bento-left").hasAttribute("data-widgets")).toBe(true);
   expect(column(container, "bento-centre").hasAttribute("data-widgets")).toBe(true);
   expect(column(container, "bento-right").hasAttribute("data-widgets")).toBe(false);

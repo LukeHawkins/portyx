@@ -11,7 +11,7 @@ function widget(
     id,
     manifest: manifest === null ? null : { title: id, ...manifest },
     enabled: true,
-    moduleUrl: `/widgets/${id}.js?v=1`,
+    frameUrl: `/widgets/${id}/frame?v=1`,
     error: null,
     ...rest,
   };
@@ -61,7 +61,7 @@ test("a disabled widget is not placed", () => {
 
 test("a widget with no valid manifest joins the right column to show its error", () => {
   const p = placeWidgets([
-    widget("broken", null, { moduleUrl: null, error: "widget.json is missing." }),
+    widget("broken", null, { frameUrl: null, error: "widget.json is missing." }),
   ]);
   expect(ids(p.right)).toEqual(["broken"]);
 });

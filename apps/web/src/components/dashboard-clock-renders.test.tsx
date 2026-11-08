@@ -23,7 +23,7 @@ const widget = (id: string, rest: Partial<WidgetInfo> = {}): WidgetInfo => ({
   id,
   manifest: { title: id },
   enabled: true,
-  moduleUrl: null,
+  frameUrl: null,
   error: "not loaded in this test",
   ...rest,
 });
@@ -78,7 +78,7 @@ test("a change to the other widgets does not render the clock card again", async
   await act(async () => {
     client.setQueryData(["widgets"], {
       dir: "/w",
-      widgets: [{ ...clock, moduleUrl: "/widgets/face.js?v=2" }, widget("a"), widget("b")],
+      widgets: [{ ...clock, frameUrl: "/widgets/face/frame?v=2" }, widget("a"), widget("b")],
     });
     await new Promise((r) => setTimeout(r, 30));
   });
