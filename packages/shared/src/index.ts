@@ -9,6 +9,10 @@ export {
   type RestoreNote,
   type RestoreRequest,
   type RestoreResponse,
+  type ImportResponse,
+  type RiceBundle,
+  type RiceFile,
+  RICE_EXPORT_MAX_BYTES,
 } from "./backup";
 export type {
   AccentColor,

@@ -47,8 +47,13 @@ export const WIDGET_MODULE_PREFIX = "/widgets/";
 /** The proxy limit for one outside response a widget reads. */
 export const WIDGET_FETCH_MAX_BYTES = 1024 * 1024;
 
-/** Built-in tiles a widget may take the place of. The clock tile cannot be replaced. */
+/**
+ * Built-in tiles a widget may take the place of. Replacing "clock" swaps only the clock face
+ * (greeting, time, date): the search bar and the controls strip (the Settings button) stay, so a
+ * widget can never lock the user out of Settings.
+ */
 export const REPLACEABLE_TILES = [
+  "clock",
   "todo",
   "localhost",
   "quick-launch",

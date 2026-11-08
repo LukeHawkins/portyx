@@ -21,7 +21,28 @@ export interface ConfigExport {
   /** ISO 8601 time the export or backup was written. */
   exportedAt: string;
   config: PortyxConfig;
+  /**
+   * The user's rice folder files, so a setup moves to another Mac with its look and its widgets:
+   * `theme.css` and `widgets/<id>/tile.tsx` + `widgets/<id>/widget.json`. Generated guides are not
+   * included. Absent in exports from earlier versions.
+   */
+  rice?: RiceBundle;
 }
+
+/** One rice folder file in an export or backup. */
+export interface RiceFile {
+  /** Relative path: `theme.css`, `widgets/<id>/tile.tsx` or `widgets/<id>/widget.json` only. */
+  path: string;
+  /** UTF-8 text, within the per-file limits (THEME_MAX_BYTES, WIDGET_SOURCE_MAX_BYTES). */
+  content: string;
+}
+
+export interface RiceBundle {
+  files: RiceFile[];
+}
+
+/** The whole rice bundle in one export may not be larger than this (UTF-8 bytes). */
+export const RICE_EXPORT_MAX_BYTES = 2 * 1024 * 1024;
 
 /** `GET /api/config/backup`. */
 export interface BackupStatus {
@@ -55,13 +76,24 @@ export interface RestoreRequest {
  * - `gateway_not_restored`: the backup named a gateway that is not empty and not on this Mac
  *   (loopback). A file must never repoint the AI token, so this Mac's gateway was kept.
  */
-export type RestoreNote = "ai_token_not_restored" | "gateway_not_restored";
+export type RestoreNote = "ai_token_not_restored" | "gateway_not_restored" | "widgets_off";
 
 /**
  * 200 body from `POST /api/config/restore`: the restored config, plus `restoreNotes` only
  * when there is at least one note.
  */
-export type RestoreResponse = PortyxConfig & { restoreNotes?: RestoreNote[] };
+export type RestoreResponse = PortyxConfig & {
+  restoreNotes?: RestoreNote[];
+  /**
+   * Ids of widgets that arrived with this import or restore. They are code, so they start
+   * switched off (added to `settings.disabledWidgets`); the user turns each on in Settings.
+   * Present only when at least one widget arrived (`restoreNotes` then holds `widgets_off`).
+   */
+  widgetsOff?: string[];
+};
+
+/** `POST /api/config/import` 200 body: the same shape as a restore answer. */
+export type ImportResponse = RestoreResponse;
 
 /**
  * 400 body from `POST /api/config/import` and `POST /api/config/restore`. Nothing was
