@@ -114,6 +114,11 @@ export interface Settings {
    * existing users never see the card. The daemon always sets it.
    */
   onboarded?: boolean;
+  /**
+   * Ids of user widgets (rice folder `widgets/<id>/`) the user switched off in Settings. A
+   * widget not listed here is on. The daemon always sets it (empty when none).
+   */
+  disabledWidgets?: string[];
 }
 
 /** The whole persisted document. */
@@ -146,4 +151,5 @@ export type SettingsPatch = Partial<{
   searchHistory: boolean;
   tabPriority: TabTarget[];
   onboarded: boolean;
+  disabledWidgets: string[];
 }>;

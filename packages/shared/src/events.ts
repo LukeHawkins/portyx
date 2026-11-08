@@ -5,6 +5,7 @@ import type { ShortcutsResponse } from "./shortcuts";
 import type { TodosResponse } from "./todos";
 import type { ThemeState } from "./theme";
 import type { WeatherState } from "./weather";
+import type { WidgetsResponse } from "./widgets";
 
 /**
  * Events the daemon pushes over the `/api/events` SSE channel. The `type` is the
@@ -18,4 +19,5 @@ export type DaemonEvent =
   | { type: "nowplaying"; data: NowPlayingState }
   | { type: "todos"; data: TodosResponse }
   | { type: "weather"; data: WeatherState }
-  | { type: "theme"; data: ThemeState };
+  | { type: "theme"; data: ThemeState }
+  | { type: "widgets"; data: WidgetsResponse };

@@ -91,3 +91,26 @@ export type {
 } from "./weather";
 export { AI_PROXY_PREFIX, type AiStatus, type AiTokenUpdate } from "./ai";
 export { THEME_FILE, THEME_MAX_BYTES, type ThemeState } from "./theme";
+export {
+  type FetchJsonOptions,
+  type FetchJsonResult,
+  REPLACEABLE_TILES,
+  type ReplaceableTile,
+  WIDGET_ENTRY,
+  WIDGET_FETCH_MAX_BYTES,
+  WIDGET_ID_PATTERN,
+  WIDGET_KIT_GLOBAL,
+  WIDGET_MANIFEST,
+  WIDGET_MODULE_PREFIX,
+  WIDGET_SLOTS,
+  WIDGET_SOURCE_MAX_BYTES,
+  WIDGET_TYPES_FILE,
+  type WidgetFetchErrorCode,
+  type WidgetInfo,
+  type WidgetManifest,
+  WIDGETS_DIR,
+  WIDGETS_MAX,
+  type WidgetSlot,
+  type WidgetsResponse,
+} from "./widgets";
+export { WIDGET_KIT_DTS } from "./widget-kit-dts";
