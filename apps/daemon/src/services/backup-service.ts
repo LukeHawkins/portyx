@@ -93,12 +93,18 @@ interface BackupEntry {
   rice: string;
   /** True when the name holds a real, non-future time: only these count toward the keep limit. */
   counts: boolean;
+  /** True when the file's config holds a shortcut or a service (not a fresh config). */
+  real: boolean;
 }
 
 /** A config text above this size makes a file "not one of ours" (a real config is a few KB). */
 const BACKUP_CONFIG_MAX_BYTES = 2 * 1024 * 1024;
 
-/** A rice backup replaces the newest backup, instead of adding one, when that one is this young. */
+/**
+ * A rice backup replaces the newest backup, instead of adding one, while the chain of rice
+ * backups is this young. The chain starts at its first backup, so the window does not move with
+ * each edit.
+ */
 const RICE_COALESCE_MS = 10 * 60_000;
 
 /** JSON with the keys of every object sorted, so the same config always gives the same text. */
@@ -157,6 +163,8 @@ export class BackupService {
   private lastRiceRun = Number.NEGATIVE_INFINITY;
   // The name of the newest backup that a rice change wrote (a later rice change may replace it).
   private lastRiceBackup: string | null = null;
+  // When the first backup of the current chain of rice backups was written (ms).
+  private riceChainStart = Number.NEGATIVE_INFINITY;
   private unsubscribe: (() => void) | null = null;
   private lastError: string | null = null;
 
@@ -249,9 +257,15 @@ export class BackupService {
 
   /**
    * One backup check. A run that a rice change caused (`fromRice`) does not add a file when the
-   * newest backup is one that an earlier rice change wrote, holds the same config and is less than
-   * `RICE_COALESCE_MS` old: it replaces that file. An AI that edits a widget every minute then
-   * cannot push the older restore points out of the keep limit.
+   * newest backup is one that an earlier rice change wrote, holds the same config and the chain
+   * of rice backups is less than `RICE_COALESCE_MS` old (measured from its first backup): it
+   * replaces that file. An AI that edits a widget every minute then cannot push the older restore
+   * points out of the keep limit.
+   *
+   * A fresh config (no shortcut and no service) with rice files is backed up only when no backup
+   * with a real config exists. Otherwise a run of rice edits after a reset would fill the keep
+   * limit with empty configs and rotate the only real backup away. Rotation also removes fresh
+   * backups before real ones.
    */
   private async backupOnce(fromRice: boolean): Promise<void> {
     const dir = await this.effectiveDir();
@@ -265,6 +279,8 @@ export class BackupService {
     await mkdir(dir, { recursive: true, mode: DATA_DIR_MODE });
 
     const { taken, entries } = await this.scan(dir);
+    const fresh = isFreshConfig(config);
+    if (fresh && entries.some((e) => e.real)) return;
     const newest = entries.at(-1);
     const hash = configHash(JSON.parse(JSON.stringify(config)));
     if (newest && newest.config === hash && newest.rice === riceDigest(rice)) {
@@ -276,7 +292,7 @@ export class BackupService {
       newest?.counts &&
       newest.name === this.lastRiceBackup &&
       newest.config === hash &&
-      this.now().getTime() - newest.at < RICE_COALESCE_MS
+      this.now().getTime() - this.riceChainStart < RICE_COALESCE_MS
         ? newest
         : null;
 
@@ -311,12 +327,21 @@ export class BackupService {
     this.lastError = null;
 
     this.lastRiceBackup = fromRice ? name : null;
+    if (!replace) this.riceChainStart = at.getTime();
     if (replace) await unlink(join(dir, replace.name)).catch(() => {});
 
     // Rotate: keep the newest N; never the file just written; only our own names. A file that
     // does not parse or is dated in the future is never deleted and does not count toward N.
-    const all = [...entries.filter((e) => e.counts && e !== replace), { name, at: at.getTime() }];
-    for (const old of all.slice(0, Math.max(0, all.length - this.keep))) {
+    // Fresh backups go before real ones, and a fresh backup never pushes out a real one.
+    const all = [
+      ...entries.filter((e) => e.counts && e !== replace),
+      { name, at: at.getTime(), real: !fresh },
+    ];
+    const excess = Math.max(0, all.length - this.keep);
+    const order = fresh
+      ? all.filter((e) => !e.real)
+      : [...all.filter((e) => !e.real), ...all.filter((e) => e.real)];
+    for (const old of order.slice(0, excess)) {
       if (old.name === name || !isBackupFile(old.name)) continue;
       await unlink(join(dir, old.name)).catch(() => {});
     }
@@ -380,7 +405,19 @@ export class BackupService {
         if (text !== undefined && text.length > BACKUP_CONFIG_MAX_BYTES) continue;
         const exportedAt =
           typeof doc.exportedAt === "string" && doc.exportedAt.length <= 64 ? doc.exportedAt : null;
-        entries.push({ name, at, exportedAt, config: configHash(doc.config), rice, counts });
+        const cfg = isObject(doc.config) ? doc.config : {};
+        const real =
+          (Array.isArray(cfg.shortcuts) && cfg.shortcuts.length > 0) ||
+          (Array.isArray(cfg.services) && cfg.services.length > 0);
+        entries.push({
+          name,
+          at,
+          exportedAt,
+          config: configHash(doc.config),
+          rice,
+          counts,
+          real,
+        });
       } catch {
         // vanished meanwhile, or does not parse: not a backup
       }
@@ -407,8 +444,8 @@ export class BackupService {
   }
 
   /**
-   * The newest valid backup that holds user data (a backup of an empty config is not
-   * worth restoring), with its validated config. Null when none.
+   * The newest valid backup with a real config, with its validated config. A backup of an empty
+   * config that holds rice files is offered only when no backup has a real config. Null when none.
    */
   async restoreCandidate(scanned?: { dir: string; files: string[] }): Promise<{
     file: string;
@@ -418,15 +455,21 @@ export class BackupService {
     const dir = scanned?.dir ?? (await this.effectiveDir());
     if (!dir) return null;
     const files = scanned?.files ?? (await this.listFiles(dir));
+    // The newest backup with a real config wins. A backup of an empty config that holds rice
+    // files is only the fallback, when no backup has a real config.
+    let fallback: { file: string; exportedAt: string; config: PortyxConfig } | null = null;
     for (const name of [...files].reverse()) {
       const doc = await this.readBackup(dir, name);
       const result = this.validate(doc);
-      // A backup of an empty config is not worth restoring, unless it holds rice files.
-      if (!result.ok || (isFreshConfig(result.config) && !result.rice?.files.length)) continue;
+      if (!result.ok) continue;
+      const fresh = isFreshConfig(result.config);
+      if (fresh && !result.rice?.files.length) continue;
       const exportedAt = isObject(doc) && typeof doc.exportedAt === "string" ? doc.exportedAt : "";
-      return { file: name, exportedAt, config: result.config };
+      const found = { file: name, exportedAt, config: result.config };
+      if (!fresh) return found;
+      fallback ??= found;
     }
-    return null;
+    return fallback;
   }
 
   /**

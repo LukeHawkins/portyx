@@ -380,8 +380,8 @@ test("accept never writes the copy through a .replaced link", async () => {
   await writeFile(join(rice, "theme.css"), "ACTIVE");
   await writeFile(join(rice, "theme.incoming.css"), "HELD");
   const res = await postTheme("/api/theme/incoming/accept");
-  expect(res.status).toBe(500);
-  expect(((await res.json()) as { code: string }).code).toBe("theme_accept_failed");
+  expect(res.status).toBe(409);
+  expect(((await res.json()) as { code: string }).code).toBe("replaced_unusable");
   expect(await readdir(outside)).toEqual([]);
   expect(await readFile(join(rice, "theme.css"), "utf8")).toBe("ACTIVE");
   expect(await readFile(join(rice, "theme.incoming.css"), "utf8")).toBe("HELD");

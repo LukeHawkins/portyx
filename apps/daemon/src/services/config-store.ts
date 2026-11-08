@@ -452,13 +452,20 @@ function knownTabPriority(value: unknown): Settings["tabPriority"] | null {
   return list;
 }
 
-/** The valid, distinct widget ids of a stored list (at most `WIDGETS_MAX`); [] when it is not a list. */
+/**
+ * The most ids `settings.disabledWidgets` may hold. The widget scan loads `WIDGETS_MAX` folders,
+ * but more folders can sit on disk and load later when an earlier folder goes. Each of them stays
+ * switched off, so the list has room for four times as many ids.
+ */
+export const DISABLED_WIDGETS_MAX = 4 * WIDGETS_MAX;
+
+/** The valid, distinct widget ids of a stored list (at most `DISABLED_WIDGETS_MAX`); [] when it is not a list. */
 function knownDisabledWidgets(value: unknown): string[] {
   if (!Array.isArray(value)) return [];
   const ids = value.filter(
     (id): id is string => typeof id === "string" && WIDGET_ID_PATTERN.test(id),
   );
-  return [...new Set(ids)].slice(0, WIDGETS_MAX);
+  return [...new Set(ids)].slice(0, DISABLED_WIDGETS_MAX);
 }
 
 /** Layer a persisted (possibly partial / older-schema) document over defaults. */

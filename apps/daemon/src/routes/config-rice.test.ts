@@ -353,14 +353,14 @@ test("import creates a rice folder that does not exist yet", async () => {
   expect(await readFile(join(m.rice, "theme.incoming.css"), "utf8")).toBe("a{}");
 });
 
-test("arriving widget ids always fit in disabledWidgets, even when the list is full", async () => {
+test("arriving widget ids always fit in disabledWidgets, even when WIDGETS_MAX are off already", async () => {
   const m = await mac();
   const old = Array.from({ length: WIDGETS_MAX }, (_, i) => `old${String.fromCharCode(97 + i)}`);
   for (const id of old) await put(m, `widgets/${id}/tile.tsx`, TILE);
   const input = doc([{ path: "widgets/fresh/tile.tsx", content: TILE }]);
   (input.config.settings as unknown) = { disabledWidgets: old };
   const body = (await (await post(m, "/api/config/import", input)).json()) as RestoreResponse;
-  expect(body.settings.disabledWidgets).toHaveLength(WIDGETS_MAX);
+  expect(body.settings.disabledWidgets).toHaveLength(WIDGETS_MAX + 1);
   expect(body.settings.disabledWidgets).toContain("fresh");
   // The widget scan loads the first WIDGETS_MAX folders by id. Every one of them is off.
   const list = (await (await m.app.request("/api/widgets")).json()) as WidgetsResponse;
@@ -388,14 +388,14 @@ test("an import never turns a switched-off widget on: the lists are joined, not 
   expect(again.settings.disabledWidgets).toEqual(["off-one", "off-two", "new"]);
 });
 
-test("a stale id in the file or on this Mac is dropped, so it never uses up the cap", async () => {
+test("a stale id in the file is dropped; an id of this Mac's own list is never dropped by an import", async () => {
   const m = await mac();
   await seed(m);
   await m.store.patchSettings({ disabledWidgets: ["never-existed"] });
   const input = doc([]);
   (input.config.settings as unknown) = { disabledWidgets: ["gone-too"] };
   const body = (await (await post(m, "/api/config/import", input)).json()) as RestoreResponse;
-  expect(body.settings.disabledWidgets).toEqual([]);
+  expect(body.settings.disabledWidgets).toEqual(["never-existed"]);
 });
 
 const REFUSALS: Array<[string, () => ConfigExport, string]> = [

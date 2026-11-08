@@ -2,7 +2,7 @@ import { ValidationError, validateSettingsPatch } from "@daemon/routes/config-va
 import type { BackupService, ConfigStore, EventBus } from "@daemon/services";
 import { detectLocationByIp } from "@daemon/services";
 import type { AiTokenStore } from "@daemon/services/ai-token-store";
-import { probeWritableDir } from "@daemon/services/config-store";
+import { DISABLED_WIDGETS_MAX, probeWritableDir } from "@daemon/services/config-store";
 import { createMutex } from "@daemon/services/mutex";
 import {
   bundleWidgetIds,
@@ -24,7 +24,6 @@ import {
   type RestoreResponse,
   type RiceBundle,
   WIDGET_ID_PATTERN,
-  WIDGETS_MAX,
 } from "@shared";
 import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
@@ -39,19 +38,25 @@ const IMPORT_MAX_BYTES = CONFIG_DOCUMENT_MAX_BYTES;
 
 /**
  * The switched-off list after an import or restore: this Mac's list, the file's list and the
- * arriving ids together. No id of a widget on this Mac is ever dropped, so a widget that was off
- * stays off. An id of a widget that is not on this Mac and not arriving is dropped (it is stale and
- * would only use up the `WIDGETS_MAX` cap). The widget scan loads the first `WIDGETS_MAX` folders
- * by sorted id, so only those ids can be on, and the result never grows past the cap.
+ * arriving ids together. No id from this Mac's own list is ever dropped here, so a widget that
+ * was off stays off, also when the rice folder cannot be read (`onDisk` is null). Only an id that
+ * came from the file is checked: it stays when a widget folder with that id is on this Mac or
+ * arriving, and it is dropped otherwise. The widget scan loads only the first `WIDGETS_MAX`
+ * folders, but the other folders load later when an earlier folder goes, so no id of a folder
+ * on disk is cut by `WIDGETS_MAX`. The list is capped at `DISABLED_WIDGETS_MAX`. When it is
+ * longer, the ids of folders on disk or arriving go first and the stale ids go last.
  */
 function mergeDisabledWidgets(
   current: readonly string[],
   file: readonly string[],
   arriving: readonly string[],
-  onDisk: readonly string[],
+  onDisk: readonly string[] | null,
 ): string[] {
-  const loaded = new Set([...new Set([...onDisk, ...arriving])].sort().slice(0, WIDGETS_MAX));
-  return [...new Set([...current, ...file, ...arriving])].filter((id) => loaded.has(id));
+  const exists = new Set([...(onDisk ?? []), ...arriving]);
+  const wanted = [...new Set([...current, ...file.filter((id) => exists.has(id)), ...arriving])];
+  const real = wanted.filter((id) => exists.has(id));
+  const stale = wanted.filter((id) => !exists.has(id));
+  return [...real, ...stale].slice(0, DISABLED_WIDGETS_MAX);
 }
 
 function isRecord(v: unknown): v is Record<string, unknown> {
@@ -305,13 +310,17 @@ export function configRoutes(
       // A list of switched-off widgets keeps only widgets that exist on this Mac, so a stale id
       // (a deleted widget) never uses up the cap. A malformed id still reaches the validator.
       if (isRecord(body) && Array.isArray(body.disabledWidgets)) {
-        const onDisk = new Set(await widgetFolderIds(riceDir));
-        body = {
-          ...body,
-          disabledWidgets: body.disabledWidgets.filter(
-            (id) => !(typeof id === "string" && WIDGET_ID_PATTERN.test(id) && !onDisk.has(id)),
-          ),
-        };
+        // When the rice folder cannot be read, nothing is pruned: a switch is never lost by a read error.
+        const found = await widgetFolderIds(riceDir);
+        if (found !== null) {
+          const onDisk = new Set(found);
+          body = {
+            ...body,
+            disabledWidgets: body.disabledWidgets.filter(
+              (id) => !(typeof id === "string" && WIDGET_ID_PATTERN.test(id) && !onDisk.has(id)),
+            ),
+          };
+        }
       }
 
       let patch: ReturnType<typeof validateSettingsPatch>;

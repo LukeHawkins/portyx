@@ -1,3 +1,4 @@
+import { DISABLED_WIDGETS_MAX } from "@daemon/services/config-store";
 import {
   type AccentColor,
   checkBackgroundPatch,
@@ -6,7 +7,6 @@ import {
   isTabPriority,
   type SettingsPatch,
   WIDGET_ID_PATTERN,
-  WIDGETS_MAX,
 } from "@shared";
 
 /**
@@ -31,11 +31,11 @@ export function assertTextLength(value: string, field: string): string {
   return value;
 }
 
-/** A list of distinct widget ids (at most `WIDGETS_MAX`). */
+/** A list of distinct widget ids (at most `DISABLED_WIDGETS_MAX`). */
 function validateDisabledWidgets(value: unknown): string[] {
-  if (!Array.isArray(value) || value.length > WIDGETS_MAX) {
+  if (!Array.isArray(value) || value.length > DISABLED_WIDGETS_MAX) {
     throw new ValidationError(
-      `disabledWidgets must be a list of at most ${WIDGETS_MAX} widget ids`,
+      `disabledWidgets must be a list of at most ${DISABLED_WIDGETS_MAX} widget ids`,
     );
   }
   const seen = new Set<string>();

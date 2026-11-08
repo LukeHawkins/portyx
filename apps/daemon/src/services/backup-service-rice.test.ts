@@ -292,3 +292,131 @@ test("a rice-only backup is offered for restore on a fresh Mac", async () => {
   const t = new BackupService(other, { validate: validateConfigExport, riceDir: () => root });
   expect((await t.status()).restore?.file).toBe((await files())[0] as string);
 });
+
+async function shortcutCount(name: string): Promise<number> {
+  return (await read(name)).config.shortcuts.length;
+}
+
+async function resetToFresh(): Promise<void> {
+  for (const sc of (await store.read()).shortcuts) await store.removeShortcut(sc.id);
+}
+
+test("a reset (fresh) config with rice files is not backed up while a real backup exists", async () => {
+  await put("theme.css", "body{}");
+  const s = service();
+  await s.run();
+  const [real] = await files();
+  await resetToFresh();
+  // 25 rice changes while the config is fresh: no empty backup is written, the real one stays.
+  for (let i = 0; i < 25; i++) {
+    clock += 20 * 60_000;
+    await put("theme.css", `body{--x:${i}}`);
+    await s.run(true);
+  }
+  expect(await files()).toEqual([real as string]);
+  expect(await shortcutCount(real as string)).toBe(1);
+  // The restore offer points at the real backup.
+  expect((await s.status()).restore?.file).toBe(real as string);
+});
+
+test("fresh backups made before a real one never rotate it away, and go first", async () => {
+  const fresh = new ConfigStore(join(root, "config-fresh"));
+  await fresh.patchSettings({ backupDir: bk });
+  const keep = 3;
+  const mk = (st: ConfigStore) =>
+    new BackupService(st, {
+      validate: validateConfigExport,
+      debounceMs: 20,
+      keep,
+      riceDir: () => rice,
+      now: () => new Date(clock++),
+    });
+  const emptyService = mk(fresh);
+  // With no real backup, fresh backups are written (a rice-only Mac) and rotate among themselves.
+  for (let i = 0; i < 5; i++) {
+    clock += 20 * 60_000;
+    await put("theme.css", `v${i}`);
+    await emptyService.run(true);
+  }
+  expect(await files()).toHaveLength(keep);
+  // A real backup arrives, then more fresh state: the real one is kept at the limit.
+  clock += 20 * 60_000;
+  const realService = mk(store);
+  await realService.run();
+  const all = await files();
+  expect(all).toHaveLength(keep);
+  const counts = await Promise.all(all.map(shortcutCount));
+  expect(counts.filter((n) => n > 0)).toHaveLength(1);
+  // Real backups now fill the limit, and fresh ones are the first to go.
+  for (let i = 0; i < 4; i++) {
+    clock += 20 * 60_000;
+    await store.addShortcut({
+      kind: "url",
+      target: `https://e${i}.com`,
+      category: "G",
+      pinned: false,
+    });
+    await realService.run();
+  }
+  const after = await Promise.all((await files()).map(shortcutCount));
+  expect(after).toHaveLength(keep);
+  expect(after.every((n) => n > 0)).toBe(true);
+});
+
+test("restoreCandidate prefers the newest backup with a real config over a newer rice-only one", async () => {
+  const s = service();
+  await put("theme.css", "x");
+  await s.run();
+  const [real] = await files();
+  // A newer backup of a fresh config that holds rice files (written by an older daemon).
+  const body = JSON.parse(await readFile(join(bk, real as string), "utf8")) as ConfigExport;
+  body.config = { ...body.config, shortcuts: [], services: [] };
+  body.exportedAt = new Date(clock + 60_000).toISOString();
+  const newer = `config-${new Date(clock + 60_000).toISOString().replace(/[:.]/g, "-")}.json`;
+  await writeFile(join(bk, newer), JSON.stringify(body));
+  clock += 5 * 60_000;
+  await resetToFresh();
+  expect((await s.status()).restore?.file).toBe(real as string);
+});
+
+test("a chain of rice backups is measured from its first backup, so 5-minute edits do not slide the window", async () => {
+  const s = service();
+  await s.run(); // base backup
+  for (let i = 0; i < 30; i++) {
+    clock += 5 * 60_000; // an edit every 5 minutes for 2.5 hours
+    await put("widgets/w/tile.tsx", `T${i}`);
+    await s.run(true);
+  }
+  // One base file, and one rice file for each 10-minute chain (about 15), not 1 or 2 in all.
+  const n = (await files()).length;
+  expect(n).toBeGreaterThanOrEqual(12);
+  expect(n).toBeLessThanOrEqual(17);
+});
+
+test("rotation removes fresh backups before a real one, even when the real one is older", async () => {
+  const keep = 3;
+  const s = new BackupService(store, {
+    validate: validateConfigExport,
+    debounceMs: 20,
+    keep,
+    riceDir: () => rice,
+    now: () => new Date(clock++),
+  });
+  await put("theme.css", "x");
+  await s.run();
+  const [oldReal] = await files();
+  // Two newer backups of a fresh config (as an older daemon wrote them).
+  const body = JSON.parse(await readFile(join(bk, oldReal as string), "utf8")) as ConfigExport;
+  body.config = { ...body.config, shortcuts: [], services: [] };
+  for (const minutes of [1, 2]) {
+    const at = new Date(clock + minutes * 60_000).toISOString();
+    await writeFile(join(bk, `config-${at.replace(/[:.]/g, "-")}.json`), JSON.stringify(body));
+  }
+  clock += 10 * 60_000;
+  await store.addShortcut({ kind: "url", target: "https://e2.com", category: "G", pinned: false });
+  await s.run();
+  const all = await files();
+  expect(all).toHaveLength(keep);
+  expect(all).toContain(oldReal as string);
+  expect((await Promise.all(all.map(shortcutCount))).filter((n) => n > 0)).toHaveLength(2);
+});

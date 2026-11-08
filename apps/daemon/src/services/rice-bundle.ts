@@ -9,6 +9,7 @@ import {
   readFile,
   realpath,
   rename,
+  stat,
   unlink,
   writeFile,
 } from "node:fs/promises";
@@ -133,12 +134,23 @@ async function readRiceFile(
   }
 }
 
-/** Every widget folder name that is a valid id, sorted (like the widget scan, before its cap). */
-async function allWidgetIds(root: string): Promise<string[]> {
+/**
+ * Every widget folder name that is a valid id, sorted (like the widget scan, before its cap).
+ * Null when the list cannot be read: a missing or unreadable widgets folder, or one that is a link.
+ * A rice folder with no `widgets/` folder at all gives an empty list (nothing is there to read).
+ */
+async function allWidgetIds(root: string): Promise<string[] | null> {
   try {
     const widgetsDir = join(root, WIDGETS_DIR);
+    let real: string;
+    try {
+      real = await realpath(widgetsDir);
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code === "ENOENT") return [];
+      throw err;
+    }
     // A widgets folder that is a link to somewhere else is not read.
-    if ((await realpath(widgetsDir)) !== join(root, WIDGETS_DIR)) return [];
+    if (real !== join(root, WIDGETS_DIR)) return null;
     const entries = await readdir(widgetsDir, { withFileTypes: true });
     return entries
       .filter((entry) => entry.isDirectory() || entry.isSymbolicLink())
@@ -146,24 +158,27 @@ async function allWidgetIds(root: string): Promise<string[]> {
       .filter((name) => WIDGET_ID_PATTERN.test(name))
       .sort();
   } catch {
-    return [];
+    return null;
   }
 }
 
 /** The widget folder names that are valid ids, sorted, at most WIDGETS_MAX (like the widget scan). */
 async function widgetIds(root: string): Promise<string[]> {
-  return (await allWidgetIds(root)).slice(0, WIDGETS_MAX);
+  return ((await allWidgetIds(root)) ?? []).slice(0, WIDGETS_MAX);
 }
 
 /**
  * The ids of the widget folders that exist on this Mac in `<rice>/widgets/`, sorted, with no cap.
- * A missing rice folder gives an empty list. Used to keep `disabledWidgets` matched to real widgets.
+ * A rice folder with no `widgets/` folder gives an empty list. Null means the list cannot be
+ * read (the rice folder is missing or cannot be read, or `widgets/` is a link): the caller must
+ * then not prune anything. Used to keep `disabledWidgets` matched to real widgets.
  */
-export async function widgetFolderIds(riceDir: string): Promise<string[]> {
+export async function widgetFolderIds(riceDir: string): Promise<string[] | null> {
   try {
     return await allWidgetIds(await realpath(riceDir));
   } catch {
-    return [];
+    // A rice folder that is missing may be away for a moment (a sync, an unmounted disk): not known.
+    return null;
   }
 }
 
@@ -282,7 +297,10 @@ export async function riceWriteIssues(riceDir: string, bundle: RiceBundle): Prom
       try {
         const info = await lstat(join(root, part));
         if (info.isSymbolicLink()) {
-          issues.push(`${part} is a link on this Mac, so it is not written through`);
+          // The held incoming theme may be a link: the write removes the link itself, never its target.
+          if (part !== THEME_INCOMING_FILE) {
+            issues.push(`${part} is a link on this Mac, so it is not written through`);
+          }
         } else if (last ? !info.isFile() : !info.isDirectory()) {
           issues.push(
             `${part} exists on this Mac and is not a ${last ? "regular file" : "folder"}`,
@@ -375,6 +393,22 @@ export class ReplacedCopies {
   }
 }
 
+/** True when `<root>/theme.css` is a regular file or a link to one, and its text equals `content`. */
+async function sameAsLocalTheme(root: string, content: string): Promise<boolean> {
+  try {
+    const found = await readRiceTheme(root);
+    return found === content;
+  } catch {
+    return false;
+  }
+}
+
+async function readRiceTheme(root: string): Promise<string | null> {
+  const info = await stat(join(root, THEME_FILE));
+  if (!info.isFile() || info.size > THEME_MAX_BYTES) return null;
+  return readFile(join(root, THEME_FILE), "utf8");
+}
+
 /** What `writeRiceBundle` did. */
 export interface RiceWriteResult {
   /** Relative paths of local files the bundle replaced. A copy of each is in `replacedDir`. */
@@ -403,12 +437,19 @@ export async function writeRiceBundle(
   let themeIncoming = false;
   for (const file of bundle.files) {
     const path = riceTargetPath(file.path);
+    // A theme that is the same as this Mac's theme needs no accept step: it is not held.
+    if (path !== file.path && (await sameAsLocalTheme(root, file.content))) continue;
     if (path !== file.path) themeIncoming = true;
     const parts = chain(path);
     for (const part of parts.slice(0, -1)) await ensureRealDir(join(root, part));
     const target = join(root, path);
     try {
-      const info = await lstat(target);
+      let info = await lstat(target);
+      if (info.isSymbolicLink() && path === THEME_INCOMING_FILE) {
+        // Remove the link itself (never what it points to), then write a real file.
+        await unlink(target);
+        info = await lstat(target);
+      }
       if (!info.isFile()) throw new Error("rice path is not a regular file");
       // Keep a copy of a local file that the bundle changes. The same text needs no copy.
       const same =

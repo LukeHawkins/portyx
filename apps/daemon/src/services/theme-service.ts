@@ -6,7 +6,7 @@ import { basename, dirname, join, resolve } from "node:path";
 import { THEME_FILE, THEME_INCOMING_FILE, THEME_MAX_BYTES, type ThemeState } from "@shared";
 import { DirWatch } from "./dir-watch";
 import { createMutex, type Mutex } from "./mutex";
-import { ReplacedCopies } from "./rice-bundle";
+import { REPLACED_DIR, ReplacedCopies } from "./rice-bundle";
 
 /** Default rice folder: `~/.config/portyx/`. Overridable with `PORTYX_RICE_DIR`. */
 export function defaultRiceDir(): string {
@@ -28,7 +28,14 @@ function hashBytes(bytes: Uint8Array): string {
 
 /** Why accepting or discarding the incoming theme failed (the route maps each code to a status). */
 export class ThemeIncomingError extends Error {
-  constructor(readonly code: "no_incoming" | "theme_is_link" | "theme_not_file") {
+  constructor(
+    readonly code:
+      | "no_incoming"
+      | "theme_is_link"
+      | "theme_not_file"
+      | "incoming_is_link"
+      | "replaced_unusable",
+  ) {
     super(code);
   }
 }
@@ -141,13 +148,23 @@ export class ThemeService {
     if (changed && !first) for (const listener of this.listeners) listener(state);
   }
 
-  /** True when the held incoming theme exists as a regular file. */
-  private async hasIncoming(): Promise<boolean> {
+  /**
+   * What the held incoming theme is: a regular file, a link (never read or used, but the user can
+   * discard it), or nothing.
+   */
+  private async incomingKind(): Promise<"file" | "link" | null> {
     try {
-      return (await lstat(join(this.dir, THEME_INCOMING_FILE))).isFile();
+      const info = await lstat(join(this.dir, THEME_INCOMING_FILE));
+      if (info.isFile()) return "file";
+      return info.isSymbolicLink() ? "link" : null;
     } catch {
-      return false;
+      return null;
     }
+  }
+
+  /** True when a held incoming theme waits (a file, or a link that only a discard can clear). */
+  private async hasIncoming(): Promise<boolean> {
+    return (await this.incomingKind()) !== null;
   }
 
   /**
@@ -158,11 +175,20 @@ export class ThemeService {
   acceptIncoming(): Promise<ThemeState> {
     return this.incomingLock(async () => {
       const incoming = join(this.dir, THEME_INCOMING_FILE);
-      if (!(await this.hasIncoming())) throw new ThemeIncomingError("no_incoming");
+      const kind = await this.incomingKind();
+      if (kind === null) throw new ThemeIncomingError("no_incoming");
+      // A link is never used: it could point at any file on this Mac.
+      if (kind === "link") throw new ThemeIncomingError("incoming_is_link");
       try {
         const current = await lstat(this.path);
         if (current.isSymbolicLink()) throw new ThemeIncomingError("theme_is_link");
         if (!current.isFile()) throw new ThemeIncomingError("theme_not_file");
+        // `.replaced` must be a real folder when it exists (never a link).
+        const replaced = await lstat(join(this.dir, REPLACED_DIR)).catch((err: unknown) => {
+          if ((err as NodeJS.ErrnoException).code === "ENOENT") return null;
+          throw err;
+        });
+        if (replaced && !replaced.isDirectory()) throw new ThemeIncomingError("replaced_unusable");
         await new ReplacedCopies(await realpath(this.dir)).keep(THEME_FILE);
       } catch (err) {
         if (err instanceof ThemeIncomingError) throw err;
@@ -174,7 +200,7 @@ export class ThemeService {
     });
   }
 
-  /** Delete the incoming theme. Resolves to the new state. */
+  /** Delete the incoming theme. A link is removed itself, never its target. Resolves to the new state. */
   discardIncoming(): Promise<ThemeState> {
     return this.incomingLock(async () => {
       if (!(await this.hasIncoming())) throw new ThemeIncomingError("no_incoming");

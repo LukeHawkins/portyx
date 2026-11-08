@@ -45,6 +45,7 @@ function setup(
     maxBytes?: number;
     now?: () => number;
     concurrency?: number;
+    slotWaitMs?: number;
     cacheBytes?: number;
   } = {},
 ) {
@@ -66,6 +67,7 @@ function setup(
       maxBytes: options.maxBytes,
       now: options.now,
       concurrency: options.concurrency,
+      slotWaitMs: options.slotWaitMs,
       cacheBytes: options.cacheBytes,
     }),
   );
@@ -502,13 +504,14 @@ test("each widget has its own bucket, and a cached reply costs no token", async 
   expect(calls).toHaveLength(WIDGET_FETCH_BURST + 1);
 });
 
-test("at most the set number of upstream calls run at once", async () => {
+test("at most the set number of upstream calls run at once, and a call that waits too long gets 429", async () => {
   let release: () => void = () => {};
   const gate = new Promise<void>((resolve) => {
     release = resolve;
   });
   const { get, calls } = setup({
     concurrency: 2,
+    slotWaitMs: 30,
     answer: async () => {
       await gate;
       return json({ ok: true });
@@ -525,6 +528,50 @@ test("at most the set number of upstream calls run at once", async () => {
   expect((await a).status).toBe(200);
   expect((await b).status).toBe(200);
   expect((await get(URL_OF(3))).status).toBe(200);
+});
+
+test("at the cap a call waits for a free slot instead of failing at once", async () => {
+  const releases: Array<() => void> = [];
+  const { get, calls } = setup({
+    concurrency: 2,
+    slotWaitMs: 2000,
+    answer: () =>
+      new Promise<Response>((resolve) => {
+        releases.push(() => resolve(json({ ok: true })));
+      }),
+  });
+  const a = get(URL_OF(1));
+  const b = get(URL_OF(2));
+  await Bun.sleep(10);
+  const third = get(URL_OF(3));
+  await Bun.sleep(30);
+  // The third call waits: no upstream call and no answer yet.
+  expect(calls).toHaveLength(2);
+  releases[0]?.();
+  expect((await a).status).toBe(200);
+  await Bun.sleep(10);
+  expect(calls).toHaveLength(3);
+  releases[1]?.();
+  releases[2]?.();
+  expect((await b).status).toBe(200);
+  expect((await third).status).toBe(200);
+});
+
+test("a 429 from the upstream passes its Retry-After on", async () => {
+  const { get } = setup({
+    answer: () =>
+      new Response('{"m":"slow"}', {
+        status: 429,
+        headers: { "content-type": "application/json", "retry-after": "37" },
+      }),
+  });
+  const res = await get("https://api.example.com/p");
+  expect(res.status).toBe(429);
+  expect(res.headers.get("retry-after")).toBe("37");
+  // A cached copy carries it too, and a non-429 reply carries none.
+  expect((await get("https://api.example.com/p")).headers.get("retry-after")).toBe("37");
+  const ok = setup({ answer: () => json({ ok: true }) });
+  expect((await ok.get("https://api.example.com/p")).headers.get("retry-after")).toBeNull();
 });
 
 test("the cache holds at most the set number of bytes: the oldest reply goes first", async () => {

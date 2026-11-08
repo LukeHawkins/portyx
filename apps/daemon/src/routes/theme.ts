@@ -20,10 +20,13 @@ function incomingFailure(c: Context, err: unknown, failCode: string, failText: s
     if (err.code === "no_incoming") {
       return c.json({ error: "no incoming theme", code: "no_incoming_theme" }, 404);
     }
-    const text =
-      err.code === "theme_is_link"
-        ? "theme.css is a link, so it is not replaced"
-        : "theme.css is not a regular file";
+    const texts = {
+      theme_is_link: "theme.css is a link, so it is not replaced",
+      theme_not_file: "theme.css is not a regular file",
+      incoming_is_link: "theme.incoming.css is a link, so it is not used: discard it",
+      replaced_unusable: ".replaced is a link or not a folder, so the old theme cannot be kept",
+    } as const;
+    const text = texts[err.code];
     return c.json({ error: text, code: err.code }, 409);
   }
   return c.json({ error: failText, code: failCode }, 500);

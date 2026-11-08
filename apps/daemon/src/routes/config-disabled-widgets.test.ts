@@ -1,9 +1,10 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rename, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createApp } from "@daemon/app";
 import { ConfigStore, defaultConfig, EventBus, WidgetStore } from "@daemon/services";
+import { DISABLED_WIDGETS_MAX } from "@daemon/services/config-store";
 import { WIDGETS_MAX } from "@shared";
 import type { Hono } from "hono";
 import { ValidationError, validateSettingsPatch } from "./config-validation";
@@ -68,6 +69,17 @@ test("a legacy config without the field reads as an empty list", async () => {
   expect(config.settings.disabledWidgets).toEqual([]);
 });
 
+test("a stored list may hold up to 4 x WIDGETS_MAX ids, and no more", async () => {
+  await mkdir(dir, { recursive: true });
+  const many = Array.from({ length: DISABLED_WIDGETS_MAX + 5 }, (_, i) => `w${i}`);
+  await writeFile(
+    join(dir, "config.json"),
+    JSON.stringify({ services: [], shortcuts: [], settings: { disabledWidgets: many } }),
+  );
+  const read = (await new ConfigStore(dir).read()).settings.disabledWidgets ?? [];
+  expect(read).toEqual(many.slice(0, DISABLED_WIDGETS_MAX));
+});
+
 test("a stored list keeps its valid, distinct ids and drops the rest", async () => {
   await mkdir(dir, { recursive: true });
   await writeFile(
@@ -86,7 +98,7 @@ test("a stored list keeps its valid, distinct ids and drops the rest", async () 
   expect((await new ConfigStore(dir).read()).settings.disabledWidgets).toEqual([]);
 });
 
-test("validation: an array of distinct valid ids, at most WIDGETS_MAX", () => {
+test("validation: an array of distinct valid ids, at most 4 x WIDGETS_MAX", () => {
   expect(validateSettingsPatch({ disabledWidgets: [] }).disabledWidgets).toEqual([]);
   expect(validateSettingsPatch({ disabledWidgets: ["a", "b-1"] }).disabledWidgets).toEqual([
     "a",
@@ -96,11 +108,13 @@ test("validation: an array of distinct valid ids, at most WIDGETS_MAX", () => {
     expect(refused(bad)).toContain("disabledWidgets");
   }
   expect(refused(["a", "a"])).toBe("disabledWidgets must not repeat an id");
-  const many = Array.from({ length: WIDGETS_MAX + 1 }, (_, i) => `w${i}`);
-  expect(refused(many)).toContain(`at most ${WIDGETS_MAX}`);
+  // The cap is 4 x WIDGETS_MAX: more folders can be on disk than the scan loads.
+  expect(DISABLED_WIDGETS_MAX).toBe(4 * WIDGETS_MAX);
+  const many = Array.from({ length: DISABLED_WIDGETS_MAX + 1 }, (_, i) => `w${i}`);
+  expect(refused(many)).toContain(`at most ${DISABLED_WIDGETS_MAX}`);
   expect(
-    validateSettingsPatch({ disabledWidgets: many.slice(0, WIDGETS_MAX) }).disabledWidgets,
-  ).toHaveLength(WIDGETS_MAX);
+    validateSettingsPatch({ disabledWidgets: many.slice(0, DISABLED_WIDGETS_MAX) }).disabledWidgets,
+  ).toHaveLength(DISABLED_WIDGETS_MAX);
 });
 
 async function widgetOnDisk(id: string): Promise<void> {
@@ -137,6 +151,17 @@ test("PATCH drops an id that is not on disk, so a stale id never fills the cap",
   // A badly formed id is still refused.
   expect((await patch({ disabledWidgets: ["real", "Bad Id"] })).status).toBe(400);
   expect((await store.read()).settings.disabledWidgets).toEqual(["real"]);
+});
+
+test("PATCH keeps every id when the rice folder cannot be read (nothing is pruned)", async () => {
+  await widgetOnDisk("one");
+  await widgetOnDisk("two");
+  await patch({ disabledWidgets: ["one"] });
+  await rename(join(root, "rice"), join(root, "rice-away"));
+  const res = await patch({ disabledWidgets: ["one", "two"] });
+  await rename(join(root, "rice-away"), join(root, "rice"));
+  expect(res.status).toBe(200);
+  expect((await store.read()).settings.disabledWidgets).toEqual(["one", "two"]);
 });
 
 test("an export and import round trip keeps the list", async () => {

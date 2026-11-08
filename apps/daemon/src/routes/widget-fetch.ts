@@ -23,6 +23,9 @@ export const WIDGET_FETCH_REFILL_MS = 5000;
 /** The proxy runs at most this many upstream calls at once, for all widgets together. */
 export const WIDGET_FETCH_CONCURRENCY = 8;
 
+/** At the concurrency cap, a call waits this long (ms) for a free slot, then gets a 429. */
+export const WIDGET_FETCH_SLOT_WAIT_MS = 5000;
+
 /** A reply is kept this long (ms), or as long as the upstream `max-age` says if that is longer. */
 export const WIDGET_FETCH_CACHE_MS = 10_000;
 /** The longest an upstream `max-age` keeps a reply (ms). */
@@ -39,6 +42,8 @@ export interface WidgetFetchDeps {
   /** The clock in ms. Default `Date.now`. */
   now?: () => number;
   concurrency?: number;
+  /** How long a call waits for a free slot at the concurrency cap (ms). Default 5000. */
+  slotWaitMs?: number;
   cacheBytes?: number;
 }
 
@@ -59,13 +64,27 @@ function fail(
 
 /** What one upstream call gives: a reply to send, or an error to send. */
 type Upstream =
-  | { ok: true; status: number; contentType: string; bytes: Uint8Array; keepMs: number }
+  | {
+      ok: true;
+      status: number;
+      contentType: string;
+      bytes: Uint8Array;
+      keepMs: number;
+      /** The upstream `retry-after` of a 429, passed on to the widget. */
+      retryAfter: string | null;
+    }
   | { ok: false; status: ErrorStatus; code: WidgetFetchErrorCode; error: string };
 
 /** The `max-age` of a `cache-control` header in ms, or 0. */
 function maxAgeMs(header: string | null): number {
   const seconds = Number(/(?:^|[\s,])max-age=(\d{1,9})(?:[\s,]|$)/i.exec(header ?? "")?.[1] ?? 0);
   return Math.min(seconds * 1000, CACHE_MAX_MS);
+}
+
+/** The `retry-after` value of an upstream reply when it is plain (seconds or a date), else null. */
+function retryAfterOf(header: string | null): string | null {
+  const text = header?.trim() ?? "";
+  return text.length > 0 && text.length <= 64 && /^[\w ,:+-]+$/.test(text) ? text : null;
 }
 
 /** Parse the `url` query value into an https URL with no credentials and no custom port. */
@@ -133,6 +152,7 @@ export function widgetFetchRoutes(lookup: WidgetLookup, deps: WidgetFetchDeps = 
   const now = deps.now ?? Date.now;
   const concurrency = deps.concurrency ?? WIDGET_FETCH_CONCURRENCY;
   const cacheBytes = deps.cacheBytes ?? WIDGET_FETCH_CACHE_BYTES;
+  const slotWaitMs = deps.slotWaitMs ?? WIDGET_FETCH_SLOT_WAIT_MS;
 
   // One upstream call per URL at a time: a second request for the same URL waits for the first.
   const inflight = new Map<string, Promise<Upstream>>();
@@ -140,6 +160,35 @@ export function widgetFetchRoutes(lookup: WidgetLookup, deps: WidgetFetchDeps = 
   const replies = new Map<string, { until: number; reply: Upstream & { ok: true } }>();
   let cachedBytes = 0;
   let running = 0;
+  // Calls that wait for a free slot, first come first served.
+  const waiting: Array<(got: boolean) => void> = [];
+
+  /** Take a slot. At the cap, wait up to `slotWaitMs` for one. False when none came free. */
+  const takeSlot = (): Promise<boolean> => {
+    if (running < concurrency) {
+      running++;
+      return Promise.resolve(true);
+    }
+    return new Promise<boolean>((resolve) => {
+      const timer = setTimeout(() => {
+        const at = waiting.indexOf(waiter);
+        if (at >= 0) waiting.splice(at, 1);
+        resolve(false);
+      }, slotWaitMs);
+      timer.unref?.();
+      const waiter = (got: boolean) => {
+        clearTimeout(timer);
+        resolve(got);
+      };
+      waiting.push(waiter);
+    });
+  };
+  /** Give a slot back: the first waiting call takes it over, else it is free. */
+  const freeSlot = () => {
+    const next = waiting.shift();
+    if (next) next(true);
+    else running--;
+  };
   // A token bucket per widget. Only a call that would reach the upstream takes a token.
   const buckets = new Map<string, { tokens: number; at: number }>();
 
@@ -252,7 +301,8 @@ export function widgetFetchRoutes(lookup: WidgetLookup, deps: WidgetFetchDeps = 
       );
       // A status that forbids a body (204, 205) must not carry one.
       const body = res.status === 204 || res.status === 205 ? new Uint8Array(0) : bytes;
-      return { ok: true, status: res.status, contentType, bytes: body, keepMs };
+      const retryAfter = res.status === 429 ? retryAfterOf(res.headers.get("retry-after")) : null;
+      return { ok: true, status: res.status, contentType, bytes: body, keepMs, retryAfter };
     } catch {
       return controller.signal.aborted
         ? failure(502, "upstream_failed", "the server took too long")
@@ -271,6 +321,7 @@ export function widgetFetchRoutes(lookup: WidgetLookup, deps: WidgetFetchDeps = 
         "cache-control": "no-store",
         "x-content-type-options": "nosniff",
         "content-security-policy": "default-src 'none'; sandbox",
+        ...(up.retryAfter ? { "retry-after": up.retryAfter } : {}),
       },
     });
   };
@@ -302,32 +353,40 @@ export function widgetFetchRoutes(lookup: WidgetLookup, deps: WidgetFetchDeps = 
       const shared = inflight.get(key);
       if (shared) return send(c, await shared);
 
-      if (running >= concurrency) {
+      // At the cap, wait for a free slot: a page with many widgets must not fail at load.
+      if (!(await takeSlot())) {
         return fail(c, 429, "rate_limited", "too many outside requests are running, try again", {
           "retry-after": "1",
         });
       }
-      const waitMs = takeToken(id);
-      if (waitMs > 0) {
-        return fail(
-          c,
-          429,
-          "rate_limited",
-          "this widget reads outside data too often, read less often or in one call",
-          { "retry-after": String(Math.ceil(waitMs / 1000)) },
-        );
-      }
-      running++;
-      const call = callUpstream(target).then((up) => {
-        if (up.ok) keepReply(key, up);
-        return up;
-      });
-      inflight.set(key, call);
       try {
-        return send(c, await call);
+        // The same URL may have been fetched, or may be running, while this call waited.
+        const late = cachedReply(key);
+        if (late) return send(c, late);
+        const same = inflight.get(key);
+        if (same) return send(c, await same);
+        const waitMs = takeToken(id);
+        if (waitMs > 0) {
+          return fail(
+            c,
+            429,
+            "rate_limited",
+            "this widget reads outside data too often, read less often or in one call",
+            { "retry-after": String(Math.ceil(waitMs / 1000)) },
+          );
+        }
+        const call = callUpstream(target).then((up) => {
+          if (up.ok) keepReply(key, up);
+          return up;
+        });
+        inflight.set(key, call);
+        try {
+          return send(c, await call);
+        } finally {
+          inflight.delete(key);
+        }
       } finally {
-        inflight.delete(key);
-        running--;
+        freeSlot();
       }
     })
     .all("/:id/fetch", (c) => {
