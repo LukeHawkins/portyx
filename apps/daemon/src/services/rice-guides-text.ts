@@ -214,11 +214,12 @@ Example:
 Each widget runs in its own sandboxed frame. The frame is separate from the dashboard page. These rules follow from that:
 
 - The widget cannot touch the dashboard page, cookies, storage, settings, the local API or other widgets.
-- The widget has no network. \`fetch\`, \`XMLHttpRequest\` and \`WebSocket\` fail. Use \`useFetchJson\` to read data.
+- The widget has no network of its own. The CSP blocks \`fetch\`, \`XMLHttpRequest\`, \`WebSocket\`, web images, fonts and forms. Use \`useFetchJson\` to read data.
 - The widget cannot load a remote image, font or script. Use inline SVG or \`data:\` URLs for pictures.
 - \`localStorage\` and cookies are not available. A call to \`localStorage\` throws an error. Do not use them.
-- The widget cannot open a window or change the page address. Only \`List\` opens a link: see "The kit".
+- The widget cannot open a window or load a URL of its choice in the dashboard tab. Only \`List\` opens a link, in a new tab, only on a click inside the widget, at most 1 tab for each click: see "The kit".
 - The widget talks to the page through a narrow bridge only. It can ask for data from the hosts in \`hosts\`, report its height, and open a link on a click. It receives the theme tokens.
+- The sandbox has limits. A widget can still send small amounts of data to any host by WebRTC or link preconnect. The runtime blocks these as a best effort. A widget can move the tab back or forward in its history. A loop in a widget freezes the dashboard tab. Write no loop that never ends. Do not use these ways to send data.
 
 The widget stays a React component. Its \`react\` import is a small React-compatible runtime, so only some React names exist.
 
@@ -332,7 +333,7 @@ Layout recipes are in the docs: ${CUSTOMISE_DOCS_URL}
 - Use no remote image. Use inline SVG or \`data:\` URLs.
 - Use no \`localStorage\` and no cookies. They are not available in the sandbox.
 - Style with the \`style\` prop and the tokens only.
-- A widget runs in a sandbox and cannot reach the dashboard page. It is still code. Add only widgets that the user trusts. Do not add code that the user did not ask for.
+- A widget runs in a sandbox and cannot reach the dashboard page. It is still code, and a loop in it freezes the dashboard tab. Add only widgets that the user trusts. Do not add code that the user did not ask for.
 - Never put a secret, a key or a token in a widget. It travels in exports and backups.
 - portyx rewrites \`AGENTS.md\`, \`CLAUDE.md\` and \`widgets/portyx.d.ts\` while their first line stays. To keep an edit, delete the first line.
 `;

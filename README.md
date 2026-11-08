@@ -30,9 +30,11 @@ Read https://raw.githubusercontent.com/LukeHawkins/portyx/main/docs/customise.md
 Then make my portyx look like an old terminal.
 ```
 
-portyx is a free, open-source homepage for your Mac, and a platform. A developer built it for developers: every local port at a glance, and a better homepage with your own shortcuts. Open a tab and you see the time, the weather, your to-dos from Reminders, the song that is playing, your usual sites, and which dev servers are up. Then you make it anything. Restyle and re-lay it out with one CSS file. Replace any tile, the clock face too. Or ask your AI for a tile that does not exist yet. The page changes in about a second. About 50 MB of memory and 0% CPU at idle.
+portyx is a free, open-source homepage for your Mac. I built it as a developer, for developers: every local port at a glance, and a better homepage with my own shortcuts. Open a tab and you see the time, the weather, your to-dos from Reminders, the song that is playing, your usual sites, and which dev servers are up.
 
-**No code?** You paste two lines into Terminal once (three if you need Homebrew first). After that it is clicks, or you ask your AI. For Mac users who want a better homepage, and developers who want their servers in view.
+Then you make it anything, because portyx is a platform, not a fixed app. Restyle and re-lay it out with one CSS file. Replace any tile, the clock face too. Or ask your AI for a tile that does not exist yet. The page changes in about a second. About 50 MB of memory and 0% CPU at idle.
+
+**No code?** You paste two lines into Terminal once (three if you need Homebrew first). After that it is clicks, or you ask your AI.
 
 <p align="center"><img src="docs/screenshots/quiet-photo.jpg" width="560" alt="portyx kept quiet: your own photograph with only the greeting, the clock and the date on top"><br>  <sub>Want it calm? Hide any tile, or keep only the clock over your own photo. A few lines of CSS. <a href="docs/customise.md#hide-a-tile">How</a>.</sub></p>
 
@@ -122,8 +124,8 @@ Every token and hook is in [`docs/customise.md`](docs/customise.md#3-theming).
 
 **How it stays safe.** A theme is CSS only, and a strict page policy blocks outside scripts, fonts and images. A bad edit is refused and the running look stays. Every widget runs in its own sandbox:
 
-- A widget **can** draw its tile, read data from the hosts it lists, and open a link in a new tab on your click.
-- A widget **cannot** touch the page, your settings, the portyx API, storage or other widgets. It has no network of its own and cannot load remote images.
+- A widget **can** draw its tile, read data from the hosts it lists, and open a link in a new tab when you click inside it.
+- A widget **cannot** touch the page, your settings, the portyx API, storage or other widgets. It has no direct network and cannot load remote images. A widget stuck in a loop can freeze the tab until you switch it off. The sandbox still lets a widget send small amounts of data to any host. See [`SECURITY.md`](SECURITY.md#limits-of-the-sandbox).
 
 A widget from an import or a restore starts off. An imported theme waits until you accept it. [`SECURITY.md`](SECURITY.md#what-a-widget-can-and-cannot-do) has the model and the limits. To undo, delete `theme.css` or the widget folder.
 
@@ -133,6 +135,11 @@ A widget from an import or a restore starts off. An imported theme waits until y
 
 <p align="center">
   <img src="docs/screenshots/themes-strip.jpg" width="900" alt="The default look and seven AI-made looks side by side: terminal, paper, neon, arctic, mono, sunset and forest">
+</p>
+
+<p align="center">
+  <img src="docs/screenshots/restyled.jpg" width="900" alt="A restyled portyx layout in three columns: shortcuts at the left, the clock with a focus timer widget in the middle, and to-dos with the Localhost tile at the right">
+  <br><sub>The same CSS file changes the layout too, and a widget can replace a tile (here, a focus timer).</sub>
 </p>
 
 Each is one file in [`examples/themes`](examples/themes/README.md), open to your themes ([Contributing](docs/contributing.md#share-a-theme)). Copy a file, or give your AI its prompt from that page. One example: "Make my portyx homepage a synthwave dusk. Use magenta and cyan glow."
@@ -256,7 +263,7 @@ brew services stop portyx && brew uninstall portyx && \
 
 - **Mac only, and Apple silicon only.** portyx reads ports, music and Reminders with macOS tools. There is no Intel build.
 - **It is a web page, not a native app.** A small helper runs in the background and serves it.
-- **Widgets are sandboxed, but still code.** A widget cannot touch the page or your settings. It can still use CPU and draw misleading text in its own tile. Add only widgets that you trust.
+- **Widgets are sandboxed, but still code.** A widget cannot touch the page or your settings. It can still use CPU, freeze the tab with a loop, draw misleading text in its own tile, and send small amounts of data to any host. Add only widgets that you trust.
 - **No remote images in widgets.** The sandbox blocks them. A widget cannot show a photo of the day or rotate pictures from the web today. Inline SVG and `data:` images work.
 - **Version 0.1.** It is new, and one person maintains it. The author uses it every day.
 

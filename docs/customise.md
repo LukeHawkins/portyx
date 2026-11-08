@@ -643,16 +643,23 @@ The file `widgets/portyx.d.ts` holds the types of the kit. An editor can flag JS
 
 Every widget runs in its own sandboxed frame, not in the dashboard page. The frame has an opaque origin and a strict Content-Security-Policy. A widget **cannot**:
 - Touch the dashboard page, its storage, the cookies, the settings, the local API or any other widget.
-- Use the network directly. `fetch`, `XMLHttpRequest` and `WebSocket` fail.
+- Use the network directly. The CSP blocks `fetch`, `XMLHttpRequest`, `WebSocket`, web images, fonts and forms.
 - Load a remote image, font or script. Only `data:` images load.
 - Use `localStorage` or cookies.
-- Open a window or change the page address.
+- Open a window, or load a URL of its choice in the dashboard tab.
 
 A widget **can**:
 - Read JSON through the proxy, from the hosts in its `hosts` list only (`useFetchJson`).
 - Report its height, so the tile fits the content.
-- Open an `http` or `https` link in a new tab, on a click. Use an item with an `href` in `List`.
+- Open an `http` or `https` link in a new tab, only on a click inside that widget, at most 1 tab for each click. Use an item with an `href` in `List`.
 - Receive the theme tokens, so it matches the active theme.
+
+The sandbox has limits. A widget:
+- Can still send small amounts of data to any host, by WebRTC (STUN and TURN) or by `<link rel=preconnect>` and `<link rel=dns-prefetch>`. The CSP does not cover these in WebKit. The runtime removes these APIs as a best effort. A determined widget can get round that.
+- Can move the dashboard tab back or forward in its history. The runtime blocks this as a best effort. A widget cannot load a URL of its choice in the tab.
+- Freezes the whole dashboard tab while a loop runs, because the frames share the thread of the page. To recover, set `PORTYX_WIDGETS=off`, add the id to `disabledWidgets` in `config.json`, or delete the widget folder.
+- Can count the other widget frames and post messages to them. It cannot read them, navigate them or speak for their id.
+- Holds no folder path or user name in its compiled code. An import with attributes (`with { type: ... }`) is refused.
 
 The widget talks to the page only through this narrow bridge. [`SECURITY.md`](../SECURITY.md#what-a-widget-can-and-cannot-do) has the full model and its limits. `theme.css` does not reach inside a widget except through the tokens. It still sizes and places the tile from outside, as for any tile.
 
@@ -767,7 +774,7 @@ Exports and backups carry your whole setup: the config, `theme.css` and the widg
 
 A widget is code that you chose to run. It runs in its own sandboxed frame, so it cannot touch the dashboard page, its storage, the settings, the local API or other widgets. It reads outside data only through the proxy, from its `hosts`. See [The sandbox](#the-sandbox).
 
-The sandbox has limits. A widget can still use CPU, draw misleading text inside its own tile, and send data to a host that it lists. Add only widgets that you wrote or that you trust, and read a widget before you turn it on. A widget that arrives by import or restore starts off. Read [What a widget can and cannot do](../SECURITY.md#what-a-widget-can-and-cannot-do).
+The sandbox has limits. A widget can still use CPU, draw misleading text inside its own tile, send data to a host that it lists, and send small amounts of data to any host by WebRTC or link preconnect. A loop in a widget freezes the dashboard tab (recover with `PORTYX_WIDGETS=off`). Add only widgets that you wrote or that you trust, and read a widget before you turn it on. A widget that arrives by import or restore starts off. Read [What a widget can and cannot do](../SECURITY.md#what-a-widget-can-and-cannot-do).
 
 ### A new built-in tile (core work, needs a clone)
 

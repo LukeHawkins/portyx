@@ -38,7 +38,7 @@ A widget is code that you chose to run. Since the widget sandbox, every widget r
 
 ### The sandbox model
 
-- **One frame for each widget.** The dashboard shows a widget in an `iframe` with `sandbox="allow-scripts"` and no other flag. There is no `allow-same-origin`, so the frame has an opaque origin. There is no `allow-popups`, `allow-forms` or `allow-top-navigation`.
+- **One frame for each widget.** The dashboard shows a widget in an `iframe` with `sandbox="allow-scripts"` and no other flag. There is no `allow-same-origin`, so the frame has an opaque origin. There is no `allow-popups`, `allow-forms`, `allow-top-navigation` or `allow-downloads`. The page policy adds `frame-src 'self'` only. This also stops a frame from navigating itself to another origin, also with a meta refresh (verified in WebKit).
 - **The frame document.** The daemon serves it at `/widgets/<id>/frame`. It holds the widget script inline and loads one external script, the runtime. The runtime is a small React-compatible library (Preact through `preact/compat`) and the widget kit.
 - **A strict Content-Security-Policy for each frame.** `default-src 'none'`. `script-src` allows the runtime URL and the inline widget by hash, and nothing else. `style-src` allows the base style by hash. `img-src data: blob:`. `connect-src 'none'`. `font-src 'none'`. `frame-ancestors 'self'`, `base-uri 'none'` and `form-action 'none'`. The route also sends `X-Frame-Options: SAMEORIGIN`, because the dashboard must frame it. Every other response keeps `DENY`.
 - **An unknown, switched-off or failed widget has no frame.** The route answers 404.
@@ -51,20 +51,20 @@ A widget is code that you chose to run. Since the widget sandbox, every widget r
 - It cannot read or change another widget. Each frame has its own opaque origin.
 - It cannot use the network directly. `connect-src 'none'` blocks `fetch`, `XMLHttpRequest`, WebSocket and EventSource.
 - It cannot load a remote image, font or script. Only `data:` and `blob:` images load.
-- It cannot open a window, submit a form or change the address of the dashboard page.
+- It cannot open a window, submit a form, download a file or load a URL of its choice in the dashboard tab.
 
 ### What a widget can do
 
-- Run its own code in its frame, and use the CPU. A loop that never ends can still slow your browser tab.
+- Run its own code in its frame, and use the CPU. A loop that never ends freezes the whole dashboard tab while it runs (see "Limits of the sandbox").
 - Draw anything inside its own tile, for example text that asks for a password. The tile header comes from the dashboard. A widget can imitate other things inside its body.
 - Read data through the proxy, from the hosts in its manifest `hosts` only. The proxy rules are in "Widget fetch proxy" above. The host in `hosts` sees every URL the widget asks for, so a widget can send data to a host that it lists. A widget holds only its own source, the data it read and the theme values, so there is little to send.
 - Ask the page for its content height, so the tile can fit the content.
-- Ask the page to open an `http` or `https` link in a new tab. The link opens only on a click in the frame, and it opens with `noopener` and `noreferrer`. The kit `List` does this for an item with an `href`.
+- Ask the page to open an `http` or `https` link in a new tab. The page opens the link only when the click was inside that widget's own frame. It opens at most 1 tab for each click. It opens the tab with `noopener` and `noreferrer`. The kit `List` does this for an item with an `href`.
 - Receive the theme tokens: a fixed list of computed values (colours, radius, fonts) and the light or dark scheme. It also learns whether the tab is hidden, its own id and its own title.
 
 ### The bridge
 
-A frame talks to the dashboard page only through `postMessage`. A frame sends 4 message types: `ready`, `fetch`, `resize` and `open`. The page sends 4: `init`, `tokens`, `visibility` and `fetch-result`.
+A frame talks to the dashboard page only through `postMessage`. A frame sends 4 message types: `ready`, `fetch`, `resize` and `open`. The page sends 4: `init`, `tokens`, `visibility` and `fetch-result`. The page limits a frame: it ignores a repeated `ready`, applies at most 1 `resize` for each animation frame, and rate limits `fetch` messages (the answer is 429 `rate_limited`).
 
 - The page counts a message only from the window of a registered widget frame. The message origin must be `null` (an opaque origin).
 - The widget id comes from the registered frame, never from the message. A frame can act only for its own id: its `fetch` goes to `/api/widgets/<that id>/fetch`.
@@ -75,13 +75,20 @@ A frame talks to the dashboard page only through `postMessage`. A frame sends 4 
 
 A sandboxed frame has an opaque origin, so the browser marks its request for the runtime script as cross-site (`Sec-Fetch-Site: cross-site`). The request guard refuses cross-site requests to `/widgets/*`. So it exempts one exact path: `GET` and `HEAD` of `/widgets/runtime.js`. The Host check still applies to it. The route sends `Cross-Origin-Resource-Policy: cross-origin`, so the frame can load it.
 
-This is safe because the runtime file holds no user data. It is the same build output for every user and every widget. It is not a widget, and it reads nothing from your files. Every other path under `/widgets/`, the frame documents included, keeps the cross-site rule. A frame document holds user code, so another site cannot load it.
+The route answers 404 when widgets are off (`PORTYX_WIDGETS=off`). This is safe because the runtime file holds no user data. It is the same build output for every user and every widget. It is not a widget, and it reads nothing from your files. The cost is one fact: any website can load it. So a website can detect that portyx runs on that port, and which build. Every other path under `/widgets/`, the frame documents included, keeps the cross-site rule. A frame document holds user code, so another site cannot load it.
 
-The runtime URL carries a content hash (`?v=`), and the daemon sends it with a one-year immutable cache. The CSP names the runtime path without the query, because a CSP source cannot carry a query.
+The runtime URL carries a content hash (`?v=`), and the daemon sends it with a one-year immutable cache. A frame document is also cached for 1 year for each `v`. The `v` value is a hash of the whole frame document, so it changes when the widget, the runtime, the frame template, the style or the title changes. A request with a `v` that is not current gets `no-store`. The CSP names the runtime path without the query, because a CSP source cannot carry a query.
 
 ### Limits of the sandbox
 
-- A CSP does not stop every way to send data out of a frame. WebRTC and a navigation of the frame itself are not covered by `connect-src`. A widget may be able to send out what it holds. It holds no page data, no storage, no token and no cookie.
+- A widget can still send small amounts of data to any host. The CSP does not cover these ways in WebKit, and `webrtc 'block'` is not supported:
+  - WebRTC STUN and TURN (UDP, with data in host names or user names).
+  - `<link rel=preconnect>` and `<link rel=dns-prefetch>` (a DNS lookup of any name, and a TCP connect to any host and port).
+  - The runtime removes these APIs as a best effort. A determined widget can get round that, for example with a child `about:blank` frame. A widget holds no page data, no storage, no token and no cookie. It holds only its own source, the data it read and the theme values.
+- A widget can move the dashboard tab back or forward in its history (`history.back()`, `history.go()`), without a click. The runtime blocks this as a best effort. A widget cannot load a URL of its choice in the tab.
+- A widget that loops freezes the whole dashboard tab while it runs, because in WebKit the frames share the thread of the page. To recover, set `PORTYX_WIDGETS=off`, add the id to `disabledWidgets` in `config.json`, or delete the widget folder.
+- A widget can count the widget frames, and can post messages to their windows. It cannot read them, navigate them or speak for their id. The bridge of a frame ignores a message that is not from the page.
+- The compiled widget holds no folder path and no user name. The daemon refuses an import with attributes (`with { type: ... }` or `assert { ... }`), on every specifier.
 - A widget can use the CPU and memory of your browser. The sandbox does not cap them.
 - A widget can mislead you inside its tile. Look at a widget before you switch it on.
 - The browser enforces the sandbox. A browser bug could break it.
@@ -96,6 +103,16 @@ A widget that arrives by import or restore starts switched off (see "Widgets arr
 Widget sources travel in exports and in backups. If you write an API key or another secret in a widget source, the key goes into every export and every backup file, and into a backup folder that is shared or synced. Keep secrets out of widget files.
 
 On a managed Mac, set `PORTYX_WIDGETS=off` for the daemon: no widget is compiled, served or run, whatever the switches, backups or imports say (see `DEVOPS.md`).
+
+## Check it yourself
+
+Run these in Terminal while portyx runs. None of them changes anything.
+
+- `lsof -nP -iTCP -sTCP:LISTEN | grep portyx` shows one line, `127.0.0.1:5050 (LISTEN)`. portyx listens on this Mac only, never on `*` or a network address.
+- `lsof -nP -a -p "$(pgrep -x portyx)" -i` lists every connection the daemon has open at that moment.
+- `brew services list` shows the `portyx` service and the file that starts it.
+- `portyx doctor` prints the version, the folders portyx uses, and whether widgets are on.
+- In Safari, open Develop > Show Web Inspector on the dashboard. Each widget is an `<iframe sandbox="allow-scripts">`.
 
 ## Known limits
 

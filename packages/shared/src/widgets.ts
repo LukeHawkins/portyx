@@ -19,8 +19,12 @@
  * the inline widget script by hash only. The frame cannot touch the dashboard page, its
  * storage, the local API or any other widget. It talks to the page only through the bridge
  * messages below: data through the proxy (only the HTTPS hosts its manifest lists), its content
- * height, opening an http(s) link in a new tab on a click, and the theme tokens and visibility it
- * receives. Widgets that arrive by import or restore start off, so planted code never runs
+ * height, opening an http(s) link in a new tab on a click inside that widget (at most 1 tab per
+ * click), and the theme tokens and visibility it receives. The sandbox is not total. A widget can
+ * still send small amounts of data to any host (WebRTC, link preconnect or dns-prefetch: the CSP
+ * does not cover them in WebKit; the runtime removes them as a best effort), move the tab in its
+ * history, and freeze the dashboard tab with a loop (frames share the page thread). It cannot
+ * read, navigate or speak for another widget. The compiled widget holds no folder path. Widgets that arrive by import or restore start off, so planted code never runs
  * without the user's click.
  */
 

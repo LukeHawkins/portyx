@@ -26,9 +26,9 @@
 
 **Can I add my own tile, or replace one?** Yes. A tile is called a widget. Ask your AI: "Make me a tile that shows the Bitcoin price." It writes one folder in `~/.config/portyx/widgets/`, and the tile shows at once. A widget can also replace any built-in tile, the clock face included. You need no clone, no Bun and no Homebrew change. See [Widgets](customise.md#4-widgets) and the [examples](../examples/widgets/README.md).
 
-**Is a widget safe?** A widget is your own code, so treat it like any program you run. Each widget runs in its own sandboxed frame, not in the dashboard page. A widget cannot touch the page, your settings, the portyx API, the storage or other widgets. It has no network of its own. It can read data only through the portyx proxy, from the hosts that its `widget.json` lists. It can ask the page to open a link in a new tab, on your click.
+**Is a widget safe?** A widget is your own code, so treat it like any program you run. Each widget runs in its own sandboxed frame, not in the dashboard page. A widget cannot touch the page, your settings, the portyx API, the storage or other widgets. It has no direct network. It can read data only through the portyx proxy, from the hosts that its `widget.json` lists. It can ask the page to open a link in a new tab, but only after you click inside that widget, and only 1 tab for each click.
 
-The sandbox has limits. A widget can still use CPU and draw misleading text inside its own tile. It can send data to a host that it lists. Add only widgets that you wrote or trust, and read a widget before you turn it on. These steps protect you:
+The sandbox has limits. A widget can still use CPU and draw misleading text inside its own tile. A widget that loops freezes the dashboard tab. To recover, set `PORTYX_WIDGETS=off`, add its id to `disabledWidgets` in `config.json`, or delete its folder. A widget can send data to a host that it lists. It can also send small amounts of data to any host by WebRTC or link preconnect. The runtime blocks these as a best effort, and a determined widget can get round that. It can move the dashboard tab back or forward in its history. It cannot load a URL of its choice in the tab. Add only widgets that you wrote or trust, and read a widget before you turn it on. These steps protect you:
 - A widget that arrives with an import or a restore starts off. You turn it on in Settings > Widgets.
 - An imported theme waits until you click **Use**.
 - The portyx proxy reads only the hosts that the widget lists. It reads HTTPS only, public addresses only, and sends no cookie.
@@ -38,7 +38,7 @@ Never put a key or a secret in a widget: it travels in exports and backups. The 
 
 **Can a widget show a photo of the day, or rotate pictures?** Not from the web today. The sandbox blocks remote images, so a widget cannot load a picture from a web address. A widget can draw inline SVG or use a `data:` image that is inside its own file.
 
-**Can a widget break my homepage?** A widget with an error shows a small error card ("This widget has a problem.") in its own tile. The rest of the dashboard keeps working. Save the fixed file and the tile recovers. A widget that replaces the clock keeps the search bar and the Settings button, so it cannot lock you out. A widget is code, so one that loops forever can still slow your browser tab. It cannot draw outside its own tile. To fix that, delete its folder in `~/.config/portyx/widgets/`, or switch it off in Settings > Widgets. A tile that does not load, or a theme that hides something, never changes your data: delete `theme.css` or the widget folder to go back.
+**Can a widget break my homepage?** A widget with an error shows a small error card ("This widget has a problem.") in its own tile. The rest of the dashboard keeps working. Save the fixed file and the tile recovers. A widget that replaces the clock keeps the search bar and the Settings button, so it cannot lock you out. A widget is code, so one that loops forever can freeze the dashboard tab while it runs. It cannot draw outside its own tile. To fix that, close the tab and delete the widget folder in `~/.config/portyx/widgets/` (or switch it off in Settings > Widgets if the tab still responds). Then open the tab again. A tile that does not load, or a theme that hides something, never changes your data: delete `theme.css` or the widget folder to go back.
 
 **Does the Localhost tile show Postgres or Redis?** Not by default. It shows ports that answer HTTP, and any port you pin. "Show all ports" in the tile lists the rest. Clicking a server opens it.
 
@@ -48,7 +48,7 @@ Never put a key or a secret in a widget: it travels in exports and backups. The 
 
 **Does it track me?** No. See [Privacy](privacy.md).
 
-**Is it stable?** It is version 0.1: new, with one maintainer, and the author uses it every day. About 110 test files cover the daemon and the dashboard. A CI workflow ([`ci.yml`](../.github/workflows/ci.yml)) runs the typecheck and the tests on every push to `main` and every pull request. A release workflow builds the binary when a version tag is pushed.
+**Is it stable?** It is version 0.1: new, with one maintainer, and the author uses it every day. About 110 test files cover the daemon and the dashboard. A CI workflow ([`ci.yml`](../.github/workflows/ci.yml)) runs the typecheck and the tests on every push to `main` and every pull request. A release workflow builds the binary when a version tag is pushed. If the project stops, nothing breaks: the binary keeps running, the licence is MIT, and your setup is plain files you can export.
 
 ## Problems
 

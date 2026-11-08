@@ -147,7 +147,7 @@ The flow, with no restart:
 
 Your AI can start from one of the three [example widgets](../examples/widgets/README.md). A widget is your own code: read what your AI wrote before you keep it. To remove a widget, delete its folder.
 
-A widget runs in a sandbox, and your AI knows the rules from `AGENTS.md`. It cannot load remote images or call the network directly. It cannot save a value between page loads (`localStorage` is not available). It reads data through `useFetchJson`, and it opens a link through `List`. Details: [The sandbox](customise.md#the-sandbox).
+A widget runs in a sandbox, and your AI knows the rules from `AGENTS.md`. It cannot load remote images or call the network directly. A loop in a widget freezes the dashboard tab. The sandbox still lets a widget send small amounts of data to any host. It cannot save a value between page loads (`localStorage` is not available). It reads data through `useFetchJson`, and it opens a link through `List`. Details: [The sandbox](customise.md#the-sandbox).
 
 ### Code (core work, needs a clone)
 
@@ -160,7 +160,7 @@ Your AI must run `bun run typecheck` and `bun run test` before it says "done".
 ## 5. How it stays safe
 
 - **The look is only CSS.** The page allows styles, fonts and images from its own address only. A theme cannot load a script or a remote font. The file must be a regular file of 256 KB or less.
-- **Widgets are your own code, in a sandbox.** A widget runs in its own sandboxed frame. It cannot touch the dashboard page, the settings or the portyx API. Add only widgets that you trust. The portyx proxy reads only the hosts that the widget lists. A widget that arrives with an import or a restore starts off, and an imported theme waits until you accept it. See [`SECURITY.md`](../SECURITY.md#what-a-widget-can-and-cannot-do).
+- **Widgets are your own code, in a sandbox.** A widget runs in its own sandboxed frame. It cannot touch the dashboard page, the settings or the portyx API. Add only widgets that you trust. A widget that loops freezes the tab, and it can send small amounts of data to any host. The portyx proxy reads only the hosts that the widget lists. A widget that arrives with an import or a restore starts off, and an imported theme waits until you accept it. See [`SECURITY.md`](../SECURITY.md#what-a-widget-can-and-cannot-do).
 - **Settings are checked.** portyx validates every value. A bad value returns `400` and changes nothing.
 - **A bad file edit is refused.** If your AI breaks `config.json`, portyx keeps the running settings and shows a banner. It keeps the bad file as `config.json.rejected-<time>`. See [A bad edit](customise.md#a-bad-edit).
 - **Websites cannot do this.** The daemon refuses writes that come from another website. Programs that run as you can write, like your AI agent. portyx has no password. See [Privacy](privacy.md).
