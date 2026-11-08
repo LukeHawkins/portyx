@@ -46,14 +46,18 @@ function escapeHtml(text: string): string {
 
 /**
  * Hash of the frame template: a render of an empty widget with fixed input, so any change to the
- * markup, the base CSS or the CSP changes it. Computed once, when the module loads.
+ * markup, the base CSS, the CSP, the script escaping or the title escaping changes it. Computed once, when the module loads.
  */
+export const TEMPLATE_PROBE = renderWidgetFrame(
+  // A script with a closing tag and a title with every escaped character, so a change to
+  // `inlineScript` or `escapeHtml` changes the hash.
+  { id: "t", title: "<>&\"'", js: "</script<!--" },
+  { js: "", version: "t" },
+  "http://t",
+);
+
 const TEMPLATE_VERSION = createHash("sha256")
-  .update(
-    JSON.stringify(
-      renderWidgetFrame({ id: "t", title: "t", js: "" }, { js: "", version: "t" }, "http://t"),
-    ),
-  )
+  .update(JSON.stringify(TEMPLATE_PROBE))
   .digest("hex")
   .slice(0, 8);
 

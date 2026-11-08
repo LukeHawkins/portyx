@@ -598,7 +598,7 @@ Any other key is an error, so a typo shows at once. `hosts` takes a lower-case n
 
 ### tile.tsx (the kit)
 
-The dashboard draws the glass card and the header. Your component draws the body only. A widget may import only `react`, `react/jsx-runtime` and `portyx`. Any other import is an error. You do not need to import React for JSX. The `react` import gives a small React-compatible runtime, so only some React names exist: see [React names that work](#react-names-that-work).
+The dashboard draws the glass card and the header. Your component draws the body only. A widget may import only `react`, `react/jsx-runtime` and `portyx`. Any other import is an error, and so is a dynamic `import()`. You do not need to import React for JSX. The `react` import gives a small React-compatible runtime, so only some React names exist: see [React names that work](#react-names-that-work).
 
 ```tsx
 import { Stat, Muted, useFetchJson, type WidgetProps } from "portyx";

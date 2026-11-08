@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { WIDGETS_MAX, type WidgetsResponse } from "@shared";
 import type { CompileCacheEntry } from "./widget-compiler";
-import { frameVersion } from "./widget-frame";
+import { frameVersion, TEMPLATE_PROBE } from "./widget-frame";
 import {
   scanWidgets,
   WIDGET_DEBOUNCE_MS,
@@ -507,4 +507,12 @@ test("the store reads PORTYX_WIDGETS when `off` is not given", async () => {
   }
   expect((await store.response()).disabledBy).toBe("PORTYX_WIDGETS");
   expect((await store.response()).widgets).toEqual([]);
+});
+
+test("the frame version covers the script escaping and the title escaping", () => {
+  // The probe that makes the template hash holds a closing script tag and every escaped title
+  // character, so a change to inlineScript or escapeHtml changes `v`.
+  expect(TEMPLATE_PROBE.html).toContain("<\\/script<\\!--");
+  expect(TEMPLATE_PROBE.html).toContain("<title>&lt;&gt;&amp;&quot;&#39;</title>");
+  expect(TEMPLATE_PROBE.csp).toContain("sha256-");
 });

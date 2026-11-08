@@ -101,7 +101,7 @@ const SHIM_SALT = createHash("sha256")
   .update(ENTRY_SOURCE)
   .update("\0define\0")
   .update(JSON.stringify(BUILD_DEFINE))
-  .update("\0attrs2\0")
+  .update("\0attrs3\0")
   .digest("hex")
   .slice(0, 8);
 
@@ -189,135 +189,91 @@ function describeImport(path: string): string {
 
 const ATTRIBUTE_ERROR = `${WIDGET_ENTRY}: ${IMPORT_RULE}, and an import cannot carry attributes such as with { type: "macro" }`;
 
-const GAP = String.raw`(?:\s|/\*[\s\S]*?\*/|//[^\n]*\n)*`;
-const SPECIFIER = String.raw`(?:"(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*')`;
-/** A static import or re-export whose specifier is followed by `with {` or `assert {`. */
-const STATIC_ATTRIBUTES = new RegExp(
-  `\\b(?:from|import)${GAP}${SPECIFIER}${GAP}\\b(?:with|assert)${GAP}\\{`,
-);
-/** Where a dynamic `import(` may start, with comments and spaces before the bracket. */
-const DYNAMIC_IMPORT = new RegExp(`(?<![\\w$.])import${GAP}\\(`, "g");
-
 function lineOf(source: string, index: number): number {
   let line = 1;
   for (let i = 0; i < index && i < source.length; i++) if (source.charCodeAt(i) === 10) line++;
   return line;
 }
 
-const attributeError = (line: number): string =>
-  `${WIDGET_ENTRY} (line ${line}): ${IMPORT_RULE}, and an import cannot carry attributes such as with { type: "json" }`;
+const attributeError = (line: number | null): string =>
+  `${WIDGET_ENTRY}${line ? ` (line ${line})` : ""}: ${IMPORT_RULE}, and an import cannot carry attributes such as with { type: "json" }`;
+
+const dynamicImportError = (line: number | null): string =>
+  `${WIDGET_ENTRY}${line ? ` (line ${line})` : ""}: ${IMPORT_RULE}, and a widget cannot use a dynamic import()`;
+
+const isWordChar = (code: number): boolean =>
+  (code >= 48 && code <= 57) ||
+  (code >= 65 && code <= 90) ||
+  (code >= 97 && code <= 122) ||
+  code === 36 ||
+  code === 95;
+
+/** The index of the first non-space character at or after `from`, or -1. Linear. */
+function skipSpace(text: string, from: number): number {
+  let i = from;
+  while (i < text.length && /\s/.test(text[i] as string)) i++;
+  return i < text.length ? i : -1;
+}
 
 /**
- * True when `code` (plain JavaScript, JSX already removed) holds a dynamic `import(` with a second
- * argument. Strings, template texts, comments and regular expressions are skipped. Bun drops the
- * attributes of a static import when it transpiles, but it keeps the second argument of a
- * dynamic import, so the transpiled text is the one to read. Returns the 0-based number of the
- * `import(` call (in order) that has a second argument, or -1.
+ * Where a dynamic `import(` starts in plain JavaScript (the transpiled text: comments and JSX are
+ * gone), or -1. A match inside a string is a false positive, which is the safe direction. One
+ * pass over the text, so the cost is linear.
  */
-export function dynamicImportWithOptions(code: string): number {
-  type Frame = { close: string; importCall: boolean; commas: number; template?: boolean };
-  const stack: Frame[] = [];
-  let calls = -1;
-  let prev = ""; // the last significant token: a word, a number, or one punctuation character
-  let prevWord = "";
-  let wordAfterDot = false; // the last word came right after a dot, so it is a member name
-  const regexAllowed = (): boolean => {
-    if (prev === "") return true;
-    if (/^[\w$]/.test(prev)) {
-      return /^(?:return|typeof|instanceof|in|of|new|delete|void|throw|case|do|else|yield|await)$/.test(
-        prevWord,
-      );
+export function findDynamicImport(code: string): number {
+  let at = code.indexOf("import");
+  while (at >= 0) {
+    const before = at === 0 ? 0 : code.charCodeAt(at - 1);
+    const member = at > 0 && code[at - 1] === ".";
+    if (!member && !(at > 0 && isWordChar(before))) {
+      const next = skipSpace(code, at + 6);
+      if (next >= 0 && code[next] === "(") return at;
     }
-    return !")]}".includes(prev);
-  };
-  let i = 0;
-  const n = code.length;
-  // A template text runs to the closing backtick; `${` opens an expression that ends at its `}`.
-  const readTemplate = (): void => {
-    while (i < n) {
-      const c = code[i];
-      if (c === "\\") i += 2;
-      else if (c === "`") {
-        i++;
-        return;
-      } else if (c === "$" && code[i + 1] === "{") {
-        i += 2;
-        stack.push({ close: "}", importCall: false, commas: 0, template: true });
-        return;
-      } else i++;
-    }
-  };
-  while (i < n) {
-    const c = code[i] as string;
-    if (c === " " || c === "\t" || c === "\n" || c === "\r") {
-      i++;
-    } else if (c === "/" && code[i + 1] === "/") {
-      while (i < n && code[i] !== "\n") i++;
-    } else if (c === "/" && code[i + 1] === "*") {
-      const end = code.indexOf("*/", i + 2);
-      i = end < 0 ? n : end + 2;
-    } else if (c === '"' || c === "'") {
-      i++;
-      while (i < n && code[i] !== c && code[i] !== "\n") i += code[i] === "\\" ? 2 : 1;
-      i++;
-      prev = '"';
-      prevWord = "";
-    } else if (c === "`") {
-      i++;
-      readTemplate();
-      prev = "`";
-      prevWord = "";
-    } else if (c === "/" && regexAllowed()) {
-      i++;
-      let inClass = false;
-      while (i < n && code[i] !== "\n") {
-        const d = code[i];
-        if (d === "\\") i++;
-        else if (d === "[") inClass = true;
-        else if (d === "]") inClass = false;
-        else if (d === "/" && !inClass) break;
-        i++;
-      }
-      i++;
-      prev = "/r";
-      prevWord = "";
-    } else if (/[\w$]/.test(c)) {
-      let j = i;
-      while (j < n && /[\w$]/.test(code[j] as string)) j++;
-      const word = code.slice(i, j);
-      i = j;
-      wordAfterDot = prev === ".";
-      prev = word;
-      prevWord = word;
-    } else {
-      i++;
-      if (c === "(" || c === "[" || c === "{") {
-        const importCall = c === "(" && prevWord === "import" && !wordAfterDot;
-        if (importCall) calls++;
-        stack.push({ close: c === "(" ? ")" : c === "[" ? "]" : "}", importCall, commas: 0 });
-      } else if (c === ")" || c === "]" || c === "}") {
-        const top = stack.pop();
-        if (top?.template) {
-          readTemplate();
-          prev = "`";
-          prevWord = "";
-          continue;
-        }
-        if (top?.importCall && top.commas > 0) return calls;
-      } else if (c === ",") {
-        const top = stack[stack.length - 1];
-        if (top?.importCall) {
-          // A trailing comma (`import(x,)`) is not a second argument.
-          let j = i;
-          while (j < n && /\s/.test(code[j] as string)) j++;
-          if (code[j] !== ")") top.commas++;
-        }
-      }
-      prev = c;
-      prevWord = "";
-    }
+    at = code.indexOf("import", at + 6);
   }
   return -1;
+}
+
+/** Every `with` or `assert` word of the source (a candidate import attribute), in order. */
+const ATTRIBUTE_WORD = /(?<![\w$])(?:with|assert)(?![\w$])/g;
+
+/**
+ * True when the source has a static import or re-export with attributes (`with {` or `assert {`).
+ * Bun drops the attributes when it transpiles, so the text cannot be read back from the output.
+ * The test is made with the parser instead: every `with` and `assert` word is spelled differently
+ * (same length), and the source is parsed again. An attribute then is a syntax error, while the
+ * same words in JSX text, a string, a comment or a property name still parse. The cost is one
+ * more parse of the source, linear, and only for a source that has such a word. Returns the 1-based
+ * line of the attribute when it can be named, 0 when it cannot, and -1 for no attribute.
+ */
+function staticAttributes(source: string, transpiler: Bun.Transpiler): number {
+  const words = [...source.matchAll(ATTRIBUTE_WORD)];
+  if (words.length === 0) return -1;
+  let changed = "";
+  let last = 0;
+  for (const word of words) {
+    const at = word.index as number;
+    changed += source.slice(last, at) + (word[0] === "with" ? "wiXh" : "asXert");
+    last = at + word[0].length;
+  }
+  changed += source.slice(last);
+  try {
+    transpiler.transformSync(changed);
+    return -1;
+  } catch {
+    // The parse fails now (and it did not before), so a word was a real attribute. Name the first
+    // word that follows a string, a quote being the end of the specifier.
+    for (const word of words) {
+      const at = word.index as number;
+      let j = at - 1;
+      while (j >= 0 && /\s/.test(source[j] as string)) j--;
+      const ch = source[j];
+      if (ch === '"' || ch === "'" || (ch === "/" && source[j - 1] === "*")) {
+        return lineOf(source, at);
+      }
+    }
+    return 0;
+  }
 }
 
 /** What one scan of the tile source finds. */
@@ -333,11 +289,7 @@ let scanner: Bun.Transpiler | null = null;
  * throws "Macros are disabled", and the error below refuses it. Returns null when the scan
  * cannot parse the source: the build then reports the syntax error with its line.
  */
-function scanSource(source: string): SourceScan {
-  // Bun's scan does not list import attributes, so they are read from the text. This runs first:
-  // it needs no parse, and it also covers a source that does not scan.
-  const attributes = STATIC_ATTRIBUTES.exec(source);
-  if (attributes) return { error: attributeError(lineOf(source, attributes.index)) };
+export function scanSource(source: string): SourceScan {
   // bun-types types `macro` as a map, so the cast goes through unknown.
   scanner ??= new Bun.Transpiler({
     loader: "tsx",
@@ -353,18 +305,29 @@ function scanSource(source: string): SourceScan {
   for (const entry of found.imports) {
     if (!ALLOWED_IMPORTS.includes(entry.path)) return { error: describeImport(entry.path) };
   }
-  // A dynamic import with options (`import(x, { with: ... })`). Only a source that has an
-  // `import(` is transpiled again, so most widgets pay nothing.
-  const calls = [...source.matchAll(DYNAMIC_IMPORT)];
-  if (calls.length > 0) {
-    try {
-      const at = dynamicImportWithOptions(scanner.transformSync(source));
-      if (at >= 0)
-        return { error: attributeError(lineOf(source, (calls[at] ?? calls[0])?.index ?? 0)) };
-    } catch {
-      // The build reports the problem.
-    }
+  // The transpiled text has no comments and no JSX, and it keeps every dynamic `import(`. A
+  // widget has no use for one (it can import only react and portyx, which are static), so any
+  // one is refused. A source that does not transpile is left to the build, which names the error.
+  let code: string;
+  try {
+    code = scanner.transformSync(source);
+  } catch {
+    return null;
   }
+  if (findDynamicImport(code) >= 0) {
+    let line: number | null = null;
+    for (
+      let at = source.indexOf("import");
+      at >= 0 && line === null;
+      at = source.indexOf("import", at + 6)
+    ) {
+      const next = skipSpace(source, at + 6);
+      if (next >= 0 && source[next] === "(") line = lineOf(source, at);
+    }
+    return { error: dynamicImportError(line) };
+  }
+  const attributes = staticAttributes(source, scanner);
+  if (attributes >= 0) return { error: attributeError(attributes || null) };
   return { exports: found.exports };
 }
 

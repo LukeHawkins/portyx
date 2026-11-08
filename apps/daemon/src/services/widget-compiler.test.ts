@@ -6,8 +6,9 @@ import { WIDGET_REACT_NAMES, WIDGET_SOURCE_MAX_BYTES } from "@shared";
 import {
   type CompileCacheEntry,
   compileWidgetDir,
-  dynamicImportWithOptions,
+  findDynamicImport,
   REACT_EXPORTS,
+  scanSource,
 } from "./widget-compiler";
 
 let root: string;
@@ -531,31 +532,45 @@ test("an import with attributes is refused on any specifier, with the line", asy
     ["static with on portyx", `import { Stat } from "portyx" with { type: "json" };\n${body}`],
     ["static assert on react", `${head}import R from 'react' assert { type: "json" };\n${body}`],
     ["side effect import", `${head}import "react" with { type: "css" };\n${body}`],
-    ["type macro", `${head}import { x } from "./m.ts" with { type: "macro" };\n${body}`],
+    ["type macro", `${head}import { Muted } from "portyx" with { type: "macro" };\n${body}`],
     ["re-export", `${head}export * from "react" with { type: "json" };\n${body}`],
     ["named re-export", `${head}export { useState } from "react" with { type: "json" };\n${body}`],
     ["comment in the gap", `${head}import R from "react" /* x */ with { type: "json" };\n${body}`],
     ["next line", `${head}import R from "react"\nwith { type: "json" };\n${body}`],
-    ["dynamic literal", `${head}const p = import("react", { with: { type: "json" } });\n${body}`],
     [
-      "dynamic variable",
-      `${head}const m = "react";\nconst p = import(m, { with: { type: "json" } });\n${body}`,
-    ],
-    ["dynamic nested call", `${head}const p = import(f(1, 2), { with: {} });\n${body}`],
-    [
-      "dynamic after jsx text",
-      `${head}const j = <p>Don't</p>; const p = import(m, { with: {} });\n${body}`,
+      "jsx text before it",
+      `${head}const j = <p>Don't</p>;\nimport R from "react" with { type: "json" };\n${body}`,
     ],
   ];
   for (const [name, source] of cases) {
     const result = await compile(source);
     expect(result.js, name).toBeNull();
-    expect(result.error, name).toMatch(/attributes/);
+    // On its own line, `with {` is a `with` statement to Bun: a syntax error, still refused.
+    expect(result.error, name).toMatch(/attributes|Expected/);
   }
   const located = await compile(`${head}\n\nimport R from "react" with { type: "json" };\n${body}`);
   expect(located.error).toContain("line 4");
-  const dynamic = await compile(`${head}\n\nconst p = import(m, { with: {} });\n${body}`);
-  expect(dynamic.error).toContain("line 4");
+});
+
+test("every dynamic import() is refused, with the line", async () => {
+  const head = 'import { Stat } from "portyx";\n';
+  const body = 'export default function Tile() { return <Stat label="a" value="b" />; }\n';
+  const cases: [string, string][] = [
+    ["literal", `${head}const p = import("react");\n${body}`],
+    ["variable", `${head}const m = "react";\nconst p = import(m);\n${body}`],
+    ["options", `${head}const p = import(m, { with: { type: "json" } });\n${body}`],
+    ["space", `${head}const p = import ("react");\n${body}`],
+    ["comment before the bracket", `${head}const p = import/* x */("react");\n${body}`],
+    ["after jsx text", `${head}const j = <p>Don't</p>; const p = import(m);\n${body}`],
+    ["in a template", `${head}const p = \`${"${"}import(m)}\`;\n${body}`],
+  ];
+  for (const [name, source] of cases) {
+    const result = await compile(source);
+    expect(result.js, name).toBeNull();
+    expect(result.error, name).toMatch(/dynamic import/);
+  }
+  const located = await compile(`${head}\n\nconst p = import(m);\n${body}`);
+  expect(located.error).toContain("line 4");
 });
 
 test("a source with no import attributes is not refused for them", async () => {
@@ -570,16 +585,42 @@ export default function Tile() {
   expect(result.error).toBeNull();
 });
 
-test("dynamicImportWithOptions reads only real second arguments", () => {
-  expect(dynamicImportWithOptions('import("a")')).toBe(-1);
-  expect(dynamicImportWithOptions('import("a",)')).toBe(-1);
-  expect(dynamicImportWithOptions('x.import("a", 1)')).toBe(-1);
-  expect(dynamicImportWithOptions('const s = "import(a, b)";')).toBe(-1);
-  expect(dynamicImportWithOptions("const s = `import(a, ${1})`;")).toBe(-1);
-  expect(dynamicImportWithOptions("// import(a, b)\nimport(c)")).toBe(-1);
-  expect(dynamicImportWithOptions('const r = /import(a, b)/; import("a")')).toBe(-1);
-  expect(dynamicImportWithOptions('import("a"); import("b", {})')).toBe(1);
-  expect(dynamicImportWithOptions("import(f(1, 2))")).toBe(-1);
-  expect(dynamicImportWithOptions('const t = `${import("a", {})}`;')).toBe(0);
-  expect(dynamicImportWithOptions('import ("a", {})')).toBe(0);
+test("JSX text that holds from, with and a brace is not refused", async () => {
+  const result = await compile(`import { Stat } from "portyx";
+export default function Tile() {
+  const n = 3;
+  return <div><p>Shipped from "London" with {n} parcels</p><p>import "a" assert {n}</p><Stat label="a" value="b" /></div>;
+}
+`);
+  expect(result.error).toBeNull();
+});
+
+test("findDynamicImport finds only a real import call", () => {
+  expect(findDynamicImport('import("a")')).toBe(0);
+  expect(findDynamicImport("x = import ( a )")).toBe(4);
+  expect(findDynamicImport('x.import("a")')).toBe(-1);
+  expect(findDynamicImport('reimport("a")')).toBe(-1);
+  expect(findDynamicImport('import { a } from "b";')).toBe(-1);
+  expect(findDynamicImport("")).toBe(-1);
+});
+
+test("the import checks are linear: a 256 KB adversarial source is judged in under 50 ms", async () => {
+  const size = WIDGET_SOURCE_MAX_BYTES;
+  const head = 'import { Stat } from "portyx";\n';
+  const tail = 'export default () => <Stat label="a" value="b" />;\n';
+  const unit = ['"from/*"', "import/*", "import(", "with/*", "with ", "import ", '"a" with {'];
+  const sources = unit.map((u) => head + u.repeat(Math.ceil(size / u.length)));
+  sources.push(
+    `${head}/*${"with ".repeat(50_000)}*/${tail}`,
+    `${head}${"import".padEnd(60, " ")}${" ".repeat(200_000)}${tail}`,
+    `${head}const s = "${"import(".repeat(30_000)}";\n${tail}`,
+    `${head}const s = <p>${'from "x" with {n} '.repeat(12_000)}</p>;\n${tail}`,
+  );
+  for (const full of sources) {
+    const source = full.slice(0, size);
+    scanSource(source); // the first call builds the scanner
+    const started = performance.now();
+    scanSource(source);
+    expect(performance.now() - started, source.slice(32, 60)).toBeLessThan(50);
+  }
 });

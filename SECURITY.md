@@ -88,7 +88,7 @@ The runtime URL carries a content hash (`?v=`), and the daemon sends it with a o
 - A widget can move the dashboard tab back or forward in its history (`history.back()`, `history.go()`), without a click. The runtime blocks this as a best effort. A widget cannot load a URL of its choice in the tab.
 - A widget that loops freezes the whole dashboard tab while it runs, because in WebKit the frames share the thread of the page. To recover, set `PORTYX_WIDGETS=off`, add the id to `disabledWidgets` in `config.json`, or delete the widget folder.
 - A widget can count the widget frames, and can post messages to their windows. It cannot read them, navigate them or speak for their id. The bridge of a frame ignores a message that is not from the page.
-- The compiled widget holds no folder path and no user name. The daemon refuses an import with attributes (`with { type: ... }` or `assert { ... }`), on every specifier.
+- The compiled widget holds no folder path and no user name. The daemon refuses an import with attributes (`with { type: ... }` or `assert { ... }`), on every specifier, and every dynamic `import()`. The check runs in linear time, so a crafted file cannot stall the daemon.
 - A widget can use the CPU and memory of your browser. The sandbox does not cap them.
 - A widget can mislead you inside its tile. Look at a widget before you switch it on.
 - The browser enforces the sandbox. A browser bug could break it.

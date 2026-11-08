@@ -232,7 +232,7 @@ Import these from \`react\`. Any other name fails at compile time with "react ha
 
 ### The kit
 
-A widget may import from \`react\` and from \`portyx\`. Nothing else. You do not need to import React for JSX.
+A widget may import from \`react\` and from \`portyx\`. Nothing else. Do not use a dynamic \`import()\`. You do not need to import React for JSX.
 
 \`\`\`tsx
 import { Stat, List, Button, Muted, useFetchJson, useInterval, useNow, type WidgetProps } from "portyx";
