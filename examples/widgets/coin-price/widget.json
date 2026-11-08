@@ -1,0 +1,6 @@
+{
+  "title": "Bitcoin",
+  "icon": "si:bitcoin",
+  "slot": "right",
+  "hosts": ["api.coingecko.com"]
+}
