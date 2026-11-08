@@ -111,23 +111,20 @@ function cleanRel(value: unknown): unknown {
   return hasBlockedRel(String(value)) ? "" : value;
 }
 
-/** A `<link ...` tag up to its end (or the end of the text), quoted values included. */
-const LINK_TAG = /<link\b(?:[^>"']|"[^"]*"|'[^']*')*/gi;
 const REL_ATTRIBUTE = /(\brel\s*=\s*)(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))/gi;
 
 /**
- * Blank the `rel` of every blocked link in a piece of markup, before the browser parses it. Only
- * markup that holds `<link` is touched. A value with an entity (`&`) is blanked too, since an
- * entity can spell a token.
+ * Blank every blocked `rel=` value in a piece of markup that holds `<link`, before the browser
+ * parses it. There is no tag scan: a stray quote can end a scan before the real `rel`, so the
+ * whole string is read. A `rel=` on another element is blanked too, which is harmless. A value with
+ * an entity (`&`) is blanked, since an entity can spell a token.
  */
 export function neutraliseLinkMarkup(html: unknown): unknown {
   if (typeof html !== "string" || html.length < 5 || !/<link/i.test(html)) return html;
-  return html.replace(LINK_TAG, (tag) =>
-    tag.replace(REL_ATTRIBUTE, (all, head: string, a?: string, b?: string, c?: string) => {
-      const value = a ?? b ?? c ?? "";
-      return value.includes("&") || hasBlockedRel(value) ? `${head}""` : all;
-    }),
-  );
+  return html.replace(REL_ATTRIBUTE, (all, head: string, a?: string, b?: string, c?: string) => {
+    const value = a ?? b ?? c ?? "";
+    return value.includes("&") || hasBlockedRel(value) ? `${head}""` : all;
+  });
 }
 
 /** Wrap a method of `proto` whose first (or `index`th) argument is markup. */

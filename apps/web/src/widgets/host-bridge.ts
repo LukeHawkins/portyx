@@ -21,6 +21,8 @@ export interface HostFrame {
   onResize: (height: number) => void;
   /** The frame posted `ready` (its document loaded and its runtime listens). */
   onReady: () => void;
+  /** The frame element loaded a document: start the "did it start" wait again if it has not. */
+  onLoadStart?: () => void;
 }
 
 /** The most `fetch` requests one frame may have open at once. */
@@ -307,6 +309,10 @@ function pushTokens(): void {
 }
 
 function pushVisibility(): void {
+  // The user came back to the tab: a new click is possible. (WebKit sends `focus` to the focused
+  // frame, not the page, so the page `focus` event is not enough.) Not reset on hidden: that would
+  // let a widget open another tab while the activation lasts.
+  if (!document.hidden) onPageFocus();
   for (const entry of entries) post(entry, { type: "visibility", hidden: document.hidden });
 }
 
@@ -409,8 +415,8 @@ export function registerFrame(frame: HostFrame): {
     sendInit: () => sendInit(entry),
     loaded: () => {
       entry.ready = false;
-      entry.opened = false;
       sendInit(entry);
+      entry.frame.onLoadStart?.();
     },
     /** The frame loads a new document: its `ready` counts again. */
     newDocument: () => {

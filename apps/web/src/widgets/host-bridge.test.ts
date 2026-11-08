@@ -267,6 +267,30 @@ test("open: a second click in the same frame opens again once the page got focus
   expect(opened).toEqual(["https://example.com/a", "https://example.com/b"]);
 });
 
+test("open: a second click works after the tab became visible again, not after it became hidden", () => {
+  click();
+  fromFrame({ type: "open", url: "https://example.com/a" });
+  let isHidden = true;
+  Object.defineProperty(document, "hidden", { configurable: true, get: () => isHidden });
+  document.dispatchEvent(new Event("visibilitychange"));
+  fromFrame({ type: "open", url: "https://example.com/b" });
+  expect(opened).toEqual(["https://example.com/a"]);
+  isHidden = false;
+  document.dispatchEvent(new Event("visibilitychange"));
+  click();
+  fromFrame({ type: "open", url: "https://example.com/c" });
+  expect(opened).toEqual(["https://example.com/a", "https://example.com/c"]);
+  delete (document as unknown as Record<string, unknown>).hidden;
+});
+
+test("a reload of the frame does not give a fresh open", () => {
+  click();
+  fromFrame({ type: "open", url: "https://example.com/a" });
+  registered.loaded();
+  fromFrame({ type: "open", url: "https://example.com/b" });
+  expect(opened).toEqual(["https://example.com/a"]);
+});
+
 test("pointerdown on the page takes the focus off a focused frame", () => {
   click();
   const blur = spyOn(iframe, "blur").mockImplementation(() => undefined);

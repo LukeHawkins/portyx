@@ -65,6 +65,15 @@ export function WidgetFrame({
         setHeight(h);
         setShown(true);
       },
+      onLoadStart: () => {
+        // Start the wait again: a late `ready` of the old document may have cleared it. The new
+        // document's first `resize` (sent after `init`) clears it.
+        if (timer.current !== null) clearTimeout(timer.current);
+        timer.current = setTimeout(
+          () => problem.current("The widget did not start. Check tile.tsx for an error."),
+          START_TIMEOUT_MS,
+        );
+      },
       onReady: () => {
         if (timer.current !== null) clearTimeout(timer.current);
         timer.current = null;

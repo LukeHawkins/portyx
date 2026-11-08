@@ -350,10 +350,51 @@ test("a root that follows the frame height (a 100vh child) is not reported again
   // The page grows the frame to the reported height: the root follows it. No new report.
   for (let round = 0; round < 5; round++) {
     frameHeight += 40;
+    f.win.dispatchEvent(new Event("resize")); // the frame was resized in this rendering frame
     (observe as (() => void) | null)?.();
   }
   await tick();
   await tick();
   if (restore) HTMLElement.prototype.getBoundingClientRect = restore;
   expect(sizes()).toEqual([140]);
+});
+
+test("equal steps of growth and shrink are all reported when the window did not resize", async () => {
+  let observe: (() => void) | null = null;
+  let rootHeight = 100;
+  let restore: (() => DOMRect) | null = null;
+  const f = await frame(
+    (k) => {
+      const kit = k as unknown as Kit;
+      return () => kit.jsx("p", { children: "x" });
+    },
+    (win) => {
+      // A normal widget: the frame is as tall as the last report, so the viewport moves with the root.
+      Object.defineProperty(win, "innerHeight", { configurable: true, get: () => rootHeight });
+      win.ResizeObserver = class {
+        constructor(callback: () => void) {
+          observe = callback;
+        }
+        observe() {}
+        disconnect() {}
+        unobserve() {}
+      } as unknown as typeof ResizeObserver;
+      const proto = (win.HTMLElement as unknown as typeof HTMLElement).prototype;
+      restore = proto.getBoundingClientRect;
+      proto.getBoundingClientRect = function (this: HTMLElement) {
+        return { height: this.id === "root" ? rootHeight : 0 } as DOMRect;
+      };
+    },
+  );
+  f.send(init());
+  for (let i = 0; i < 20 && !observe; i++) await tick();
+  const sizes = () => f.posted.filter((m) => m.type === "resize").map((m) => m.height);
+  for (let i = 0; i < 20 && sizes().length === 0; i++) await tick();
+  for (const next of [140, 180, 220, 180, 140, 100]) {
+    rootHeight = next;
+    (observe as (() => void) | null)?.();
+  }
+  await tick();
+  if (restore) HTMLElement.prototype.getBoundingClientRect = restore;
+  expect(sizes()).toEqual([100, 140, 180, 220, 180, 140, 100]);
 });

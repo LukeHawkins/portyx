@@ -172,6 +172,19 @@ test("markup with no link is not changed", async () => {
   expect(neutraliseLinkMarkup('<link rel="&#112;reconnect">')).toBe('<link rel="">');
 });
 
+test("a stray quote in a link tag cannot hide a blocked rel", async () => {
+  const { neutraliseLinkMarkup } = await import("@web/widgets/frame-guards");
+  expect(neutraliseLinkMarkup("<link a' rel=preconnect href=//x>")).toBe(
+    `<link a' rel="" href=//x>`,
+  );
+  expect(neutraliseLinkMarkup('<link href="a>b" REL=\'dns-prefetch\' x=">')).toBe(
+    '<link href="a>b" REL="" x=">',
+  );
+  expect(neutraliseLinkMarkup('<link rel="icon" href="data:,">')).toBe(
+    '<link rel="icon" href="data:,">',
+  );
+});
+
 test("the Navigation prototype methods are locked as no-ops", async () => {
   const win = await freshWindow();
   const proto = (win as unknown as { Navigation?: { prototype: Record<string, unknown> } })
