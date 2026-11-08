@@ -26,7 +26,7 @@ test("on a wide window .bento-right is display: contents until a widget joins th
 
 test("on a wide window an added widget has a height cap and a replacing widget has none", () => {
   const wide = media("@media (width > 68.75rem)");
-  expect(wide).toMatch(/\.tile-widget\[data-widget-slot\]/);
+  expect(wide).toMatch(/:where\(\.tile-widget\[data-widget-slot\]\)/);
   expect(wide).toMatch(/max-height: min\(24rem, 35dvh\)/);
 });
 
@@ -38,6 +38,41 @@ for (const [name, query] of [
     const block = media(query);
     expect(block).toMatch(/\.bento-right\[data-widgets\]/);
     expect(block).toMatch(/\.bento-right,/);
-    expect(block).toMatch(/\.tile-widget\[data-widget-slot\] \{ order: 8; \}/);
+    expect(block).toMatch(/:where\(\.tile-widget\[data-widget-slot\]\) \{ order: 8; \}/);
   });
 }
+
+test("every slot rule is inside :where(), so a plain .tile-widget-<id> rule in theme.css wins", () => {
+  // `.tile-widget[data-widget-slot]` is (0,2,0); `.tile-widget-<id>` is (0,1,0) and lost to it.
+  const bare = [...css.matchAll(/(.{0,7})\.tile-widget\[data-widget-slot\]/g)].filter(
+    (m) => m[1] !== ":where(",
+  );
+  expect(bare).toHaveLength(0);
+  const wrapped = [...css.matchAll(/:where\(\.tile-widget\[data-widget-slot\]\)/g)];
+  // The max-height on a wide window, and the order on tablet and phone.
+  expect(wrapped).toHaveLength(3);
+});
+
+test("a column with added widgets keeps a minimum height for the built-in rows and scrolls", () => {
+  const wide = media("@media (width > 68.75rem)");
+  expect(wide).toMatch(
+    /\.bento-left\[data-widgets\],\s*\.bento-centre\[data-widgets\] \{[^}]*grid-auto-rows: minmax\(0, auto\);[^}]*overflow-y: auto;/,
+  );
+  expect(wide).toMatch(
+    /\.bento-left\[data-widgets\] \{\s*grid-template-rows: repeat\(2, minmax\(9rem, 1fr\)\);/,
+  );
+  expect(wide).toMatch(
+    /\.bento-centre\[data-widgets\] \{\s*grid-template-rows: auto minmax\(9rem, 1fr\) auto;/,
+  );
+  // With no widgets the columns keep their rows (no `data-widgets` attribute, no change).
+  expect(rule(".bento-left")).toMatch(/grid-template-rows: minmax\(0, 1fr\) minmax\(0, 1fr\)/);
+  expect(rule(".bento-centre")).toMatch(/grid-template-rows: auto minmax\(0, 1fr\) auto/);
+});
+
+test("the column rules for added widgets live only on a wide window, so tablet and phone keep display: contents", () => {
+  // `.bento-left[data-widgets]` is (0,2,0): outside the wide block it would beat `.bento-left`.
+  const outside = css.replace(media("@media (width > 68.75rem)"), "");
+  expect(outside).not.toMatch(/\.bento-(left|centre)\[data-widgets\] \{/);
+  expect(media("@media (50.0625rem <= width <= 68.75rem)")).toMatch(/\.bento-left,/);
+  expect(media("@media (max-width: 50rem)")).toMatch(/\.bento-left,/);
+});

@@ -1,6 +1,7 @@
 import type { BackupStatus, PortyxConfig } from "@shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { widgetsOffNote } from "@web/components/restore-notice";
+import { IncomingThemePrompt, noteThemeIncoming } from "@web/components/incoming-theme";
+import { configOf, replacedFilesNote, widgetsOffNote } from "@web/components/restore-notice";
 import { scrollToWidgetsSection } from "@web/components/settings-widgets-section";
 import { FolderField, validateFolder } from "@web/components/ui/folder-field";
 import { focusRing, primaryBtnCls, SectionLabel } from "@web/components/ui/settings-primitives";
@@ -33,6 +34,7 @@ export function SettingsBackupSection({ configData }: { configData: PortyxConfig
   const [issues, setIssues] = useState<string[]>([]);
   const [message, setMessage] = useState<string | null>(null);
   const [widgetsOff, setWidgetsOff] = useState(0);
+  const [replaced, setReplaced] = useState<string | null>(null);
 
   const status = useQuery({ queryKey: ["backup-status"], queryFn: fetchBackupStatus });
 
@@ -41,14 +43,19 @@ export function SettingsBackupSection({ configData }: { configData: PortyxConfig
   const importMutation = useMutation({
     mutationFn: importConfig,
     onSuccess: (response) => {
-      const { restoreNotes: _notes, widgetsOff: arrived, ...config } = response;
-      queryClient.setQueryData<PortyxConfig>(["config"], config);
+      queryClient.setQueryData<PortyxConfig>(["config"], configOf(response));
+      noteThemeIncoming(queryClient, response);
       for (const key of ["shortcuts", "services", "backup-status", "widgets"]) {
         void queryClient.invalidateQueries({ queryKey: [key] });
       }
       setPendingFile(null);
       setIssues([]);
-      setWidgetsOff(arrived?.length ?? 0);
+      setWidgetsOff(response.widgetsOff?.length ?? 0);
+      setReplaced(
+        response.replacedFiles?.length
+          ? replacedFilesNote(response.replacedFiles.length, response.replacedDir)
+          : null,
+      );
       setMessage("Config imported");
     },
     onError: (err) => {
@@ -70,6 +77,7 @@ export function SettingsBackupSection({ configData }: { configData: PortyxConfig
     setIssues([]);
     setMessage(null);
     setWidgetsOff(0);
+    setReplaced(null);
     importMutation.reset();
     setPendingFile(file);
   }
@@ -168,6 +176,16 @@ export function SettingsBackupSection({ configData }: { configData: PortyxConfig
           <button type="button" onClick={scrollToWidgetsSection} className={secondaryBtnCls}>
             Open Widgets
           </button>
+        </div>
+      )}
+      {replaced && !importFailed && (
+        <p role="status" className="mt-2 break-all text-muted-foreground text-sm">
+          {replaced}
+        </p>
+      )}
+      {!importFailed && (
+        <div className="mt-2">
+          <IncomingThemePrompt />
         </div>
       )}
 

@@ -1,8 +1,13 @@
 import { afterAll, afterEach, beforeAll, beforeEach, expect, mock, test } from "bun:test";
-import type { BackupStatus } from "@shared";
+import type { BackupStatus, ThemeState } from "@shared";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { RESTORE_DISMISSED_KEY, RestoreNotice, restoreNotes } from "./restore-notice";
+import {
+  RESTORE_DISMISSED_KEY,
+  RestoreNotice,
+  replacedFilesNote,
+  restoreNotes,
+} from "./restore-notice";
 import { OPEN_SETTINGS_EVENT } from "./tiles/weather-tile";
 
 afterEach(cleanup);
@@ -18,11 +23,19 @@ const offered: BackupStatus = {
 let status: BackupStatus;
 let restoreBody: unknown;
 let restoreResponse: unknown;
+let themeState: ThemeState;
+let themePosts: string[];
 const origFetch = globalThis.fetch;
 
 beforeAll(() => {
   globalThis.fetch = mock(async (url: string, init?: RequestInit) => {
     if (String(url).endsWith("/api/config/backup")) return Response.json(status);
+    if (String(url).endsWith("/api/theme")) return Response.json(themeState);
+    if (String(url).includes("/api/theme/incoming/")) {
+      themePosts.push(`${init?.method} ${String(url)}`);
+      themeState = { ...themeState, incoming: false };
+      return Response.json(themeState);
+    }
     if (String(url).endsWith("/api/config/restore")) {
       restoreBody = JSON.parse(String(init?.body));
       return Response.json(restoreResponse);
@@ -36,6 +49,8 @@ afterAll(() => {
 beforeEach(() => {
   localStorage.clear();
   restoreBody = undefined;
+  themePosts = [];
+  themeState = { path: "/r/theme.css", exists: false, version: null, error: null };
   restoreResponse = { services: [], shortcuts: [], settings: {} };
   status = offered;
 });
@@ -245,4 +260,107 @@ test("a restore keeps the import-only fields out of the cached config", async ()
   const cached = queryClient.getQueryData<Record<string, unknown>>(["config"]);
   expect(cached && "widgetsOff" in cached).toBe(false);
   expect(cached && "restoreNotes" in cached).toBe(false);
+});
+
+test("replacedFilesNote says how many files were kept as copies and where", () => {
+  expect(replacedFilesNote(2, "/Users/me/.config/portyx/replaced-1")).toBe(
+    "Your 2 files were kept as copies in /Users/me/.config/portyx/replaced-1",
+  );
+  expect(replacedFilesNote(1, "/r")).toBe("Your 1 file was kept as a copy in /r");
+  expect(replacedFilesNote(3, undefined)).toBe("Your 3 files were kept as copies");
+});
+
+test("restoreNotes adds the replaced-files note", () => {
+  expect(
+    restoreNotes({
+      services: [],
+      shortcuts: [],
+      settings: {},
+      restoreNotes: ["rice_files_replaced"],
+      replacedFiles: ["a.css", "widgets/x/tile.tsx"],
+      replacedDir: "/r/replaced",
+    } as never),
+  ).toEqual(["Your 2 files were kept as copies in /r/replaced"]);
+});
+
+test("after a restore that replaced files, the notice says where the copies are", async () => {
+  restoreResponse = {
+    services: [],
+    shortcuts: [],
+    settings: {},
+    restoreNotes: ["rice_files_replaced"],
+    replacedFiles: ["a.css", "b.css"],
+    replacedDir: "/r/replaced",
+  };
+  mount();
+  fireEvent.click(await screen.findByText("Restore"));
+  expect(await screen.findByText("Your 2 files were kept as copies in /r/replaced")).toBeTruthy();
+});
+
+test("the restore answer is stored as config without the note fields", async () => {
+  restoreResponse = {
+    services: [],
+    shortcuts: [],
+    settings: {},
+    restoreNotes: ["theme_incoming"],
+    widgetsOff: ["w"],
+    replacedFiles: ["a.css"],
+    replacedDir: "/r/replaced",
+    themeIncoming: true,
+  };
+  const client = mount();
+  fireEvent.click(await screen.findByText("Restore"));
+  await screen.findByText("Your backup is restored.");
+  expect(client.getQueryData<unknown>(["config"])).toEqual({
+    services: [],
+    shortcuts: [],
+    settings: {},
+  });
+});
+
+test("a restore that brought a theme asks Use or Discard, and Use posts accept", async () => {
+  restoreResponse = {
+    services: [],
+    shortcuts: [],
+    settings: {},
+    restoreNotes: ["theme_incoming"],
+    themeIncoming: true,
+  };
+  // The daemon holds the theme once the restore has run.
+  const get = globalThis.fetch;
+  globalThis.fetch = mock(async (url: string, init?: RequestInit) => {
+    if (String(url).endsWith("/api/config/restore")) themeState = { ...themeState, incoming: true };
+    return get(url, init);
+  }) as unknown as typeof fetch;
+  try {
+    mount();
+    fireEvent.click(await screen.findByText("Restore"));
+    await screen.findByText("A theme came with this setup. Use it?");
+    expect(screen.getByRole("button", { name: "Discard" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Use" }));
+    await waitFor(() => expect(themePosts).toEqual(["POST /api/theme/incoming/accept"]));
+    await waitFor(() =>
+      expect(screen.queryByText("A theme came with this setup. Use it?")).toBeNull(),
+    );
+  } finally {
+    globalThis.fetch = get;
+  }
+});
+
+test("a held theme shows the question on load, alone, and Discard posts discard", async () => {
+  status = { ...offered, restore: null };
+  themeState = { ...themeState, incoming: true };
+  mount();
+  await screen.findByText("A theme came with this setup. Use it?");
+  expect(screen.queryByText("Your backup is restored.")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Discard" }));
+  await waitFor(() => expect(themePosts).toEqual(["POST /api/theme/incoming/discard"]));
+  await waitFor(() => expect(screen.queryByRole("button", { name: "Discard" })).toBeNull());
+});
+
+test("no theme question when no theme is held", async () => {
+  status = { ...offered, restore: null };
+  mount();
+  await new Promise((r) => setTimeout(r, 50));
+  expect(screen.queryByText("A theme came with this setup. Use it?")).toBeNull();
 });

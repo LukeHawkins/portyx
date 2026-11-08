@@ -45,7 +45,10 @@ export function SettingsWidgetsSection() {
   });
 
   function toggle(id: string) {
-    save.mutate(disabled.includes(id) ? disabled.filter((d) => d !== id) : [...disabled, id]);
+    // Send only ids of listed widgets: an id of a widget that is gone would be refused by the daemon.
+    const listed = new Set(list.map((w) => w.id));
+    const current = disabled.filter((d) => listed.has(d));
+    save.mutate(current.includes(id) ? current.filter((d) => d !== id) : [...current, id]);
   }
 
   return (

@@ -33,6 +33,9 @@ export const WidgetIdContext = createContext<string>("");
 
 const MIN_EVERY_SECONDS = 15;
 
+/** After a failed refresh the wait doubles each time, up to this many milliseconds. */
+const MAX_BACKOFF_MS = 5 * 60 * 1000;
+
 /** Big value with a small label above and an optional line below. */
 export function Stat({
   label,
@@ -129,14 +132,45 @@ export function Muted({ children }: { children?: ReactNode }) {
   return <p className="text-muted-foreground text-sm">{children}</p>;
 }
 
-/** Run `fn` every `ms` milliseconds while mounted. `fn` may change between renders. */
+/** True while the tab is hidden. A hidden tab runs no timers of the kit: the daemon can idle. */
+const tabHidden = (): boolean => typeof document !== "undefined" && document.hidden;
+
+/**
+ * Run `fn` every `ms` milliseconds while mounted. `fn` may change between renders. The timer stops
+ * while the tab is hidden. When the tab shows again, `fn` runs once at once if the last run is
+ * older than `ms`.
+ */
 export function useInterval(fn: () => void, ms: number): void {
   const latest = useRef(fn);
   latest.current = fn;
   useEffect(() => {
     if (!Number.isFinite(ms) || ms <= 0) return;
-    const timer = setInterval(() => latest.current(), ms);
-    return () => clearInterval(timer);
+    let timer: ReturnType<typeof setInterval> | null = null;
+    let lastRun = Date.now();
+    const tick = () => {
+      lastRun = Date.now();
+      latest.current();
+    };
+    const start = () => {
+      if (timer === null) timer = setInterval(tick, ms);
+    };
+    const stop = () => {
+      if (timer === null) return;
+      clearInterval(timer);
+      timer = null;
+    };
+    const onVisibility = () => {
+      if (tabHidden()) return stop();
+      if (timer !== null) return;
+      if (Date.now() - lastRun >= ms) tick();
+      start();
+    };
+    if (!tabHidden()) start();
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      stop();
+      document.removeEventListener("visibilitychange", onVisibility);
+    };
   }, [ms]);
 }
 
@@ -164,7 +198,10 @@ async function proxyError(res: Response): Promise<string> {
 /**
  * Read JSON from an outside HTTPS host through the daemon proxy. The host must be listed in the
  * widget manifest `hosts`. `every` (seconds, minimum 15) refetches on a timer; the timer and any
- * request in flight stop when the widget unmounts. After a failed refresh the last `data` stays.
+ * request in flight stop when the widget unmounts. The timer pauses while the tab is hidden; when
+ * the tab shows again it fetches once at once if the last fetch is older than `every`. After a
+ * failed refresh the last `data` stays and the wait doubles each time (up to 5 minutes); one
+ * success sets it back to `every`.
  */
 export function useFetchJson<T = unknown>(
   url: string,
@@ -183,11 +220,32 @@ export function useFetchJson<T = unknown>(
   useEffect(() => {
     let alive = true;
     let inFlight = false;
+    let failures = 0;
+    let lastRun = 0;
+    let timer: ReturnType<typeof setTimeout> | null = null;
     const controller = new AbortController();
     const proxy = `/api/widgets/${encodeURIComponent(id)}/fetch?url=${encodeURIComponent(url)}`;
 
+    /** The wait before the next fetch: `every`, doubled for each failure in a row. */
+    const delay = (): number =>
+      everyMs === null
+        ? 0
+        : Math.min(everyMs * 2 ** Math.min(failures, 10), Math.max(MAX_BACKOFF_MS, everyMs));
+    const clear = () => {
+      if (timer === null) return;
+      clearTimeout(timer);
+      timer = null;
+    };
+    /** Plan the next fetch, `wait` ms from now. Nothing is planned while the tab is hidden. */
+    const schedule = (wait: number) => {
+      clear();
+      if (!alive || everyMs === null || tabHidden()) return;
+      timer = setTimeout(() => void run(), wait);
+    };
+
     const run = async () => {
       if (!alive || inFlight) return;
+      clear();
       inFlight = true;
       try {
         const res = await fetch(proxy, { signal: controller.signal });
@@ -195,23 +253,36 @@ export function useFetchJson<T = unknown>(
         const data = (await res.json().catch(() => {
           throw new Error("The answer was not valid JSON.");
         })) as T;
+        failures = 0;
         if (alive) setState({ key, data, error: null, done: true });
       } catch (e) {
         if (!alive) return;
+        failures++;
         const error =
           e instanceof Error && e.name !== "TypeError" ? e.message : "Could not reach portyx.";
         setState((prev) => ({ key, data: prev.key === key ? prev.data : null, error, done: true }));
       } finally {
         inFlight = false;
+        lastRun = Date.now();
+        schedule(delay());
       }
     };
 
+    const onVisibility = () => {
+      if (tabHidden()) return clear();
+      if (everyMs === null || inFlight) return;
+      const age = Date.now() - lastRun;
+      if (age >= everyMs) void run();
+      else schedule(Math.max(0, delay() - age));
+    };
+
     void run();
-    const timer = everyMs === null ? null : setInterval(() => void run(), everyMs);
+    document.addEventListener("visibilitychange", onVisibility);
     return () => {
       alive = false;
       controller.abort();
-      if (timer !== null) clearInterval(timer);
+      clear();
+      document.removeEventListener("visibilitychange", onVisibility);
     };
   }, [id, url, key, everyMs, nonce]);
 

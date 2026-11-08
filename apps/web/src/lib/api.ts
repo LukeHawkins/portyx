@@ -70,6 +70,29 @@ export async function fetchTheme(): Promise<ThemeState> {
   return (await res.json()) as ThemeState;
 }
 
+/**
+ * Make the held theme from an import or restore the active theme (the current one is kept as a
+ * copy by the daemon). The `theme` SSE event and `GET /api/theme` then show the new state.
+ */
+export async function acceptIncomingTheme(): Promise<void> {
+  const res = await fetch("/api/theme/incoming/accept", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: "{}",
+  });
+  if (!res.ok) return throwApiError(res, "Could not use the theme");
+}
+
+/** Delete the held theme from an import or restore. The active theme does not change. */
+export async function discardIncomingTheme(): Promise<void> {
+  const res = await fetch("/api/theme/incoming/discard", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: "{}",
+  });
+  if (!res.ok) return throwApiError(res, "Could not discard the theme");
+}
+
 /** Fetch the list of available wallpaper filenames. */
 export async function fetchWallpapers(): Promise<WallpaperListResponse> {
   const res = await fetch("/api/wallpapers");

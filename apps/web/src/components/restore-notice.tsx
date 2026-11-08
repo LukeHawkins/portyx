@@ -1,8 +1,9 @@
 import type { PortyxConfig, RestoreResponse } from "@shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { IncomingThemePrompt, noteThemeIncoming } from "@web/components/incoming-theme";
 import { OPEN_SETTINGS_EVENT } from "@web/components/tiles/weather-tile";
 import { focusRing } from "@web/components/ui/settings-primitives";
-import { fetchBackupStatus, ImportError, restoreConfig } from "@web/lib/api";
+import { fetchBackupStatus, fetchTheme, ImportError, restoreConfig } from "@web/lib/api";
 import { useState } from "react";
 
 /** Holds the backup file whose offer the user dismissed, so new tabs stay quiet. */
@@ -29,6 +30,30 @@ export function widgetsOffNote(count: number): string {
     : `${count} widgets came with this setup. They are code, so they are off until you turn them on in ${WIDGETS_OFF_END}`;
 }
 
+/**
+ * The note for local rice files that an import or restore replaced. The daemon keeps a copy of
+ * each in `dir` first. `dir` is absent only when the daemon sent no folder.
+ */
+export function replacedFilesNote(count: number, dir: string | undefined): string {
+  const where = dir ? ` in ${dir}` : "";
+  return count === 1
+    ? `Your 1 file was kept as a copy${where}`
+    : `Your ${count} files were kept as copies${where}`;
+}
+
+/** The config inside an import or restore answer, without the fields that only carry notes. */
+export function configOf(response: RestoreResponse): PortyxConfig {
+  const {
+    restoreNotes: _notes,
+    widgetsOff: _widgetsOff,
+    replacedFiles: _replacedFiles,
+    replacedDir: _replacedDir,
+    themeIncoming: _themeIncoming,
+    ...config
+  } = response;
+  return config;
+}
+
 /** The Settings section id that `OPEN_SETTINGS_EVENT` can open at (`detail: { section }`). */
 export const WIDGETS_SECTION = "widgets";
 
@@ -48,6 +73,9 @@ export function restoreNotes(config: RestoreResponse): string[] {
     );
   }
   if (config.widgetsOff?.length) notes.push(widgetsOffNote(config.widgetsOff.length));
+  if (config.replacedFiles?.length) {
+    notes.push(replacedFilesNote(config.replacedFiles.length, config.replacedDir));
+  }
   const settings = config.settings;
   if (settings?.background?.mode === "image" && !settings.wallpapersDir) {
     notes.push("Pick your image folder again in Settings > Background");
@@ -61,9 +89,9 @@ export function useRestoreBackup() {
   return useMutation({
     mutationFn: (file: string) => restoreConfig(file),
     onSuccess: (response) => {
-      const { restoreNotes: _notes, widgetsOff: _widgetsOff, ...config } = response;
       queryClient.setQueryData<string[]>(RESTORE_NOTES_KEY, restoreNotes(response));
-      queryClient.setQueryData<PortyxConfig>(["config"], config);
+      queryClient.setQueryData<PortyxConfig>(["config"], configOf(response));
+      noteThemeIncoming(queryClient, response);
       for (const key of ["shortcuts", "services", "backup-status", "widgets"]) {
         void queryClient.invalidateQueries({ queryKey: [key] });
       }
@@ -87,21 +115,27 @@ export function RestoreNotice() {
     staleTime: Number.POSITIVE_INFINITY,
   });
   const [notesClosed, setNotesClosed] = useState(false);
+  // A held theme waits for the user, also after a reload, until Use or Discard.
+  const theme = useQuery({ queryKey: ["theme"], queryFn: fetchTheme, retry: false });
+  const themeWaits = theme.data?.incoming === true;
 
-  if (notes.data?.length && !notesClosed) {
+  if ((notes.data?.length || themeWaits) && !notesClosed) {
     return (
       <div
         role="status"
         className="glass fixed right-4 bottom-4 z-20 flex max-w-sm flex-col gap-3 rounded-2xl p-4"
       >
-        <p className="text-foreground text-sm">Your backup is restored.</p>
-        {notes.data.map((n) => (
+        {notes.data?.length ? (
+          <p className="text-foreground text-sm">Your backup is restored.</p>
+        ) : null}
+        {notes.data?.map((n) => (
           <p key={n} className="text-muted-foreground text-sm">
             {n}
           </p>
         ))}
+        <IncomingThemePrompt />
         <div className="flex justify-end gap-2">
-          {notes.data.some((n) => n.endsWith(WIDGETS_OFF_END)) && (
+          {notes.data?.some((n) => n.endsWith(WIDGETS_OFF_END)) && (
             <button
               type="button"
               onClick={() => {

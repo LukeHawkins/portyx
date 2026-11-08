@@ -258,3 +258,17 @@ test("a disabled clock widget leaves the clock face as it was", async () => {
   expect(container.querySelector(".clock-time") === null).toBe(false);
   expect(container.querySelector(".tile-widget") === null).toBe(true);
 });
+
+test("a column with added widgets carries data-widgets, so CSS can give it row minimums and scroll", async () => {
+  const none = setup([]);
+  await act(async () => {});
+  for (const name of ["bento-left", "bento-centre", "bento-right"]) {
+    expect(column(none.container, name).hasAttribute("data-widgets")).toBe(false);
+  }
+  none.unmount();
+  const { container } = setup([widget("l", { slot: "left" }), widget("c", { slot: "centre" })]);
+  await screen.findByText("body of l");
+  expect(column(container, "bento-left").hasAttribute("data-widgets")).toBe(true);
+  expect(column(container, "bento-centre").hasAttribute("data-widgets")).toBe(true);
+  expect(column(container, "bento-right").hasAttribute("data-widgets")).toBe(false);
+});

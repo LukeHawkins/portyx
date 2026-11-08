@@ -128,10 +128,21 @@ test("WIDGET_KIT_DTS declares every kit export, and only kit exports", () => {
 const origFetch = globalThis.fetch;
 const origSetInterval = globalThis.setInterval;
 const origClearInterval = globalThis.clearInterval;
+const origSetTimeout = globalThis.setTimeout;
+const origClearTimeout = globalThis.clearTimeout;
+const origNow = Date.now;
 let fetchCalls: string[] = [];
 let responder: () => Response = () => new Response("{}");
 let intervals: { fn: () => void; ms: number; handle: unknown }[] = [];
 let cleared: unknown[] = [];
+let timeouts: { fn: () => void; ms: number; handle: unknown }[] = [];
+let clock = 0;
+
+/** Set `document.hidden` and tell the page, as a browser does when the tab changes. */
+function setHidden(hidden: boolean) {
+  Object.defineProperty(document, "hidden", { configurable: true, get: () => hidden });
+  document.dispatchEvent(new Event("visibilitychange"));
+}
 
 beforeEach(() => {
   fetchCalls = [];
@@ -142,6 +153,9 @@ beforeEach(() => {
   }) as unknown as typeof fetch;
   intervals = [];
   cleared = [];
+  timeouts = [];
+  clock = origNow();
+  Date.now = () => clock;
   // Record every timer of 1 s or more (testing-library polls with a shorter one).
   globalThis.setInterval = ((fn: () => void, ms?: number) => {
     const handle = origSetInterval(fn, ms);
@@ -152,6 +166,20 @@ beforeEach(() => {
     cleared.push(handle);
     origClearInterval(handle);
   }) as unknown as typeof clearInterval;
+  // The fetch hook chains timeouts: record the ones that kit.tsx sets, and let them run only when a
+  // test calls them.
+  globalThis.setTimeout = ((fn: () => void, ms?: number, ...rest: unknown[]) => {
+    // Only timers that the kit itself sets: other code (query caches, other tests) sets long
+    // timers too.
+    if (!new Error().stack?.includes("widgets/kit.tsx")) return origSetTimeout(fn, ms, ...rest);
+    const handle = origSetTimeout(() => {}, 0);
+    timeouts.push({ fn, ms: ms ?? 0, handle });
+    return handle;
+  }) as unknown as typeof setTimeout;
+  globalThis.clearTimeout = ((handle: never) => {
+    cleared.push(handle);
+    origClearTimeout(handle);
+  }) as unknown as typeof clearTimeout;
 });
 
 afterEach(() => {
@@ -159,7 +187,21 @@ afterEach(() => {
   globalThis.fetch = origFetch;
   globalThis.setInterval = origSetInterval;
   globalThis.clearInterval = origClearInterval;
+  globalThis.setTimeout = origSetTimeout;
+  globalThis.clearTimeout = origClearTimeout;
+  Date.now = origNow;
+  setHidden(false);
 });
+
+/** The timeouts the fetch hook has planned and not cleared, as milliseconds. */
+const pending = () => timeouts.filter((t) => !cleared.includes(t.handle)).map((t) => t.ms);
+/** Run the newest planned timeout, as the clock would. */
+const fireLast = () => {
+  const t = timeouts.filter((x) => !cleared.includes(x.handle)).at(-1);
+  if (!t) throw new Error("no timeout planned");
+  cleared.push(t.handle);
+  t.fn();
+};
 
 function inWidget(id: string) {
   return ({ children }: { children: ReactNode }) => (
@@ -181,6 +223,7 @@ test("useFetchJson calls the widget proxy with the encoded url and returns the J
   expect(result.current.error).toBeNull();
   // Without `every` it fetches once and sets no timer.
   expect(intervals).toHaveLength(0);
+  expect(timeouts).toHaveLength(0);
 });
 
 test("useFetchJson turns the { error, code } body into a plain sentence", async () => {
@@ -220,14 +263,14 @@ test("useFetchJson raises every below 15 seconds to 15 and keeps larger values",
     wrapper: inWidget("w"),
   });
   await waitFor(() => expect(fast.result.current.data).not.toBeNull());
-  expect(intervals.map((i) => i.ms)).toEqual([15_000]);
+  await waitFor(() => expect(pending()).toEqual([15_000]));
   fast.unmount();
-  intervals = [];
+  timeouts = [];
   const slow = renderHook(() => useFetchJson("https://a.example/x", { every: 60 }), {
     wrapper: inWidget("w"),
   });
   await waitFor(() => expect(slow.result.current.data).not.toBeNull());
-  expect(intervals.map((i) => i.ms)).toEqual([60_000]);
+  await waitFor(() => expect(pending()).toEqual([60_000]));
 });
 
 test("useFetchJson refetches on each tick", async () => {
@@ -236,8 +279,11 @@ test("useFetchJson refetches on each tick", async () => {
   });
   await waitFor(() => expect(result.current.data).not.toBeNull());
   expect(fetchCalls).toHaveLength(1);
-  act(() => intervals[0]?.fn());
+  await waitFor(() => expect(pending()).toEqual([30_000]));
+  act(() => fireLast());
   await waitFor(() => expect(fetchCalls).toHaveLength(2));
+  // The next one is planned after each fetch.
+  await waitFor(() => expect(pending()).toEqual([30_000]));
 });
 
 test("useFetchJson stops its timer and ignores a late tick after unmount", async () => {
@@ -245,7 +291,8 @@ test("useFetchJson stops its timer and ignores a late tick after unmount", async
     wrapper: inWidget("w"),
   });
   await waitFor(() => expect(result.current.data).not.toBeNull());
-  const tick = intervals[0];
+  await waitFor(() => expect(pending()).toHaveLength(1));
+  const tick = timeouts.at(-1);
   expect(tick).toBeDefined();
   unmount();
   expect(cleared).toContain(tick?.handle);
@@ -277,4 +324,94 @@ test("useNow returns a Date and updates it on each tick", () => {
   const first = result.current;
   act(() => intervals[0]?.fn());
   expect(result.current).not.toBe(first);
+});
+
+// --- hidden tab and backoff --------------------------------------------------
+
+test("useFetchJson plans no timer while the tab is hidden and fetches again on show when due", async () => {
+  const { result } = renderHook(() => useFetchJson("https://a.example/x", { every: 30 }), {
+    wrapper: inWidget("w"),
+  });
+  await waitFor(() => expect(result.current.data).not.toBeNull());
+  await waitFor(() => expect(pending()).toEqual([30_000]));
+  // The tab hides: the planned fetch is cancelled.
+  act(() => setHidden(true));
+  expect(pending()).toEqual([]);
+  // 31 s later the tab shows: the last fetch is older than `every`, so it fetches at once.
+  clock += 31_000;
+  act(() => setHidden(false));
+  await waitFor(() => expect(fetchCalls).toHaveLength(2));
+  await waitFor(() => expect(pending()).toEqual([30_000]));
+});
+
+test("useFetchJson does not fetch on show when the last fetch is recent, it waits for the rest", async () => {
+  const { result } = renderHook(() => useFetchJson("https://a.example/x", { every: 30 }), {
+    wrapper: inWidget("w"),
+  });
+  await waitFor(() => expect(result.current.data).not.toBeNull());
+  await waitFor(() => expect(pending()).toEqual([30_000]));
+  act(() => setHidden(true));
+  clock += 10_000;
+  act(() => setHidden(false));
+  await new Promise((r) => origSetTimeout(r, 10));
+  expect(fetchCalls).toHaveLength(1);
+  expect(pending()).toEqual([20_000]);
+});
+
+test("useFetchJson mounted in a hidden tab fetches once and plans no timer", async () => {
+  setHidden(true);
+  const { result } = renderHook(() => useFetchJson("https://a.example/x", { every: 30 }), {
+    wrapper: inWidget("w"),
+  });
+  await waitFor(() => expect(result.current.data).not.toBeNull());
+  await new Promise((r) => origSetTimeout(r, 10));
+  expect(fetchCalls).toHaveLength(1);
+  expect(pending()).toEqual([]);
+});
+
+test("useFetchJson doubles the wait after each failure up to 5 minutes and resets on success", async () => {
+  responder = () => new Response(JSON.stringify({ error: "down" }), { status: 502 });
+  const { result } = renderHook(() => useFetchJson("https://a.example/x", { every: 30 }), {
+    wrapper: inWidget("w"),
+  });
+  const seen: number[] = [];
+  for (let i = 0; i < 6; i++) {
+    await waitFor(() => expect(pending()).toHaveLength(1));
+    seen.push(pending()[0] as number);
+    act(() => fireLast());
+    await waitFor(() => expect(fetchCalls).toHaveLength(i + 2));
+  }
+  expect(seen).toEqual([60_000, 120_000, 240_000, 300_000, 300_000, 300_000]);
+  expect(result.current.error).toBe("down");
+  // One success: back to `every`.
+  responder = () => new Response(JSON.stringify({ ok: true }));
+  await waitFor(() => expect(pending()).toHaveLength(1));
+  act(() => fireLast());
+  await waitFor(() => expect(result.current.data).toEqual({ ok: true }));
+  await waitFor(() => expect(pending()).toEqual([30_000]));
+});
+
+test("useInterval stops while the tab is hidden and runs once on show when the last run is old", () => {
+  const calls: number[] = [];
+  renderHook(() => useInterval(() => calls.push(1), 2000));
+  expect(intervals).toHaveLength(1);
+  act(() => setHidden(true));
+  expect(cleared).toContain(intervals[0]?.handle);
+  // Recent: the timer restarts and nothing runs at once.
+  clock += 1000;
+  act(() => setHidden(false));
+  expect(calls).toHaveLength(0);
+  expect(intervals).toHaveLength(2);
+  act(() => setHidden(true));
+  // Old: it runs once at once, and the timer restarts.
+  clock += 5000;
+  act(() => setHidden(false));
+  expect(calls).toHaveLength(1);
+  expect(intervals).toHaveLength(3);
+});
+
+test("useInterval mounted in a hidden tab sets no timer", () => {
+  setHidden(true);
+  renderHook(() => useInterval(() => {}, 2000));
+  expect(intervals).toHaveLength(0);
 });

@@ -100,6 +100,47 @@ function TileBoundary({
 }
 
 /**
+ * The clock card: the clock face (or the widget that replaced it), the search bar and the
+ * controls strip. It is memoised on the clock widget, so a change to any other widget (the
+ * placement of the others) does not render it again: the card is thirteen fibers.
+ */
+function ClockCard({
+  widget,
+  revealed,
+  onSettingsOpen,
+}: {
+  widget: WidgetInfo | undefined;
+  revealed: boolean;
+  onSettingsOpen: () => void;
+}) {
+  return (
+    <GlassCard
+      className={cn(
+        widget
+          ? cn(
+              "tile-clock tile-widget",
+              `tile-widget-${widget.id}`,
+              "relative flex flex-col gap-6 p-8",
+            )
+          : "tile-clock relative flex flex-col gap-6 p-8",
+        "tile-reveal",
+        revealed && "is-revealed",
+      )}
+      style={DELAY_STYLES[CLOCK]}
+      data-widget-replaces={widget ? "clock" : undefined}
+    >
+      {!widget && <MemoClockSweep />}
+      <div className="controls-strip absolute top-4 right-4 z-10">
+        <ControlsStrip onSettingsOpen={onSettingsOpen} />
+      </div>
+      {widget ? <WidgetFace key={widget.id} widget={widget} /> : <MemoClockTile />}
+      <SearchBar />
+    </GlassCard>
+  );
+}
+const MemoClockCard = memo(ClockCard);
+
+/**
  * The bento dashboard shell: tall left rail split in two (to-do over localhost),
  * centre stack (pinned quick-launch → clock → weather + now-playing), tall right
  * rail (shortcuts).
@@ -168,7 +209,7 @@ export function Dashboard({ onSettingsOpen }: { onSettingsOpen: () => void }) {
 
   return (
     <main className="bento relative">
-      <div className="bento-left">
+      <div className="bento-left" data-widgets={placement.left.length > 0 ? "" : undefined}>
         {slotTile(
           "todo",
           TODO,
@@ -188,7 +229,7 @@ export function Dashboard({ onSettingsOpen }: { onSettingsOpen: () => void }) {
         {columnTiles(placement.left, "left")}
       </div>
 
-      <div className="bento-centre">
+      <div className="bento-centre" data-widgets={placement.centre.length > 0 ? "" : undefined}>
         {slotTile(
           "quick-launch",
           PINNED,
@@ -198,30 +239,11 @@ export function Dashboard({ onSettingsOpen }: { onSettingsOpen: () => void }) {
         )}
 
         <TileBoundary className="tile-clock" queryKey={["config"]} queryFn={fetchConfig}>
-          <GlassCard
-            {...tile(
-              CLOCK,
-              clockWidget
-                ? cn(
-                    "tile-clock tile-widget",
-                    `tile-widget-${clockWidget.id}`,
-                    "relative flex flex-col gap-6 p-8",
-                  )
-                : "tile-clock relative flex flex-col gap-6 p-8",
-            )}
-            data-widget-replaces={clockWidget ? "clock" : undefined}
-          >
-            {!clockWidget && <MemoClockSweep />}
-            <div className="controls-strip absolute top-4 right-4 z-10">
-              <ControlsStrip onSettingsOpen={onSettingsOpen} />
-            </div>
-            {clockWidget ? (
-              <WidgetFace key={clockWidget.id} widget={clockWidget} />
-            ) : (
-              <MemoClockTile />
-            )}
-            <SearchBar />
-          </GlassCard>
+          <MemoClockCard
+            widget={clockWidget}
+            revealed={shown[CLOCK] === true}
+            onSettingsOpen={onSettingsOpen}
+          />
         </TileBoundary>
 
         <div className="bento-centre-top">

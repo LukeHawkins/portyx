@@ -1,5 +1,6 @@
 import type { ThemeState } from "@shared";
 import { useQuery } from "@tanstack/react-query";
+import { IncomingThemePrompt } from "@web/components/incoming-theme";
 import { focusRing } from "@web/components/ui/settings-primitives";
 import { fetchTheme, revealThemeFolder } from "@web/lib/api";
 import { useState } from "react";
@@ -8,7 +9,12 @@ import { useState } from "react";
 export function ThemeLine() {
   const theme = useQuery({ queryKey: ["theme"], queryFn: fetchTheme, retry: false });
   if (!theme.data) return null;
-  return <ThemeLineView state={theme.data} />;
+  return (
+    <>
+      <ThemeLineView state={theme.data} />
+      <IncomingThemePrompt />
+    </>
+  );
 }
 
 export function ThemeLineView({ state }: { state: ThemeState }) {

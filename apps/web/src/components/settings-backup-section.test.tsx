@@ -30,6 +30,7 @@ const config: PortyxConfig = {
 const off: BackupStatus = { dir: null, lastBackupAt: null, count: 0, error: null, restore: null };
 
 let importResponse: () => Response;
+let themeState: Record<string, unknown> = { path: "/r/theme.css", exists: false };
 const calls: string[] = [];
 const origFetch = globalThis.fetch;
 
@@ -38,6 +39,11 @@ beforeAll(() => {
     calls.push(String(url));
     if (String(url).endsWith("/api/config/backup")) return Response.json(off);
     if (String(url).endsWith("/api/config/import")) return importResponse();
+    if (String(url).endsWith("/api/theme")) return Response.json(themeState);
+    if (String(url).includes("/api/theme/incoming/")) {
+      themeState = { ...themeState, incoming: false };
+      return Response.json(themeState);
+    }
     return Response.json(config);
   }) as unknown as typeof fetch;
 });
@@ -46,6 +52,7 @@ afterAll(() => {
 });
 beforeEach(() => {
   calls.length = 0;
+  themeState = { path: "/r/theme.css", exists: false };
 });
 
 function mount() {
@@ -133,6 +140,57 @@ test("an import with no widgets shows no widgets note", async () => {
   await screen.findByText("Config imported");
   expect(screen.queryByText(/came with this setup/)).toBeNull();
   expect(screen.queryByRole("button", { name: "Open Widgets" })).toBeNull();
+});
+
+test("an import that replaced files says where the copies are, and the cache holds no note fields", async () => {
+  const next = {
+    ...config,
+    restoreNotes: ["rice_files_replaced"],
+    replacedFiles: ["a.css", "b.css", "c.css"],
+    replacedDir: "/r/replaced-1",
+  };
+  importResponse = () => Response.json(next);
+  const queryClient = mount();
+  chooseFile("{}");
+  fireEvent.click(await screen.findByText("Replace everything"));
+  await screen.findByText("Your 3 files were kept as copies in /r/replaced-1");
+  const cached = queryClient.getQueryData<Record<string, unknown>>(["config"]);
+  expect(cached && "replacedFiles" in cached).toBe(false);
+  expect(cached && "replacedDir" in cached).toBe(false);
+});
+
+test("an import with no replaced files shows no copies note", async () => {
+  importResponse = () => Response.json(config);
+  mount();
+  chooseFile("{}");
+  fireEvent.click(await screen.findByText("Replace everything"));
+  await screen.findByText("Config imported");
+  expect(screen.queryByText(/kept as cop/)).toBeNull();
+});
+
+test("an import that brought a theme asks Use or Discard, and Discard posts discard", async () => {
+  importResponse = () => {
+    themeState = { ...themeState, incoming: true };
+    return Response.json({ ...config, restoreNotes: ["theme_incoming"], themeIncoming: true });
+  };
+  const queryClient = mount();
+  chooseFile("{}");
+  fireEvent.click(await screen.findByText("Replace everything"));
+  await screen.findByText("A theme came with this setup. Use it?");
+  const cached = queryClient.getQueryData<Record<string, unknown>>(["config"]);
+  expect(cached && "themeIncoming" in cached).toBe(false);
+  fireEvent.click(screen.getByRole("button", { name: "Discard" }));
+  await waitFor(() => expect(calls).toContain("/api/theme/incoming/discard"));
+  await waitFor(() => expect(screen.queryByText(/A theme came with this setup/)).toBeNull());
+});
+
+test("no theme question when the import brought no theme", async () => {
+  importResponse = () => Response.json(config);
+  mount();
+  chooseFile("{}");
+  fireEvent.click(await screen.findByText("Replace everything"));
+  await screen.findByText("Config imported");
+  expect(screen.queryByText(/A theme came with this setup/)).toBeNull();
 });
 
 test("backupStatusText covers off, error and a healthy backup", () => {

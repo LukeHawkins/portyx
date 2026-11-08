@@ -1,7 +1,8 @@
 import { afterEach, expect, spyOn, test } from "bun:test";
 import type { ThemeState } from "@shared";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { ThemeLineView } from "@web/components/settings-theme-line";
+import { ThemeLine, ThemeLineView } from "@web/components/settings-theme-line";
 
 afterEach(cleanup);
 
@@ -66,6 +67,59 @@ test("Open folder shows an inline error when the call fails", async () => {
     await waitFor(() =>
       expect(screen.getByRole("alert").textContent).toBe("could not open the theme folder"),
     );
+  } finally {
+    fetchSpy.mockRestore();
+  }
+});
+
+function mountLine(state: ThemeState) {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  client.setQueryData(["theme"], state);
+  render(
+    <QueryClientProvider client={client}>
+      <ThemeLine />
+    </QueryClientProvider>,
+  );
+}
+
+test("the theme line offers Use and Discard while a theme is held", async () => {
+  // The daemon holds the theme until accept runs.
+  let held = true;
+  const fetchSpy = spyOn(globalThis, "fetch").mockImplementation((async (url: string) => {
+    if (String(url).endsWith("/accept")) held = false;
+    return Response.json({ ...base, incoming: held });
+  }) as unknown as typeof fetch);
+  try {
+    mountLine({ ...base, incoming: true });
+    expect(screen.getByText("A theme came with this setup. Use it?")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Use" }));
+    await waitFor(() =>
+      expect(fetchSpy.mock.calls.map((c) => String(c[0]))).toContain("/api/theme/incoming/accept"),
+    );
+    const accept = fetchSpy.mock.calls.find((c) => String(c[0]).endsWith("/accept"));
+    expect((accept?.[1] as RequestInit).method).toBe("POST");
+    await waitFor(() => expect(screen.queryByText(/A theme came with this setup/)).toBeNull());
+  } finally {
+    fetchSpy.mockRestore();
+  }
+});
+
+test("the theme line shows no question when no theme is held", () => {
+  mountLine(base);
+  expect(screen.queryByText(/A theme came with this setup/)).toBeNull();
+  expect(screen.getByText(/Custom theme: active/)).toBeTruthy();
+});
+
+test("a failed Use shows the daemon error and keeps the buttons", async () => {
+  const fetchSpy = spyOn(globalThis, "fetch").mockImplementation((async (url: string) =>
+    String(url).includes("/incoming/")
+      ? Response.json({ error: "Nothing to accept.", code: "no_incoming_theme" }, { status: 404 })
+      : Response.json({ ...base, incoming: true })) as unknown as typeof fetch);
+  try {
+    mountLine({ ...base, incoming: true });
+    fireEvent.click(screen.getByRole("button", { name: "Use" }));
+    await waitFor(() => expect(screen.getByRole("alert").textContent).toBe("Nothing to accept."));
+    expect(screen.getByRole("button", { name: "Discard" })).toBeTruthy();
   } finally {
     fetchSpy.mockRestore();
   }

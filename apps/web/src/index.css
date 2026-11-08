@@ -241,13 +241,31 @@
    the face (greeting, time, date): the card, its search bar and its controls strip stay. One that joins a column has
    `data-widget-slot="left|centre|right"` and is appended to that column (an implicit auto row).
    On a wide window an added widget is at most the smaller of 24rem and 35% of the window height,
-   and its body scrolls. A theme can override `max-height`, `grid-column` and `grid-row`. */
+   and its body scrolls. A theme can override `order`, `max-height`, `grid-column` and `grid-row`. */
 .tile-widget {
   min-height: 0;
 }
+/* The slot rules are wrapped in :where() so they have no specificity: a plain `.tile-widget-<id>`
+   rule in theme.css wins over them (order, max-height, grid placement). */
 @media (width > 68.75rem) {
-  .tile-widget[data-widget-slot] {
+  :where(.tile-widget[data-widget-slot]) {
     max-height: min(24rem, 35dvh);
+  }
+
+  /* A column that has added widgets (`data-widgets`): the two built-in rows keep a minimum height
+     (9rem), so four widgets cannot crush To do and Localhost; the rows the widgets add size to
+     their content, and the column scrolls when all of it does not fit. With no widget the rules
+     above apply and nothing changes. */
+  .bento-left[data-widgets],
+  .bento-centre[data-widgets] {
+    grid-auto-rows: minmax(0, auto);
+    overflow-y: auto;
+  }
+  .bento-left[data-widgets] {
+    grid-template-rows: repeat(2, minmax(9rem, 1fr));
+  }
+  .bento-centre[data-widgets] {
+    grid-template-rows: auto minmax(9rem, 1fr) auto;
   }
 }
 
@@ -278,7 +296,7 @@
   .tile-now-playing { order: 5; }
   .tile-todo        { order: 6; }
   .tile-services    { order: 7; }
-  .tile-widget[data-widget-slot] { order: 8; }
+  :where(.tile-widget[data-widget-slot]) { order: 8; }
 }
 
 /* --- Mobile layout: ≤800px -----------------------------------------------
@@ -306,7 +324,7 @@
   .bento-centre-top   { order: 4; }
   .tile-todo          { order: 5; }
   .tile-services      { order: 6; }
-  .tile-widget[data-widget-slot] { order: 8; }
+  :where(.tile-widget[data-widget-slot]) { order: 8; }
   .ql-header          { display: none; }
 }
 

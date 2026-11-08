@@ -104,6 +104,21 @@ test("switching a widget on PATCHes disabledWidgets with its id removed", async 
   expect(patches()[0]?.body).toEqual({ disabledWidgets: ["btc"] });
 });
 
+test("a switch sends only ids of listed widgets: a stale id is dropped", async () => {
+  // "gone" was disabled once; its folder was deleted, so it is no longer listed.
+  setup(response, ["news", "gone"]);
+  fireEvent.click(screen.getByRole("button", { name: "Bitcoin" }));
+  await waitFor(() => expect(patches()).toHaveLength(1));
+  expect(patches()[0]?.body).toEqual({ disabledWidgets: ["news", "btc"] });
+});
+
+test("switching a widget on also drops a stale id", async () => {
+  setup(response, ["gone", "news", "btc"]);
+  fireEvent.click(screen.getByRole("button", { name: "News" }));
+  await waitFor(() => expect(patches()).toHaveLength(1));
+  expect(patches()[0]?.body).toEqual({ disabledWidgets: ["btc"] });
+});
+
 test("after saving, the switch follows the answer and the widget list is refreshed", async () => {
   setup(response, []);
   fireEvent.click(screen.getByRole("button", { name: "Bitcoin" }));
