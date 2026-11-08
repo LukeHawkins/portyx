@@ -1,6 +1,8 @@
 # Example widgets
 
-A widget is a new tile for your dashboard. Each folder here holds one widget: a `tile.tsx` file and a `widget.json` file.
+A widget is a new tile for your dashboard. Each folder here holds one widget: a `tile.tsx` file and a `widget.json` file. The full guide is [Widgets](../../docs/customise.md#4-widgets). Your AI can write a widget for you from one sentence: see [Widget prompts](../../docs/with-ai.md#widget-prompts).
+
+<img src="../../docs/screenshots/widgets.jpg" alt="The portyx dashboard with the three example widgets: a coin price, a focus timer in place of Now Playing, and a countdown" width="640">
 
 | Widget | What it does |
 |---|---|
@@ -18,8 +20,8 @@ Give one of these prompts to your AI. Open the AI tool in `~/.config/portyx/` fi
 
 ## Install one
 
-1. Copy the folder: `cp -R examples/widgets/coin-price ~/.config/portyx/widgets/`
-2. Look at the dashboard. The tile shows at once. You do not restart anything.
+1. Copy the folder: `mkdir -p ~/.config/portyx/widgets && cp -R examples/widgets/coin-price ~/.config/portyx/widgets/`
+2. Look at the dashboard. The tile shows at once. You do not restart anything. If it does not show, look in Settings > Widgets: the switch may be off.
 3. Optional: run `portyx check` to test every widget.
 
 To remove a widget, delete its folder from `~/.config/portyx/widgets/`.
@@ -34,3 +36,4 @@ To remove a widget, delete its folder from `~/.config/portyx/widgets/`.
 
 - `coin-price` reads `api.coingecko.com`. This host is in `hosts` in `widget.json`. The free CoinGecko API has a rate limit. The tile shows a plain message when the limit is reached, and it recovers at the next refresh.
 - Each widget uses theme colours only. It looks right in light mode, dark mode and the themes in `examples/themes`.
+- A widget is code that runs in your dashboard page. Read it before you keep it. See [`SECURITY.md`](../../SECURITY.md#what-an-enabled-widget-can-do).

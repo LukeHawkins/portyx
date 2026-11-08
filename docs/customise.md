@@ -1,13 +1,13 @@
 # Customise portyx
 
-You can change portyx in 4 ways. Each one needs less code than the next.
+You can change portyx in 4 ways. The first three need no code. In the fourth, your AI writes the code.
 
 | Way | Use it to | Needs |
 |---|---|---|
 | [Edit files](#1-edit-files) | change shortcuts, pinned services and any setting | a text editor |
 | [The settings API](#2-the-settings-api) | change a setting from a script or an AI agent | `curl` |
 | [Theming](#3-theming) | change colours, glass, corner radius and fonts | a text editor |
-| [Widgets](#4-widgets) | add a new tile | the source code, Bun, TypeScript |
+| [Widgets](#4-widgets) | add a new tile, or replace any built-in tile | your AI, or a text editor. No clone and no Bun. |
 
 Settings (the gear icon on the dashboard) covers the common cases with no file or code.
 
@@ -22,10 +22,16 @@ This file describes portyx 0.1.0.
 4. The dashboard updates by itself. **Verify the change:** open `http://localhost:5050`, look at it, and check Settings > Background for "Custom theme: active" or an error. Do not report "done" before you do.
 5. To undo, delete `theme.css`.
 
+**Quick recipe for an AI that adds or replaces a tile (no clone, no restart):**
+1. Run `portyx init`. It makes `~/.config/portyx` and writes the guide `AGENTS.md` into it. Read that guide.
+2. Run `portyx widget new <id>`. Edit `widgets/<id>/tile.tsx` and `widgets/<id>/widget.json`. Details are in [Widgets](#4-widgets).
+3. Run `portyx check`. It must exit with 0. Then look at the dashboard. The tile shows by itself.
+4. To undo, delete the widget folder.
+
 **Ask before you guess.** If the request needs facts you do not have, ask the user. Ask for the 5 web addresses of the links. Ask where a tile should go. Do not invent either.
 
 Common jobs, each with a tested recipe:
-[bigger clock](#make-the-clock-bigger), [hide a tile](#hide-a-tile), [move a tile](#move-a-tile), [add 5 shortcuts to a "Work" category](#add-several-shortcuts-in-one-category), [change the Tab order](#2-the-settings-api).
+[a new tile from your AI](#4-widgets), [replace a tile](#replace-a-built-in-tile), [bigger clock](#make-the-clock-bigger), [hide a tile](#hide-a-tile), [move a tile](#move-a-tile), [add 5 shortcuts to a "Work" category](#add-several-shortcuts-in-one-category), [change the Tab order](#2-the-settings-api).
 
 ## 1. Edit files
 
@@ -34,11 +40,11 @@ Common jobs, each with a tested recipe:
 | Folder | Default | Env override | Holds |
 |---|---|---|---|
 | Data folder | `~/Library/Application Support/portyx/` | `PORTYX_CONFIG_DIR` | `config.json` (shortcuts, pinned services, settings), `todos.json`, `history.json`, `ai-token`. A file that portyx could not read is kept here as `config.json.corrupt-<time>`. A live edit that portyx refused is kept as `config.json.rejected-<time>`. |
-| Rice folder | `~/.config/portyx/` | `PORTYX_RICE_DIR` | `theme.css` (see [Theming](#3-theming)) |
+| Rice folder | `~/.config/portyx/` | `PORTYX_RICE_DIR` | `theme.css` (see [Theming](#3-theming)), `widgets/<id>/` (see [Widgets](#4-widgets)), and the generated guides `AGENTS.md`, `CLAUDE.md` and `widgets/portyx.d.ts`. `brew upgrade` never touches this folder. |
 
 - `config.json` does not exist until portyx first saves something (the welcome card or any change in Settings saves it). Until then portyx uses its defaults. To get a starting file, run this once. Run it only if the file does not exist, because it replaces the file:
   `mkdir -p ~/Library/Application\ Support/portyx && curl -s http://127.0.0.1:5050/api/config > ~/Library/Application\ Support/portyx/config.json`
-- portyx never creates the rice folder by itself. Run `mkdir -p ~/.config/portyx` to make it, or click Settings > Background > Open folder, which makes it.
+- The daemon never creates the rice folder at start. Run `portyx init` to make it and write the guides into it. Or run `mkdir -p ~/.config/portyx`, or click Settings > Background > Open folder, which makes it and writes the guides.
 - Settings > Background > Open folder opens it in Finder.
 - To open the data folder, run `open ~/Library/Application\ Support/portyx`.
 - Never edit `ai-token` by hand and never put it in a repo. Use Settings > Advanced > AI backend.
@@ -159,6 +165,7 @@ The `intervals.nowPlaying` key is kept for compatibility. It has no effect.
 | `overlayOpacity` | A number from 0 to 2. It sets how dark the cover over the background is. | 1 |
 | `searchHistory` | `true` or `false`. `false` also deletes `history.json`. | `true` |
 | `onboarded` | `true` or `false`. `false` shows the first-run welcome card once. A file with no `onboarded` counts as `true`. | `false` on a fresh install |
+| `disabledWidgets` | A list of at most 24 different widget ids. A widget in the list is off. Settings > Widgets sets it. An import or restore adds the ids of the widgets that arrive. | `[]` |
 | `tabPriority` | A list of different names from: `search`, `quick-launch`, `shortcuts`, `services`, `todos`, `now-playing`, `controls`. They take the first Tab stops, in this order. The rest follow in page order. `[]` is valid. | `["search", "quick-launch", "shortcuts", "controls"]` |
 
 ### Edits apply live
@@ -202,7 +209,7 @@ Rules for every request:
 - Send only the keys you want to change. Nested objects (`background`, `location`, `intervals`, `gateway`) merge field by field.
 - Import (`POST /api/config/import`) keeps this Mac's `gateway`, `backupDir` and `wallpapersDir`. A file cannot change them. Only a PATCH or an edit of `config.json` on this Mac can.
 - Restore (`POST /api/config/restore`) keeps this Mac's `backupDir` and `wallpapersDir`. It restores the `gateway` from your own backup folder only when the restored gateway is empty or on this Mac (`127.x`, `localhost`, `[::1]`). Otherwise it keeps this Mac's gateway and the answer holds `restoreNotes: ["gateway_not_restored"]`. Backups never hold the AI token. When the restored gateway is not the default and no token is stored, the answer holds `restoreNotes: ["ai_token_not_restored"]`, and the dashboard tells you to reconnect the token in Settings > Advanced > AI backend.
-- Exports and backups hold shortcuts, services and settings. They do not hold to-dos. To-dos sync to Apple Reminders.
+- Exports and backups hold shortcuts, services, settings and the rice bundle (`theme.css` and the widget files). They do not hold to-dos. To-dos sync to Apple Reminders. See [Data and backup](data-and-backup.md).
 - A bad value returns status 400 with `{ "error": "...", "code": "validation_failed" }`, and nothing changes. Text fields (names, categories, groups, labels, `displayName`) allow at most 200 characters.
 - The change shows in every open tab at once.
 
@@ -383,7 +390,9 @@ Tokens do not reach everything. Use these selectors for the rest. The theme file
 | `.clock-time`, `.clock-greeting` | The big clock and the greeting. |
 | `.search-bar` | The search form inside the clock card. A stable hook. Hide it with `display: none`. |
 | `.controls-strip` | The theme, info and Settings buttons in the corner of the clock card. A stable hook. See the warning under [the quiet page](#hide-a-tile). |
-| `.tile-todo`, `.tile-services`, `.tile-pinned`, `.tile-clock`, `.tile-weather`, `.tile-now-playing`, `.tile-shortcuts` | One class for each tile. |
+| `.tile-todo`, `.tile-services`, `.tile-pinned`, `.tile-clock`, `.tile-weather`, `.tile-now-playing`, `.tile-shortcuts` | One class for each tile. A widget that replaces a tile has that class too. |
+| `.tile-widget`, `.tile-widget-<id>` | Every widget tile, and the tile of one widget (the id is the folder name). See [Widgets](#place-and-size-a-widget). |
+| `.bento-left`, `.bento-centre`, `.bento-centre-top`, `.bento-right` | The column wrappers. `.bento-right` is `display: contents` until a widget joins the right column. |
 
 - Some small text is faded with a class such as `text-muted-foreground/50`. Its contrast can fall below 4.5:1 even with a good `--muted-foreground`. To keep it at full strength, add `[class*="text-muted-foreground/"] { color: var(--muted-foreground); }`.
 - To give a theme one look in both modes, put the same values in `:root, :root.light { ... }` and set `color-scheme: dark` (or `light`) there.
@@ -419,7 +428,7 @@ The tile that stays does not stretch by itself. Add the line for the tile you hi
 | `.tile-pinned` | `.bento-centre { grid-template-rows: minmax(0, 1fr) auto; }` |
 | `.tile-shortcuts` | Nothing. The right column stays empty. |
 
-A hidden tile skips the Tab key, because a tile with `display: none` cannot take focus. It is hidden, not removed: it still loads its data, so the weather request still runs. Hiding the clock tile is not covered here.
+A hidden tile skips the Tab key, because a tile with `display: none` cannot take focus. It is hidden, not removed: it still loads its data, so the weather request still runs. Hiding `.tile-clock` hides the whole clock card, with its search bar and the Settings button: see the warning below. To change only the clock face, [replace it with a widget](#replace-a-built-in-tile).
 
 **A quiet page with only the clock.** This is the look in `docs/screenshots/quiet.jpg`: the greeting, the clock and the date on the background, with no card, no search bar, no corner buttons and no tick marks. Put this in `theme.css`:
 
@@ -462,11 +471,12 @@ On a wide window (above 1100 px) the page is 3 columns: the left rail (`.bento-l
 
 #### Move a tile to another column (still `theme.css` only)
 
-`order` only reorders tiles that share a wrapper. To move a tile across columns, turn the three wrappers into `display: contents`. The tiles then sit straight in the page grid, and you place each one with `grid-column` and `grid-row`. This example puts Weather in the left rail, under Localhost, and gives Now Playing the whole row under the clock:
+`order` only reorders tiles that share a wrapper. To move a tile across columns, turn the column wrappers into `display: contents`. The tiles then sit straight in the page grid, and you place each one with `grid-column` and `grid-row`. This example puts Weather in the left rail, under Localhost, and gives Now Playing the whole row under the clock:
 
 ```css
 @media (min-width: 68.8rem) {
-  .bento-left, .bento-centre, .bento-centre-top { display: contents; }
+  .bento-left, .bento-centre, .bento-centre-top,
+  .bento-right, .bento-right[data-widgets] { display: contents; }
   .bento { grid-template-rows: auto minmax(0, 1fr) minmax(0, 1fr) auto; }
   .tile-pinned      { grid-column: 2; grid-row: 1; }
   .tile-clock       { grid-column: 2; grid-row: 2 / 4; }
@@ -478,13 +488,16 @@ On a wide window (above 1100 px) the page is 3 columns: the left rail (`.bento-l
 }
 ```
 
-**To undo,** delete the whole block. The built-in layout returns at once. This is tested at 1440 by 900. List every tile in the block. A tile you leave out takes a free cell. Columns are 1, 2 and 3 from the left, and the middle column is the wide one.
+**To undo,** delete the whole block. The built-in layout returns at once. This is tested at 1440 by 900. List every tile and every [widget](#place-and-size-a-widget) in the block. A tile you leave out takes a free cell.
+
+**Why `.bento-right[data-widgets]`.** The right column wrapper is `display: contents` by itself. When a widget joins that column, portyx sets `data-widgets` on it and it becomes a grid box. That selector is stronger than a plain `.bento-right`, so a theme must name it, or the tiles in that column stay inside the box and ignore `grid-column`. Columns are 1, 2 and 3 from the left, and the middle column is the wide one.
 
 A second target, tested the same way: Weather in the right column, under Shortcuts, with Localhost taking the full left column below To do.
 
 ```css
 @media (min-width: 68.8rem) {
-  .bento-left, .bento-centre, .bento-centre-top { display: contents; }
+  .bento-left, .bento-centre, .bento-centre-top,
+  .bento-right, .bento-right[data-widgets] { display: contents; }
   .bento { grid-template-rows: auto minmax(0, 1fr) minmax(0, 1fr) auto; }
   .tile-pinned      { grid-column: 2; grid-row: 1; }
   .tile-clock       { grid-column: 2; grid-row: 2 / 4; }
@@ -511,7 +524,7 @@ The block above leaves tablet (801 to 1100 px) and phone (800 px and below) alon
 }
 ```
 
-On a phone the Weather and Now Playing pair is one block (`.bento-centre-top`). It moves as one. To move a tile to a place a theme cannot reach, for example into a new wrapper, make a **source edit** in a clone ([Widgets](#4-widgets)). Move its `TileBoundary` block in `apps/web/src/components/dashboard.tsx`, then adjust the `.bento-*` rules in `apps/web/src/index.css`.
+On a phone the Weather and Now Playing pair is one block (`.bento-centre-top`). It moves as one. To move a tile to a place a theme cannot reach, for example into a new wrapper, make a **source edit** in a clone ([core work](#a-new-built-in-tile-core-work-needs-a-clone)). Move its `TileBoundary` block in `apps/web/src/components/dashboard.tsx`, then adjust the `.bento-*` rules in `apps/web/src/index.css`.
 
 The Tab order is a separate setting (`tabPriority`, see [The settings API](#2-the-settings-api)). Moving a tile does not change it.
 
@@ -527,9 +540,199 @@ The file must be a regular file of at most 256 KB. A larger file, a folder or an
 
 ## 4. Widgets
 
-A widget is a tile with its own data. Examples are the weather tile and the Now Playing tile. A widget needs code in 3 places: the daemon, the shared types and the dashboard.
+A widget is a tile that you write. It is one folder in your rice folder. You need no clone, no Bun and no build. A Homebrew install runs widgets, and `brew upgrade` never touches them.
 
-**A Homebrew install has no source tree.** It holds one program with the dashboard built in. To add a widget, work in a clone:
+**The fast way: ask your AI.** Open `~/.config/portyx` in your AI tool. Say what you want:
+
+```text
+Make me a tile that shows the Bitcoin price.
+```
+
+The AI reads the generated `AGENTS.md` in that folder. It writes the widget folder. The tile shows on your dashboard in about 1 second. Prompts are in [Customise with your AI](with-ai.md#widget-prompts).
+
+Three ready widgets are in [`examples/widgets`](../examples/widgets/README.md): a coin price, a focus timer that replaces Now Playing, and a countdown.
+
+**Without an AI:** run `portyx widget new <id>`. It makes the folder with a working starter tile.
+
+### The files
+
+```text
+~/.config/portyx/
+  AGENTS.md            generated guide for your AI
+  CLAUDE.md            generated, imports AGENTS.md
+  theme.css            your theme (optional)
+  widgets/
+    portyx.d.ts        generated kit types for your editor
+    crypto/            one folder for each widget: the folder name is the id
+      tile.tsx         the tile: a default-exported React component
+      widget.json      the manifest
+```
+
+- The id is the folder name: lowercase letters, digits and dashes. It starts with a letter and has at most 40 characters. A folder with another name is listed with an error.
+- `portyx init` makes the rice folder and writes the three generated files. `portyx widget new <id>` and Settings > Background > Open folder write them too. The daemon also refreshes them at start when the folder exists.
+- Each generated file starts with a marker line. portyx rewrites a file only while that line stays. To keep your own edits, delete the first line.
+- portyx loads at most 24 widgets. A file `tile.tsx` or `widget.json` is at most 256 KB.
+- The installed binary compiles the widget itself. A change to either file shows on the dashboard in about 1 second.
+
+### widget.json (the manifest)
+
+```json
+{
+  "title": "Bitcoin",
+  "icon": "si:bitcoin",
+  "slot": "right",
+  "hosts": ["api.coingecko.com"]
+}
+```
+
+| Field | Rule |
+|---|---|
+| `title` | Required. Text of 1 to 40 characters. It shows in the tile header and in Settings. |
+| `icon` | Optional. `lucide:<Name>` (a Lucide name in PascalCase, such as `lucide:Cloud`) or `si:<slug>` (a Simple Icons slug, such as `si:bitcoin`). An unknown name shows no icon. |
+| `slot` | Optional. `"left"`, `"centre"` or `"right"`. The column the tile joins, at the end. Default `"right"`. It has no effect when `replaces` is set. |
+| `replaces` | Optional. One of `clock`, `todo`, `localhost`, `quick-launch`, `weather`, `now-playing`, `shortcuts`. The built-in tile is then not shown, and the widget takes its place. |
+| `hosts` | Optional. The exact HTTPS host names the widget may read through the portyx proxy. Default: none. |
+
+Any other key is an error, so a typo shows at once. `hosts` takes a lower-case name such as `api.coingecko.com`. It takes no port, no path, no wildcard and no IP address.
+
+### tile.tsx (the kit)
+
+The dashboard draws the glass card and the header. Your component draws the body only. A widget may import only `react`, `react/jsx-runtime` and `portyx`. Any other import is an error. You do not need to import React for JSX.
+
+```tsx
+import { Stat, Muted, useFetchJson, type WidgetProps } from "portyx";
+
+type Price = { bitcoin: { usd: number } };
+
+export default function Tile(props: WidgetProps) {
+  const { data, error, loading } = useFetchJson<Price>(
+    "https://api.coingecko.com/api/v3/simple/price?ids=bitcoin&vs_currencies=usd",
+    { every: 60 },
+  );
+  if (data) return <Stat label={props.title} value={`$${data.bitcoin.usd.toLocaleString()}`} sub={error ? "Refresh failed, old value" : "USD"} />;
+  if (error) return <Muted>{error}</Muted>;
+  if (loading) return <Muted>Loading</Muted>;
+  return null;
+}
+```
+
+| Export of `portyx` | What it is |
+|---|---|
+| `WidgetProps` | The props of your component: `{ id: string; title: string }`. |
+| `Stat({ label, value, sub? })` | One big value with a label above it and an optional line below. |
+| `List({ items })` | Rows. Each item is `{ label: string; value?: string; href?: string }`. An `http` or `https` `href` opens in a new tab. |
+| `Button({ onClick, children })` | A button in the style of the Settings buttons. |
+| `Muted({ children })` | Quiet text for loading, empty and error states. |
+| `useFetchJson<T>(url, options?)` | Reads JSON through the proxy. It returns `{ data, error, loading, refresh }`. `options.every` is the refresh time in seconds (minimum 15). |
+| `useInterval(fn, ms)` | Runs `fn` every `ms` milliseconds. It pauses while the tab is hidden. |
+| `useNow(everyMs = 1000)` | The current `Date`, updated every `everyMs` milliseconds. |
+
+Rules for a good tile:
+- After a failed refresh, `data` keeps the last good value and `error` is set. Keep the value on screen and show the error as a note.
+- Never build the URL from `Date.now()` or a random value. A new URL on each render fetches again on each render.
+- Style your own markup with the inline `style` prop and CSS tokens only, such as `var(--foreground)`, `var(--muted-foreground)`, `var(--accent)`, `var(--border)` and `var(--font-display)`. Never write a hex or `rgb` colour. The themes and the light mode change the tokens.
+- Do not use Tailwind classes. The page holds only the classes that the portyx source uses.
+- React state resets when the file reloads. To keep a value, write it to `localStorage` with a key that holds the widget id.
+- Never put a key, a token or a secret in a widget. The page can read it, and it travels in exports and backups.
+
+The full list of tokens is in [Tokens you can change](#tokens-you-can-change). The file `widgets/portyx.d.ts` holds the types of the kit. An editor can flag JSX in `tile.tsx` because the folder has no React types. Ignore that flag: `portyx check` is the test.
+
+### Read outside data: the proxy and `hosts`
+
+A widget does not call the network. `useFetchJson` asks the portyx daemon, and the daemon reads the URL for the widget. The daemon does this only when all of these are true:
+- The widget is on.
+- The URL host is in the `hosts` list of its manifest (exact match).
+- The URL is `https:`, with no user name, no password and no custom port.
+- Every address of the host is public.
+
+The answer is JSON or text, at most 1 MB, with a 10 second timeout. The call is GET only. The daemon sends no cookie and no `Authorization` header. Each widget has a rate limit. A call over the limit gets status 429 with the code `rate_limited`. Use `every: 60` or more for a free API. [`SECURITY.md`](../SECURITY.md) lists every rule.
+
+Each host in `hosts` is an outside request that the widget makes. Tell the user which hosts a widget reads.
+
+### Replace a built-in tile
+
+Set `"replaces"` in `widget.json`. The built-in tile is not shown, and the widget takes its grid cell.
+
+```json
+{ "title": "Focus", "icon": "lucide:Timer", "replaces": "now-playing" }
+```
+
+- A widget that replaces `clock` swaps only the clock face: the greeting, the time and the date. The card stays, with its search bar and its controls strip (the Settings button). A widget can never lock you out of Settings. This widget has no header: its body fills the face.
+- Two widgets with the same `replaces` value: the first folder name in alphabetical order wins. The other one gets an error and shows in its `slot`.
+- A replacing widget has the classes of the tile it replaced. A rule on `.tile-weather` also styles a widget that replaces the weather tile. A rule that hides `.tile-weather` also hides that widget.
+- A replacing widget fills the cell of the old tile, and the cell is small. Now Playing is about 14rem wide at 1100 px. The header and the padding take about 5rem of the height. Design a compact body.
+
+| `replaces` value | The class it inherits |
+|---|---|
+| `clock` | `.tile-clock` |
+| `todo` | `.tile-todo` |
+| `localhost` | `.tile-services` |
+| `quick-launch` | `.tile-pinned` |
+| `weather` | `.tile-weather` |
+| `now-playing` | `.tile-now-playing` |
+| `shortcuts` | `.tile-shortcuts` |
+
+### Place and size a widget
+
+Every widget tile has the classes `tile-widget` and `tile-widget-<id>`. Use them in `theme.css` like any other tile hook. A rule on `.tile-widget-<id>` wins over the built-in slot rules for `order`, `max-height`, `grid-column` and `grid-row`.
+
+```css
+.tile-widget-crypto { min-height: 12rem; }
+@media (max-width: 50rem) {
+  .tile-widget-crypto { order: -1; }   /* first on a phone */
+}
+```
+
+How a widget that replaces nothing is placed:
+- On a wide window (above 1100 px) it joins the end of its column: below To do and Localhost (`left`), below the Weather and Now Playing row (`centre`), or below Shortcuts (`right`). Several widgets in one column keep alphabetical order of their ids.
+- On a wide window it is at most the smaller of 24rem and 35% of the window height. Its body scrolls. To change that, set `max-height` on `.tile-widget-<id>`.
+- A column that holds widgets keeps a minimum height of 9rem for each built-in row in the left rail. The column scrolls when everything does not fit.
+- On a tablet or a phone the widgets come after the built-in tiles.
+
+**Move tiles and widgets across columns.** The right column sits in a wrapper, `.bento-right`. It is `display: contents` while no widget joins that column. A widget in the `right` slot makes it a one-column grid, and the Shortcuts tile is no longer a direct child of the page grid. So the flattening rule must name `.bento-right[data-widgets]` too. That selector is stronger than `.bento-right`, so a plain `.bento-right` rule does not win. Add every wrapper to the rule from [Move a tile to another column](#move-a-tile-to-another-column-still-themecss-only), then place each widget with `grid-column` and `grid-row`:
+
+```css
+@media (min-width: 68.8rem) {
+  .bento-left, .bento-centre, .bento-centre-top,
+  .bento-right, .bento-right[data-widgets] { display: contents; }
+  .tile-widget-crypto { grid-column: 3; grid-row: 4; max-height: none; }
+}
+```
+
+List every tile and every widget in the block. A tile that you leave out takes a free cell.
+
+### Turn a widget on or off
+
+Settings > Widgets lists every widget with a switch. The switch saves the widget id in `settings.disabledWidgets` (at most 24 ids). An off widget is not shown and does not run. The same page shows the widgets folder and the error of a widget that cannot load.
+
+### Test a widget and read its errors
+
+Run `portyx check`. It compiles every widget in the rice folder and checks each `widget.json`. It prints one line for each widget: `ok`, `warn` or `error`. It exits with 0 only when every widget passes. A folder with no widgets passes. It warns when a tile looks like it holds a secret, and a warning does not fail the check. It does not type-check a tile and does not run it.
+
+An error shows in 3 places: in the tile, in Settings > Widgets and in `portyx check`. A widget that fails does not stop the rest of the dashboard.
+
+| Problem | What you see |
+|---|---|
+| A manifest error (bad JSON, an unknown key, a bad value) | The tile shows "This widget has a problem." and the reason. |
+| A compile error (a syntax error, a forbidden import, no default export) | The same card, with the line and the reason. |
+| An error while it renders | The same card with a Retry button. The header and the other tiles stay. Save the fixed file and the tile recovers. |
+| A read that fails | `useFetchJson` returns `error`. The widget decides what to show. |
+
+### Export, import and backup
+
+Exports and backups carry your whole setup: the config, `theme.css` and the widget files (`tile.tsx` and `widget.json`). They never carry the generated guides. Details are in [Data and backup](data-and-backup.md).
+
+- **Widgets that arrive by import or restore start off.** A widget is code. A file must not run code without your click. portyx tells you how many came, and you turn each one on in Settings > Widgets.
+- **A theme that arrives waits.** portyx shows "A theme came with this setup. Use it?" with **Use** and **Discard**. Until you choose, the old theme stays.
+- A local file that an import or restore replaces is first copied to `~/.config/portyx/.replaced/<time>/`.
+
+### Safety
+
+A widget is your own code. When it is on, it runs in the dashboard page with the full power of the page. Add only widgets that you wrote or that you trust, and read a widget before you turn it on. The proxy limits what a widget can read from the network. It does not limit what the code does in the page. Read [What an enabled widget can do](../SECURITY.md#what-an-enabled-widget-can-do).
+
+### A new built-in tile (core work, needs a clone)
+
+This part is for a change to portyx itself. A user widget does not need it. A built-in tile needs code in 3 places: the daemon, the shared types and the dashboard. A Homebrew install has no source tree, so work in a clone:
 
 ```bash
 brew install oven-sh/bun/bun media-control
@@ -540,8 +743,6 @@ bun run dev        # live reload: open http://localhost:37293
 ```
 
 To run your build as the new tab, stop the Homebrew service (`brew services stop portyx`) and run `bash ops/install.sh`. Both use port 5050. See [Build from source](install-from-source.md). Your config and theme files stay the same.
-
-### The touch points
 
 Copy the weather tile. It has every part. Do these in order:
 
@@ -555,10 +756,8 @@ Copy the weather tile. It has every part. Do these in order:
    - Increase the `length` of `DELAY_STYLES` by 1.
    - Place the tile in the JSX inside a `TileBoundary` with a `tile-<name>` class. Spread `tile(INDEX, "tile-<name>")` on the tile (it adds the reveal class and delay).
    - Place it in the grid. The rails and the centre stack are `.bento-left`, `.bento-centre` and `.bento-centre-top` in `apps/web/src/index.css`. Add its `tile-<name>` class to the `order` lists in the tablet and mobile `@media` blocks of that file. Without it, the tile has no place on a small screen.
-6. **A setting for your widget (only if it needs one).** Add the field to `Settings` and `SettingsPatch` in `packages/shared/src/config.ts`. Add its default and merge in `apps/daemon/src/services/config-store.ts` (`defaultConfig`, `withDefaults`, `mergeSettings`). Add its check to `validateSettingsPatch` in `apps/daemon/src/routes/config-validation.ts`. Add its name to `SETTINGS_KEYS` in `apps/daemon/src/routes/config-import-validation.ts`, so export and import keep it. Add a Settings section in `apps/web/src/components/`.
+6. **A setting for your tile (only if it needs one).** Add the field to `Settings` and `SettingsPatch` in `packages/shared/src/config.ts`. Add its default and merge in `apps/daemon/src/services/config-store.ts` (`defaultConfig`, `withDefaults`, `mergeSettings`). Add its check to `validateSettingsPatch` in `apps/daemon/src/routes/config-validation.ts`. Add its name to `SETTINGS_KEYS` in `apps/daemon/src/routes/config-import-validation.ts`, so export and import keep it. Add a Settings section in `apps/web/src/components/`.
 7. **Keyboard.** To give the tile a Tab stop, add its name to `TAB_TARGETS` in `packages/shared/src/keyboard.ts`. Add its label in `apps/web/src/components/settings-keyboard-section.tsx`. Call `useTabIndex(target)` in the tile. Never write a fixed `tabIndex`.
 8. **Outside API.** Prefer one with no key. Use HTTPS. Poll no faster than the API allows. A key goes in `.env.local`, never in a `VITE_` name, and you add it to `.env.example` with no value. List the new host in [Privacy](privacy.md), section "What leaves your Mac".
 
 Check your work with `bun run typecheck` and `bun run test`. [`AGENTS.md`](../AGENTS.md) has the rules an AI agent must follow.
-
-The planned command `bun run widget:new <name>` (PLAN.md, Phase 18) will create these files for you. It is planned and does not exist yet.

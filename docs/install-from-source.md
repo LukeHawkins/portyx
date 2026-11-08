@@ -1,6 +1,6 @@
 # Build portyx from source
 
-Use this route to change the code, add a widget, or run a branch. For normal use, [install with Homebrew](install.md).
+Use this route to change the code of portyx itself, add a built-in tile, or run a branch. You do not need it for a theme or a widget: your AI writes those in `~/.config/portyx`. For normal use, [install with Homebrew](install.md).
 
 ## You need
 

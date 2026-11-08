@@ -33,5 +33,6 @@ Tell your AI to read `docs/customise.md` first. Tell it to keep text contrast at
 3. Look at the dashboard. It reloads live. You do not restart anything.
 
 To remove a theme, delete `~/.config/portyx/theme.css`.
+A theme can also place and size your widgets with the hook `.tile-widget-<id>`: see [Widgets](../../docs/customise.md#place-and-size-a-widget). A theme that arrives by import waits until you accept it.
 Settings > Background shows "Custom theme: active" while the file is in use.
 If you set an accent colour in Settings, it beats the theme accent. Pick "Default" to use the theme accent.

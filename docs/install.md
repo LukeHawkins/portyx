@@ -35,7 +35,7 @@ The formula comes from the tap [`LukeHawkins/homebrew-tap`](https://github.com/L
 | A background helper (a launchd agent) | Written by `brew services` into `~/Library/LaunchAgents`. Homebrew's label for it is `homebrew.mxcl.portyx`. It starts at every login and restarts if it stops. |
 | A port | `5050` on `127.0.0.1` only. Other devices cannot reach it. |
 | Your data | `~/Library/Application Support/portyx/` |
-| Your look | `~/.config/portyx/` (made by you, or by the "Open folder" button) |
+| Your look and widgets | `~/.config/portyx/` (made by you, by `portyx init`, or by the "Open folder" button) |
 | A log | `$(brew --prefix)/var/log/portyx.log` |
 
 One permission prompt: macOS asks if portyx may control Reminders. It can ask again after an update, because each release is a new build. It asks for no admin password, no Full Disk Access and no Accessibility access. On a managed Mac, Homebrew and a third-party tap may be blocked. Ask your admin. There is no installer package for MDM.
@@ -109,7 +109,7 @@ brew services stop portyx && brew uninstall portyx && rm -rf ~/Library/Applicati
 |---|---|
 | Log | `$(brew --prefix)/var/log/portyx.log` |
 | Your data | `~/Library/Application Support/portyx/` |
-| Your theme | `~/.config/portyx/theme.css` |
+| Your theme and widgets | `~/.config/portyx/theme.css` and `~/.config/portyx/widgets/` |
 
 The log grows slowly and nothing rotates it. To empty it: `: > "$(brew --prefix)/var/log/portyx.log"`.
 

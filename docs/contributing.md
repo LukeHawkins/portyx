@@ -36,12 +36,16 @@ Both must pass. The [CI workflow](../.github/workflows/ci.yml) runs the same two
 
 [`examples/themes`](../examples/themes/README.md) is open to contributions. Add one folder with one `theme.css`, and one row and one prompt line in that folder's README. The theme must look right in the dark and the light mode, with text contrast at 4.5:1 or better.
 
+## Share a widget
+
+[`examples/widgets`](../examples/widgets/README.md) is open to contributions. Add one folder with `tile.tsx` and `widget.json`, and one row and one prompt line in that folder's README. The widget must use theme tokens only, pass `portyx check`, and list every outside host in `hosts`. It must not hold a key or a secret.
+
 ## Where to start
 
 Found a bug or have an idea? Open an issue on the [issue tracker](https://github.com/LukeHawkins/portyx/issues).
 
 - [`ARCHITECTURE.md`](../ARCHITECTURE.md): how the daemon and the page fit together.
-- [`AGENTS.md`](../AGENTS.md): the rules and the steps for an AI that edits the code, including how to add a tile.
+- [`AGENTS.md`](../AGENTS.md): the rules and the steps for an AI that edits the code, including how to add a built-in tile. Widgets for a user live in the rice folder instead: see [Widgets](customise.md#4-widgets).
 - [`.claude/TESTING.md`](../.claude/TESTING.md): how the tests work.
 - [`DEVOPS.md`](../DEVOPS.md): the build, the launch agents and the release.
 - Report a security problem privately. See [`SECURITY.md`](../SECURITY.md).

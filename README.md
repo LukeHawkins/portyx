@@ -30,7 +30,7 @@ Read https://raw.githubusercontent.com/LukeHawkins/portyx/main/docs/customise.md
 Then make my portyx look like an old terminal.
 ```
 
-portyx is a free, open-source homepage for your Mac. Open a tab and you see the time, the weather, your to-dos from Reminders, the song that is playing, your usual sites, and which dev servers are up. The whole look is one CSS file, layout included. Tell your AI what you want, and the page changes in about a second. About 50 MB of memory and 0% CPU at idle.
+portyx is a free, open-source homepage for your Mac, and a platform. A developer built it for developers: every local port at a glance, and a better homepage with your own shortcuts. Open a tab and you see the time, the weather, your to-dos from Reminders, the song that is playing, your usual sites, and which dev servers are up. Then you make it anything. Restyle and re-lay it out with one CSS file. Replace any tile, the clock face too. Or ask your AI for a tile that does not exist yet. The page changes in about a second. About 50 MB of memory and 0% CPU at idle.
 
 **No code?** You paste two lines into Terminal once (three if you need Homebrew first). After that it is clicks, or you ask your AI. For Mac users who want a better homepage, and developers who want their servers in view.
 
@@ -38,9 +38,29 @@ portyx is a free, open-source homepage for your Mac. Open a tab and you see the 
 
 ---
 
+## Ask your AI: "make me a tile that shows ..."
+
+```text
+Make me a tile that shows the Bitcoin price.
+```
+
+Your AI writes one folder in `~/.config/portyx/widgets/`, and the tile appears at once. No restart, no clone, no build. A Homebrew install is enough, and `brew upgrade` never touches your widgets. A tile can also replace a built-in one, the clock face included.
+
+<p align="center">
+  <img src="docs/screenshots/widget-prompt.jpg" width="900" alt="A chat prompt saying 'Make me a tile with the Bitcoin price' next to the tile it made">
+</p>
+
+<p align="center">
+  <img src="docs/screenshots/widgets.jpg" width="900" alt="A portyx dashboard with three example widgets on demo data: a coin price, a focus timer in place of Now Playing, and a countdown">
+  <br>
+  <sub>Three examples in <a href="examples/widgets/README.md"><code>examples/widgets</code></a>: a coin price, a focus timer that replaces Now Playing, and a countdown.</sub>
+</p>
+
+[How widgets work](docs/customise.md#4-widgets) · [Widget prompts](docs/with-ai.md#widget-prompts)
+
 ## portyx has no theme store. It has your AI.
 
-The look is one CSS file, and that includes the layout at every screen size. The settings are one JSON file and a small API. A written guide tells your AI how each part works. You say what you want. The page updates in about 0.2 seconds. No restart, no build.
+The look is one CSS file, and that includes the layout at every screen size. A tile is one folder. The settings are one JSON file and a small API. A written guide tells your AI how each part works. You say what you want. The page updates in about 0.2 seconds. No restart, no build.
 
 <p align="center">
   <img src="docs/screenshots/live-reload.gif" width="720" alt="A theme.css file is saved in an editor and the portyx tab restyles itself a moment later"><br>
@@ -53,7 +73,8 @@ The look is one CSS file, and that includes the layout at every screen size. The
 | "Make the clock bigger." or "Hide the weather tile." | The clock, or one tile | `theme.css` |
 | "Add my 5 work links." | 5 shortcuts in a "Work" category | The settings API |
 | "Tab to search first." | The keyboard order | The settings API |
-| "Add a tile with the price of one coin." | A new tile | The source code (a clone) |
+| "Make me a tile with the price of one coin." | A new tile | `~/.config/portyx/widgets/<id>/` |
+| "Replace Now Playing with a focus timer." or "Replace the clock face." | A built-in tile | `widgets/<id>/` |
 
 <details>
 <summary><strong>For CSS fans:</strong> the tokens are plain CSS variables. A whole theme can be this short.</summary>
@@ -75,9 +96,9 @@ Every token and hook is in [`docs/customise.md`](docs/customise.md#3-theming).
 
 </details>
 
-**How it stays safe.** A theme is CSS only, and a strict page policy blocks outside scripts, fonts and images. A bad edit is refused and the running look stays. To undo a theme, delete `~/.config/portyx/theme.css`. How websites are kept out is in [What runs on your Mac](#what-runs-on-your-mac).
+**How it stays safe.** A theme is CSS only, and a strict page policy blocks outside scripts, fonts and images. A bad edit is refused and the running look stays. A widget is your own code: read it before you turn it on. A widget that arrives with an import or a restore starts off. An imported theme waits until you accept it. The proxy that reads data for a widget reads only the hosts that the widget lists. [`SECURITY.md`](SECURITY.md#what-an-enabled-widget-can-do) says what a widget can do. To undo, delete `theme.css` or the widget folder. How websites are kept out is in [What runs on your Mac](#what-runs-on-your-mac).
 
-**ChatGPT in the browser?** A free account is enough. Paste only the [Theming section](docs/customise.md#3-theming) of `docs/customise.md` and ask for a `theme.css`. Then open Settings > Background, click **Open folder**, and save the CSS there as `theme.css`. In TextEdit choose **Format > Make Plain Text** first. No Terminal. [Step by step](docs/with-ai.md#3-paste-the-chat-prompt-chat-only). **Cursor?** Open `~/.config/portyx` as a workspace, and run `git init` there for history.
+**ChatGPT in the browser?** A free account is enough. Paste only the [Theming section](docs/customise.md#3-theming) of `docs/customise.md` and ask for a `theme.css`. (For a tile, paste the [Widgets section](docs/customise.md#4-widgets).) Then open Settings > Background, click **Open folder**, and save the CSS there as `theme.css`. In TextEdit choose **Format > Make Plain Text** first. No Terminal. [Step by step](docs/with-ai.md#3-paste-the-chat-prompt-chat-only). **Cursor?** Open `~/.config/portyx` as a workspace, and run `git init` there for history.
 
 ### Seven looks, each one prompt
 
@@ -85,29 +106,25 @@ Every token and hook is in [`docs/customise.md`](docs/customise.md#3-theming).
   <img src="docs/screenshots/themes-strip.jpg" width="900" alt="The default look and seven AI-made looks side by side: terminal, paper, neon, arctic, mono, sunset and forest">
 </p>
 
-Each is one file in [`examples/themes`](examples/themes/README.md), open to your themes ([Contributing](docs/contributing.md#share-a-theme)). Copy a file, or give your AI its prompt:
-
-- **terminal:** "Make my portyx homepage look like a green terminal. Use monospace, green on near-black and crisp corners."
-- **paper:** "Make my portyx homepage look like a warm editorial page. Use ink on cream and serif accents."
-- **neon:** "Make my portyx homepage a synthwave dusk. Use magenta and cyan glow."
-- **arctic:** "Make my portyx homepage calm and cool. Use frosted blue-grey and light glass."
-- **mono:** "Make my portyx homepage stark and brutalist. Use black and white, hard square edges, no glass and no blur."
-- **sunset:** "Make my portyx homepage look like the 1970s. Use burnt orange, cream and brown, with rounded shapes."
-- **forest:** "Make my portyx homepage calm and green. Use sage and forest green with soft glass. It must look right in both light and dark mode."
+Each is one file in [`examples/themes`](examples/themes/README.md), open to your themes ([Contributing](docs/contributing.md#share-a-theme)). Copy a file, or give your AI its prompt from that page. One example: "Make my portyx homepage a synthwave dusk. Use magenta and cyan glow."
 
 More prompts, the undo steps and a safe way to test: [Customise with your AI](docs/with-ai.md).
 
 ---
 
-## Why I made it
+## Why I made it: personal computing
 
-I wanted a homepage I could shape completely. Start pages give you a theme store and a few switches. I wanted to describe the look in my head and get exactly that. So portyx keeps its whole look in one CSS file, with a guide your AI can read. Every theme in this README was written by an AI from a short prompt. I am also a front-end developer, and I always have a few dev servers running. I wanted every local port in one place, one click from each. That is where the name comes from: ports. You do not have to use it. Hide the Localhost tile, and portyx is a calm homepage that is all yours. Two optional AI tools, an assistant and a meeting-notes helper, are off by default and use any OpenAI-compatible endpoint ([AI tools](docs/ai-backend.md)).
+I am a front-end developer, and I always have a few dev servers running. I wanted every local port in one place, one click from each, and a homepage with my own shortcuts. That is where the name comes from: ports.
+
+AI made bespoke software possible for everyone. Most of us still use software built for millions of people, with a settings page and a theme store. portyx is a small working example of the other way: software that fits one person. My homepage has my ports, my links and a tile I asked for in one sentence. Yours can look and work the way you want, and nobody else's has to. Every theme and every example widget here was written by an AI from a short prompt.
+
+You do not have to use the ports. Hide the Localhost tile, and portyx is a calm homepage that is all yours. Two optional AI tools, an assistant and a meeting-notes helper, are off by default and use any OpenAI-compatible endpoint ([AI tools](docs/ai-backend.md)).
 
 ## How it compares
 
 - **Not a start-page extension.** An extension lives inside the browser and cannot see your Mac. portyx sees your ports, your music and your Reminders, and it opens Mac apps.
 - **Not Raycast.** Raycast waits for a hotkey. portyx is already there in every new tab, with no keystroke. Use both.
-- **Not Homepage or Glance.** Those run on a server and watch a home lab. portyx runs on your Mac and watches your Mac. Its config is two plain files, `~/Library/Application Support/portyx/config.json` and `~/.config/portyx/theme.css`, so you can keep both in git. It cannot run on a Pi or reach other devices.
+- **Not Homepage or Glance.** Those run on a server and watch a home lab. portyx runs on your Mac and watches your Mac. Its setup is plain files, `~/Library/Application Support/portyx/config.json` and the folder `~/.config/portyx` (your theme and widgets), so you can keep both in git. It cannot run on a Pi or reach other devices.
 
 ## What runs on your Mac
 
@@ -115,9 +132,9 @@ I wanted a homepage I could shape completely. Start pages give you a theme store
 |---|---|
 | **Process** | One `portyx` binary (Bun + Hono, about 63 MB), started at login by a launchd agent (`homebrew.mxcl.portyx`). It runs as you. portyx needs no admin password. About 50 MB of memory, 0% CPU at idle. |
 | **Listens on** | `127.0.0.1:5050` only. Nothing on your network can reach it. |
-| **Files** | Data in `~/Library/Application Support/portyx`, your look in `~/.config/portyx`, icon cache in `~/Library/Caches/portyx`, log in `$(brew --prefix)/var/log/portyx.log`. |
+| **Files** | Data in `~/Library/Application Support/portyx`, your look and widgets in `~/.config/portyx`, icon cache in `~/Library/Caches/portyx`, log in `$(brew --prefix)/var/log/portyx.log`. |
 | **Runs** | `lsof` (ports), `open` (apps), `osascript` (Reminders), `sips` (wallpapers), `media-control` (Now Playing). |
-| **Outbound** | Open-Meteo (weather and city search, coordinates rounded to 2 decimals). `ipwho.is`, only if you click Detect my location or switch on auto-update. The site of each shortcut you add (title and icon), a CDN that site names, or an icon address you set. Your own AI endpoint, only if you set one. No analytics, no telemetry, no update checks. |
+| **Outbound** | Open-Meteo (weather and city search, coordinates rounded to 2 decimals). `ipwho.is`, only if you click Detect my location or switch on auto-update. The site of each shortcut you add (title and icon), a CDN that site names, or an icon address you set. The HTTPS hosts a widget lists, only if you add a widget that reads data. Your own AI endpoint, only if you set one. No analytics, no telemetry, no update checks. |
 
 **Keeping websites out.** Websites cannot reach it: it checks every request's host and origin ([how](SECURITY.md#what-the-daemon-defends-against)). **The one honest limit:** there is no password, so like any app you install, a program you run on this Mac can use the API.
 
@@ -131,7 +148,7 @@ Your browser -> localhost:5050 -> daemon (Bun + Hono, one binary)
 <summary><strong>On a work Mac?</strong></summary>
 
 - portyx needs no admin password. Only the Homebrew installer asks for one. A managed Mac may block Homebrew or a third-party tap (`LukeHawkins/homebrew-tap`): ask your admin. There is no installer package for MDM.
-- Hosts to allow: `api.open-meteo.com`, `geocoding-api.open-meteo.com`, and `ipwho.is` if you use auto-location. Shortcut icons come from the sites you add.
+- Hosts to allow: `api.open-meteo.com`, `geocoding-api.open-meteo.com`, and `ipwho.is` if you use auto-location. Shortcut icons come from the sites you add. A widget adds the hosts it lists.
 - The release binary is signed ad hoc unless a Developer ID certificate is configured. It is not notarised yet.
 - Report a security problem privately through GitHub: [Security > Report a vulnerability](SECURITY.md#report-a-problem).
 - MIT licence, no bundled non-commercial code. One maintainer. Fixes ship through `brew upgrade portyx` (`portyx update` prints the commands).
@@ -144,7 +161,7 @@ Your browser -> localhost:5050 -> daemon (Bun + Hono, one binary)
 |---|---|
 | **Reminders** | Your to-dos sync both ways with Apple Reminders, so they show on your iPhone. macOS asks if portyx may control Reminders, after the install and again after an update. |
 | **Now Playing** | Artwork, play, pause and skip for any app that reports to macOS, through `media-control`. When the playing app changes, it can show the last app's track until you reload the page. |
-| **Backup** | Pick a folder, for example in iCloud Drive. portyx saves your setup there after each change. |
+| **Backup** | Pick a folder, for example in iCloud Drive. portyx saves your whole setup there after each change: the config, your theme and your widgets. Widgets that arrive by import or restore start off. |
 | **Weather** | From Open-Meteo, no API key. |
 | **Also** | Shortcuts and Quick Launch open a site or a Mac app in one click. Search finds shortcuts and running servers, with typos and initials. Every control is on the Tab key, in an order you set. |
 | **Not there** | No Calendar tile, no menu bar icon, no global hotkey. Neither of the last two is planned. |
@@ -181,7 +198,7 @@ Open <http://localhost:5050>. A short welcome card asks for your name, your city
 
 **Chrome, Edge, Brave, Firefox or Arc:** set `http://localhost:5050` as the homepage or startup page ([steps](docs/install.md#other-browsers)). Safari is the one browser that can also open it in every new tab.
 
-**Remove it completely** (this also deletes your data, theme, cache and log):
+**Remove it completely** (this also deletes your data, theme, widgets, cache and log):
 
 ```bash
 brew services stop portyx && brew uninstall portyx && \
@@ -210,15 +227,16 @@ brew services stop portyx && brew uninstall portyx && \
 
 - **Mac only, and Apple silicon only.** portyx reads ports, music and Reminders with macOS tools. There is no Intel build.
 - **It is a web page, not a native app.** A small helper runs in the background and serves it.
+- **Widgets are your own code.** A widget that you turn on can do anything the page can do. portyx does not sandbox it. Add only widgets that you trust.
 - **Version 0.1.** It is new, and one person maintains it. The author uses it every day.
 
 **Contributing.** Fork, then `bun install`, `bun run dev` (live reload at `http://localhost:37293`), and `bun run typecheck && bun run test`. CI runs the same two checks on every push to main and every pull request. Made with Bun, TypeScript, React, Vite, Tailwind and Hono. [Contributing guide](docs/contributing.md). Found a bug? [Open an issue](https://github.com/LukeHawkins/portyx/issues).
 
 ## Docs
 
-[Customise with your AI](docs/with-ai.md) · [Customise reference](docs/customise.md) (tokens, recipes, settings API) · [Install](docs/install.md) (Terminal and Homebrew help, browsers, update, uninstall) · [Privacy and security](docs/privacy.md) · [FAQ](docs/faq.md) · [Comparison](docs/comparison.md) · [Data and backup](docs/data-and-backup.md) · [Build from source](docs/install-from-source.md) · [AI backend](docs/ai-backend.md) · [For AI agents](AGENTS.md) · [Architecture](ARCHITECTURE.md) · [DevOps](DEVOPS.md)
+[Customise with your AI](docs/with-ai.md) · [Customise reference](docs/customise.md) (tokens, recipes, settings API, widgets) · [Install](docs/install.md) (Terminal and Homebrew help, browsers, update, uninstall) · [Privacy and security](docs/privacy.md) · [SECURITY.md](SECURITY.md) · [FAQ](docs/faq.md) · [Comparison](docs/comparison.md) · [Data and backup](docs/data-and-backup.md) · [Build from source](docs/install-from-source.md) · [AI backend](docs/ai-backend.md) · [For AI agents](AGENTS.md) · [Architecture](ARCHITECTURE.md) · [DevOps](DEVOPS.md)
 
-**Writing about portyx?** "portyx is a free, open-source homepage for the Mac. It has no theme store: you tell your own AI how it should look, and it rewrites one CSS file." Press image (1280 by 640): [`social.png`](docs/screenshots/social.png).
+**Writing about portyx?** "portyx is a free, open-source homepage for the Mac. It has no theme store: you tell your own AI how it should look or what tile you want, and it writes a CSS file or a tile." Press image (1280 by 640): [`social.png`](docs/screenshots/social.png).
 
 ## Licence
 

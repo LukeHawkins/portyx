@@ -4,6 +4,12 @@ portyx has no theme store. It has your AI. You describe the result. The AI write
 
 portyx has no AI inside. Your AI works from outside, on your own files. Use any AI: Claude Code, Codex, Cursor, Gemini CLI, ChatGPT or another.
 
+Your AI can also write new tiles for you. A tile is one folder in `~/.config/portyx/widgets/`. [Widget prompts](#widget-prompts) shows how.
+
+<p align="center">
+  <img src="screenshots/widget-prompt.jpg" width="800" alt="A chat prompt saying 'Make me a tile with the Bitcoin price' next to the tile it made">
+</p>
+
 <p align="center">
   <img src="screenshots/ai-prompt.jpg" width="800" alt="A chat prompt saying 'Make my new tab look like an old terminal' next to the terminal theme it produced">
 </p>
@@ -12,8 +18,8 @@ portyx has no AI inside. Your AI works from outside, on your own files. Use any 
 
 | Your AI | What it can do | Start with |
 |---|---|---|
-| **An agent with file access** (Claude Code, Codex, Cursor, Gemini CLI) | Write `theme.css`, call the settings API, edit code | The setup prompt in step 2 |
-| **A chat only** (ChatGPT in a browser) | Write the text of `theme.css`. You save it. | The chat prompt in step 3 |
+| **An agent with file access** (Claude Code, Codex, Cursor, Gemini CLI) | Write `theme.css` and widget folders, call the settings API | The setup prompt in step 2 |
+| **A chat only** (ChatGPT in a browser) | Write the text of `theme.css`, or of a widget. You save the files. | The chat prompt in step 3 |
 
 What an AI can change:
 
@@ -25,7 +31,8 @@ What an AI can change:
 | "Add my 5 work links." | Shortcuts in a "Work" category | The settings API |
 | "Tab to search first." | The keyboard order | The settings API |
 | "Use the photos in `~/Pictures/wallpapers`." | The image folder | The settings API |
-| "Add a tile with the price of one coin." | A new tile | The source code (a clone) |
+| "Make me a tile that shows the price of one coin." | A new tile (a widget) | `~/.config/portyx/widgets/<id>/` |
+| "Replace the clock with my own face." or "Replace Now Playing with a focus timer." | A built-in tile, the clock included | `~/.config/portyx/widgets/<id>/` |
 
 ## 2. Paste the setup prompt (agents)
 
@@ -37,8 +44,10 @@ https://raw.githubusercontent.com/LukeHawkins/portyx/main/docs/customise.md
 
 Rules:
 - Look and style: write only ~/.config/portyx/theme.css. Create the folder with mkdir -p if it is missing.
+- New tiles: first read ~/.config/portyx/AGENTS.md (run `portyx init` if it is missing). Write only inside ~/.config/portyx/widgets/<id>/. Run `portyx check` and make it pass.
 - Settings, shortcuts and pinned servers: use PATCH, POST or GET on http://127.0.0.1:5050/api/config (and /api/shortcuts, /api/services). Send Content-Type: application/json.
 - Do not edit any other file on my Mac.
+- Do not add a widget that reads a web address I did not ask for.
 - Do not put a token or a secret in a command.
 - Before a change, tell me what you will change in one line. After it, read the result back to confirm.
 - Tell me how to undo each change.
@@ -46,7 +55,7 @@ Rules:
 My first request: <say what you want>
 ```
 
-**Cursor and similar editors.** Open the folder `~/.config/portyx` as a workspace. The agent then sees `theme.css` and your diffs. To get history, make that folder a git repo once: `cd ~/.config/portyx && git init`, then commit before each big change. For code changes, open a clone of the repo and let the agent read [`AGENTS.md`](../AGENTS.md).
+**Cursor and similar editors.** Open the folder `~/.config/portyx` as a workspace. The agent then sees `theme.css` and your diffs. To get history, make that folder a git repo once: `cd ~/.config/portyx && git init`, then commit before each big change. The folder also holds the generated `AGENTS.md`, so the agent learns how to write widgets with no extra prompt. For a change to portyx itself, open a clone of the repo and let the agent read [`AGENTS.md`](../AGENTS.md).
 
 ## 3. Paste the chat prompt (chat only)
 
@@ -74,6 +83,8 @@ Save the reply with no Terminal:
 If you like Terminal, one line does the same. Copy the CSS, then run `mkdir -p ~/.config/portyx && pbpaste > ~/.config/portyx/theme.css`. This replaces an existing `theme.css`.
 
 A chat cannot call your settings API. For shortcuts and other settings, ask it for a `curl` command, read it, then paste it into Terminal. Or use Settings in the dashboard.
+
+A chat can write a widget too. Paste the [Widgets section](customise.md#4-widgets) and ask for `tile.tsx` and `widget.json`. Run `portyx widget new <id>` in Terminal, then paste each reply into the file of the same name in `~/.config/portyx/widgets/<id>/`. Run `portyx check` to test them.
 
 ## 4. Prompts to copy
 
@@ -116,17 +127,38 @@ Each is one `theme.css` file in [`examples/themes`](../examples/themes/README.md
 - `Make Tab go to search first, then shortcuts, then the controls.`
 - `Turn on automatic backup to a folder called portyx-backup in iCloud Drive.`
 
-### Code (needs a clone)
+### Widget prompts
 
-A Homebrew install has no source tree. For code changes, follow [Build from source](install-from-source.md), then tell your AI to open the clone and read [`AGENTS.md`](../AGENTS.md).
+You need no clone. Open `~/.config/portyx` in your AI tool first. The AI reads `AGENTS.md` there. A prompt can be this short:
 
-- `Read AGENTS.md. Add a tile that shows the price of one coin. Copy the weather tile. Ask me before you add a new outside host.`
+- `Make me a tile that shows the Bitcoin price.`
+- `Make me a tile that shows the Ethereum price in euros, with the 24 hour change. Put it in the right column.`
+- `Make me a tile that counts the days until my trip on 12 February 2027. Put it in the left column.`
+- `Replace the Now Playing tile with a calm 25 minute focus timer.`
+- `Replace the clock face with a big analogue-style clock that uses my theme colours.`
+- `Make the Bitcoin tile taller, and put it first on a phone.` (This is a `theme.css` change on `.tile-widget-<id>`.)
+
+The flow, with no restart:
+1. You ask for a tile.
+2. The AI asks for facts it needs, such as the coin, the currency or the date. It must not invent a web address.
+3. The AI writes `widgets/<id>/tile.tsx` and `widgets/<id>/widget.json`. A widget that reads outside data lists each host in `hosts`.
+4. The AI runs `portyx check`. It must exit with 0.
+5. The tile shows on your dashboard in about 1 second. The AI looks at the dashboard and tells you what it sees.
+
+Your AI can start from one of the three [example widgets](../examples/widgets/README.md). A widget is your own code: read what your AI wrote before you keep it. To remove a widget, delete its folder.
+
+### Code (core work, needs a clone)
+
+You need a clone only to change portyx itself, for example to add a built-in tile. A Homebrew install has no source tree. Follow [Build from source](install-from-source.md), then tell your AI to open the clone and read [`AGENTS.md`](../AGENTS.md).
+
+- `Read AGENTS.md. Add a built-in tile that shows the price of one coin. Copy the weather tile. Ask me before you add a new outside host.`
 
 Your AI must run `bun run typecheck` and `bun run test` before it says "done".
 
 ## 5. How it stays safe
 
 - **The look is only CSS.** The page allows styles, fonts and images from its own address only. A theme cannot load a script or a remote font. The file must be a regular file of 256 KB or less.
+- **Widgets are your own code.** A widget runs in the dashboard page with full page power, so add only widgets that you trust. The portyx proxy reads only the hosts that the widget lists. A widget that arrives with an import or a restore starts off, and an imported theme waits until you accept it. See [`SECURITY.md`](../SECURITY.md).
 - **Settings are checked.** portyx validates every value. A bad value returns `400` and changes nothing.
 - **A bad file edit is refused.** If your AI breaks `config.json`, portyx keeps the running settings and shows a banner. It keeps the bad file as `config.json.rejected-<time>`. See [A bad edit](customise.md#a-bad-edit).
 - **Websites cannot do this.** The daemon refuses writes that come from another website. Programs that run as you can write, like your AI agent. portyx has no password. See [Privacy](privacy.md).
@@ -140,9 +172,10 @@ Your AI must run `bun run typecheck` and `bun run test` before it says "done".
 | The theme | Delete `~/.config/portyx/theme.css`. Or move it: `mv ~/.config/portyx/theme.css ~/theme.css.bak` |
 | A setting | Ask your AI to set the old value. Or restore a backup: Settings > Backup. |
 | A broken `config.json` | Wait for the banner. Your old settings keep running. Fix the file and save again. |
-| Code | `git checkout` in your clone, or switch back to the Homebrew service. |
+| A widget | Delete its folder in `~/.config/portyx/widgets/`. Or switch it off in Settings > Widgets. |
+| Code in a clone | `git checkout` in your clone, or switch back to the Homebrew service. |
 
-Set a [backup folder](data-and-backup.md) first. portyx then saves a copy of your setup after each change.
+Set a [backup folder](data-and-backup.md) first. portyx then saves a copy of your setup after each change. The copy holds your theme and your widgets too.
 
 ## 7. See the change
 
@@ -162,7 +195,7 @@ PORTYX_CONFIG_DIR=/tmp/p/cfg PORTYX_CACHE_DIR=/tmp/p/cache PORTYX_BACKUP_DIR=/tm
 PORTYX_RICE_DIR=/tmp/p/rice PORTYX_DISABLE_REMINDERS=1 portyx serve --port 5094
 ```
 
-Open `http://127.0.0.1:5094`. Tell your AI to write the theme to `/tmp/p/rice/theme.css`. When you like it, copy the file to `~/.config/portyx/theme.css`.
+Open `http://127.0.0.1:5094`. Tell your AI to write the theme to `/tmp/p/rice/theme.css`, or a widget to `/tmp/p/rice/widgets/<id>/`. When you like it, copy the file or the folder to `~/.config/portyx/`.
 
 ## Tips for better results
 
@@ -174,4 +207,4 @@ Open `http://127.0.0.1:5094`. Tell your AI to write the theme to `/tmp/p/rice/th
 
 ## Share what you make
 
-A theme is one file. Share the `theme.css`, or the prompt that made it.
+A theme is one file. A widget is one folder. Share the `theme.css`, the widget folder, or the prompt that made it. Read a widget from another person before you turn it on.
