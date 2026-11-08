@@ -13,12 +13,20 @@ const START_TIMEOUT_MS = 10_000;
 const INITIAL_HEIGHT = 48;
 
 /**
+ * The most a replacing widget's content makes its cell grow. A taller widget scrolls inside its
+ * tile, so one huge height cannot push the rest of the dashboard off the screen.
+ */
+const FILL_MAX_GROWTH = "40dvh";
+
+/**
  * One widget in its sandboxed frame. `sandbox="allow-scripts"` and nothing else: no
  * `allow-same-origin` (the frame keeps an opaque origin, so it cannot read the page, its storage
  * or the local API), no popups, no forms, no top navigation. The frame loads `frameUrl`, and the
  * host bridge (`host-bridge.ts`) serves its messages.
  *
- * `fill`: the frame fills its cell (a widget that replaces a built-in tile). Otherwise the frame
+ * `fill`: the frame fills its cell (a widget that replaces a built-in tile). It is also at least as
+ * tall as the content the widget reports (up to `FILL_MAX_GROWTH`), so a cell with an auto height
+ * grows to fit it instead of clipping it. A cell that is taller keeps filling. Otherwise the frame
  * is as tall as the content the widget reports, and the tile caps it.
  */
 export function WidgetFrame({
@@ -73,6 +81,7 @@ export function WidgetFrame({
   // Each new document (the first load, or a changed `frameUrl`) must start within the limit.
   // biome-ignore lint/correctness/useExhaustiveDependencies: a new `frameUrl` restarts the wait
   useLayoutEffect(() => {
+    bridge.current?.newDocument();
     timer.current = setTimeout(
       () => problem.current("The widget did not start. Check tile.tsx for an error."),
       START_TIMEOUT_MS,
@@ -97,7 +106,7 @@ export function WidgetFrame({
           fill ? "min-h-0 flex-1" : "flex-none",
           shown ? "opacity-100" : "opacity-0",
         )}
-        style={fill ? undefined : { height }}
+        style={fill ? { minHeight: `min(${height}px, ${FILL_MAX_GROWTH})` } : { height }}
       />
       {!shown && (
         <p className="pointer-events-none absolute inset-x-0 top-0 text-muted-foreground/70 text-sm">

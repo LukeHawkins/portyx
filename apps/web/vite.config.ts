@@ -123,9 +123,11 @@ export default defineConfig({
       },
       // Widget frames (`/widgets/<id>/frame`) and the runtime (`/widgets/runtime.js`) come from the
       // daemon too. The runtime is read from this app's `dist`: run `bun run build` once for it.
+      // `changeOrigin` stays off here: the daemon builds the frame CSP from the request Host, and
+      // the frame must load the runtime from the Vite origin the browser used, not the daemon's.
       "/widgets": {
         target: "http://127.0.0.1:37291",
-        changeOrigin: true,
+        changeOrigin: false,
       },
     },
   },

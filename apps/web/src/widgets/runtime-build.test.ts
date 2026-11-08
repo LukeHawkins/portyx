@@ -141,6 +141,23 @@ test("the kit is on window.__portyxKit the moment the script has run, before any
   expect(f.html()).toBe("");
 });
 
+test("the guards run in the runtime, before the widget script: no WebRTC, no blocked link hints", async () => {
+  window.addEventListener("message", onParent);
+  const el = document.createElement("iframe");
+  document.body.appendChild(el);
+  frames.push(el);
+  await new Promise((r) => setTimeout(r, 20));
+  const win = el.contentWindow as unknown as Frame["win"];
+  win.RTCPeerConnection = class {};
+  win.document.head.innerHTML = '<link rel="preconnect" href="https://a.invalid/">';
+  win.eval(code);
+  expect(typeof win.RTCPeerConnection).toBe("undefined");
+  expect(win.document.querySelectorAll("link")).toHaveLength(0);
+  const link = win.document.createElement("link");
+  link.rel = "dns-prefetch";
+  expect(link.getAttribute("rel") ?? "").toBe("");
+});
+
 test("it posts ready once the document is parsed and renders nothing until init", async () => {
   const f = await frame(() => () => null);
   await tick();
@@ -168,7 +185,10 @@ test("init renders the widget with { id, title }, applies the tokens and the col
   // Only the contract tokens are applied.
   expect(html.getPropertyValue("--evil")).toBe("");
   expect(html.colorScheme).toBe("light");
-  expect(f.posted.some((m) => m.type === "resize" && typeof m.height === "number")).toBe(true);
+  // The message reaches the page window a little later, and slower on a busy machine.
+  const resized = () => f.posted.some((m) => m.type === "resize" && typeof m.height === "number");
+  for (let i = 0; i < 20 && !resized(); i++) await tick();
+  expect(resized()).toBe(true);
 });
 
 test("a tokens message updates the theme; a second init does not render the widget again", async () => {

@@ -7,6 +7,7 @@ import {
 import type { ComponentType } from "react";
 import { createRoot } from "react-dom/client";
 import { onHostMessage, sendToHost } from "./frame-bridge";
+import { installFrameGuards } from "./frame-guards";
 import { FrameBoundary, FrameProblem, widgetKit } from "./kit";
 
 /**
@@ -22,6 +23,9 @@ import { FrameBoundary, FrameProblem, widgetKit } from "./kit";
  */
 
 type Init = Extract<WidgetHostMessage, { type: "init" }>;
+
+// Before any widget code runs (it loads after this script): best-effort guards, see frame-guards.ts.
+installFrameGuards();
 
 const win = window as unknown as Record<string, unknown>;
 win[WIDGET_KIT_GLOBAL] = widgetKit;

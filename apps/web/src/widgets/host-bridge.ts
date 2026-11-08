@@ -32,10 +32,32 @@ const MAX_URL_LENGTH = 2048;
 /** The tallest a frame may report, in CSS pixels. */
 const MAX_HEIGHT = 20_000;
 
+/**
+ * `fetch` messages: a frame may send a burst of `FETCH_BURST`, then `FETCH_PER_SECOND` more each
+ * second. The kit asks for data at most every 15 seconds, so a normal widget never reaches this.
+ * Over the limit the frame gets a 429 at once and the proxy is not called.
+ */
+const FETCH_BURST = 10;
+const FETCH_PER_SECOND = 2;
+
+/** How long a click keeps the browser's user activation, with a small margin. */
+const ACTIVATION_MS = 5100;
+
 interface Entry {
   frame: HostFrame;
   open: number;
   controller: AbortController;
+  /** The frame posted `ready` for its current document: later ones are ignored. */
+  ready: boolean;
+  /** The `fetch` token bucket: tokens left, and when it was last topped up. */
+  tokens: number;
+  tokensAt: number;
+  /** A link was opened and no new click has been seen since (see `openLink`). */
+  opened: boolean;
+  openedAt: number;
+  /** Resize coalescing: the animation frame that closes the current window, and the latest height. */
+  resizeFrame: number;
+  resizePending: number | null;
 }
 
 const entries = new Set<Entry>();
@@ -89,14 +111,69 @@ export function isWebUrl(value: unknown): value is string {
   }
 }
 
-/** Open an http(s) address in a new tab, with no opener and no referrer. */
-function openLink(url: unknown): void {
+/**
+ * Open an http(s) address in a new tab, with no opener and no referrer. It opens only when all of
+ * these hold:
+ *
+ * - the click was inside this frame: it is the focused element of the page (a click in a frame
+ *   focuses it), so a click on the page or in another widget does not count;
+ * - the browser reports user activation (`navigator.userActivation`) and it is active: with no
+ *   such API the link is refused;
+ * - this frame has not opened a link for this activation yet. One click opens one tab. The next
+ *   activation is seen when the activation has ended in between, or when it is still active after
+ *   it should have run out.
+ */
+function openLink(entry: Entry, url: unknown): void {
   if (!isWebUrl(url)) return;
-  // A link opens only on a click in the frame. Where the browser reports user activation, ask for
-  // it, so planted code cannot open tabs by itself. Elsewhere the popup blocker decides.
   const activation = (navigator as { userActivation?: { isActive: boolean } }).userActivation;
-  if (activation && !activation.isActive) return;
+  if (!activation) return;
+  if (!activation.isActive) {
+    entry.opened = false;
+    return;
+  }
+  if (document.activeElement !== entry.frame.iframe) return;
+  const now = performance.now();
+  if (entry.opened && now - entry.openedAt < ACTIVATION_MS) return;
+  entry.opened = true;
+  entry.openedAt = now;
   window.open(url, "_blank", "noopener,noreferrer");
+}
+
+/** Take one `fetch` token. False when the frame is over its limit. */
+function takeFetchToken(entry: Entry): boolean {
+  const now = performance.now();
+  entry.tokens = Math.min(
+    FETCH_BURST,
+    entry.tokens + ((now - entry.tokensAt) / 1000) * FETCH_PER_SECOND,
+  );
+  entry.tokensAt = now;
+  if (entry.tokens < 1) return false;
+  entry.tokens -= 1;
+  return true;
+}
+
+/**
+ * Apply a reported height at most once per animation frame. The first one applies at once, so a
+ * widget shows as early as before. Later ones inside the same frame keep only the latest, which
+ * applies when the frame ends. A frame that floods `resize` costs one state update per frame.
+ */
+function applyResize(entry: Entry, height: number): void {
+  if (entry.resizeFrame !== 0) {
+    entry.resizePending = height;
+    return;
+  }
+  entry.frame.onResize(height);
+  const close = () => {
+    const pending = entry.resizePending;
+    entry.resizePending = null;
+    if (pending === null) {
+      entry.resizeFrame = 0;
+      return;
+    }
+    entry.frame.onResize(pending);
+    entry.resizeFrame = requestAnimationFrame(close);
+  };
+  entry.resizeFrame = requestAnimationFrame(close);
 }
 
 type FetchResult = Extract<WidgetHostMessage, { type: "fetch-result" }>;
@@ -143,6 +220,17 @@ async function proxyFetch(
 }
 
 async function handleFetch(entry: Entry, reqId: number, url: string): Promise<void> {
+  if (!takeFetchToken(entry)) {
+    post(entry, {
+      type: "fetch-result",
+      reqId,
+      ok: false,
+      status: 429,
+      error: "rate_limited",
+      retryAfter: 1,
+    });
+    return;
+  }
   if (entry.open >= MAX_OPEN_REQUESTS) {
     post(entry, {
       type: "fetch-result",
@@ -175,6 +263,9 @@ function onMessage(event: MessageEvent): void {
   if (typeof message !== "object" || message === null) return;
   switch (message.type) {
     case "ready":
+      // One `ready` per document. A new document gets its `init` from the frame `load` event.
+      if (entry.ready) return;
+      entry.ready = true;
       entry.frame.onReady();
       sendInit(entry);
       return;
@@ -189,11 +280,11 @@ function onMessage(event: MessageEvent): void {
       return;
     case "resize":
       if (typeof message.height === "number" && Number.isFinite(message.height)) {
-        entry.frame.onResize(Math.min(MAX_HEIGHT, Math.max(0, Math.ceil(message.height))));
+        applyResize(entry, Math.min(MAX_HEIGHT, Math.max(0, Math.ceil(message.height))));
       }
       return;
     case "open":
-      openLink(message.url);
+      openLink(entry, message.url);
       return;
   }
 }
@@ -260,14 +351,36 @@ function unlisten(): void {
  * Register a frame: its messages are served from now on. Returns the function that unregisters it
  * and cancels its requests. The page listens only while a frame is registered.
  */
-export function registerFrame(frame: HostFrame): { sendInit: () => void; unregister: () => void } {
+export function registerFrame(frame: HostFrame): {
+  sendInit: () => void;
+  newDocument: () => void;
+  unregister: () => void;
+} {
   if (entries.size === 0) listen();
-  const entry: Entry = { frame, open: 0, controller: new AbortController() };
+  const entry: Entry = {
+    frame,
+    open: 0,
+    controller: new AbortController(),
+    ready: false,
+    tokens: FETCH_BURST,
+    tokensAt: performance.now(),
+    opened: false,
+    openedAt: 0,
+    resizeFrame: 0,
+    resizePending: null,
+  };
   entries.add(entry);
   return {
     sendInit: () => sendInit(entry),
+    /** The frame loads a new document: its `ready` counts again. */
+    newDocument: () => {
+      entry.ready = false;
+    },
     unregister: () => {
       entry.controller.abort();
+      if (entry.resizeFrame !== 0) cancelAnimationFrame(entry.resizeFrame);
+      entry.resizeFrame = 0;
+      entry.resizePending = null;
       entries.delete(entry);
       if (entries.size === 0) unlisten();
     },

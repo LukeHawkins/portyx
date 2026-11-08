@@ -70,9 +70,22 @@ beforeEach(() => {
   }) as typeof window.open;
 });
 
+const nav = navigator as unknown as { userActivation?: { isActive: boolean } };
+
+/** A click inside a frame: the browser reports an active user activation and the frame has focus. */
+function clickInside(frame: HTMLIFrameElement) {
+  nav.userActivation = { isActive: true };
+  Object.defineProperty(document, "activeElement", { configurable: true, get: () => frame });
+}
+const endActivation = () => {
+  nav.userActivation = { isActive: false };
+};
+
 afterEach(() => {
   globalThis.fetch = origFetch;
   window.open = origOpen;
+  delete nav.userActivation;
+  delete (document as unknown as Record<string, unknown>).activeElement;
   document.documentElement.classList.remove("light");
   document.documentElement.removeAttribute("style");
 });
@@ -488,6 +501,10 @@ test("removing the tile cancels its requests and drops its later messages", asyn
 
 // --- resize -------------------------------------------------------------------
 
+/** Let the next animation frame pass: resizes of one frame are applied together at its end. */
+const nextFrame = () =>
+  act(async () => await new Promise<void>((r) => requestAnimationFrame(() => r())));
+
 test("resize sets the frame height of an added widget and reveals it", async () => {
   render(<WidgetTile widget={info("a")} />);
   expect(screen.getByText("Loading…")).toBeTruthy();
@@ -497,16 +514,29 @@ test("resize sets the frame height of an added widget and reveals it", async () 
   expect(frameOf("a").style.height).toBe("121px");
   expect(frameOf("a").className).toContain("opacity-100");
   expect(screen.queryByText("Loading…")).toBeNull();
+  await nextFrame();
   act(() => fromFrame(frameOf("a"), { type: "resize", height: 64 }));
   expect(frameOf("a").style.height).toBe("64px");
 });
 
-test("resize is bounded: a frame cannot ask for a negative or a huge height", () => {
+test("resize is bounded: a frame cannot ask for a negative or a huge height", async () => {
   render(<WidgetTile widget={info("a")} />);
   act(() => fromFrame(frameOf("a"), { type: "resize", height: 10_000_000 }));
   expect(frameOf("a").style.height).toBe("20000px");
+  await nextFrame();
   act(() => fromFrame(frameOf("a"), { type: "resize", height: -50 }));
+  await nextFrame();
   expect(frameOf("a").style.height).toBe("0px");
+});
+
+test("a widget that replaces a tile is at least as tall as its content, up to a cap", async () => {
+  render(<WidgetTile widget={info("a")} replaces="weather" />);
+  act(() => fromFrame(frameOf("a"), { type: "resize", height: 213 }));
+  expect(frameOf("a").style.minHeight).toBe("min(213px, 40dvh)");
+  await nextFrame();
+  act(() => fromFrame(frameOf("a"), { type: "resize", height: 20_000 }));
+  await nextFrame();
+  expect(frameOf("a").style.minHeight).toBe("min(20000px, 40dvh)");
 });
 
 test("a widget that replaces a tile ignores the reported height: it fills its cell", () => {
@@ -521,7 +551,13 @@ test("a widget that replaces a tile ignores the reported height: it fills its ce
 
 test("open opens an http or https address in a new tab with no opener and no referrer", () => {
   render(<WidgetTile widget={info("a")} />);
+  clickInside(frameOf("a"));
   act(() => fromFrame(frameOf("a"), { type: "open", url: "https://example.com/a?b=1" }));
+  expect(opened).toEqual([["https://example.com/a?b=1", "_blank", "noopener,noreferrer"]]);
+  // The next click (the activation ended in between) opens the next link.
+  endActivation();
+  act(() => fromFrame(frameOf("a"), { type: "open", url: "http://example.com/" }));
+  clickInside(frameOf("a"));
   act(() => fromFrame(frameOf("a"), { type: "open", url: "http://example.com/" }));
   expect(opened).toEqual([
     ["https://example.com/a?b=1", "_blank", "noopener,noreferrer"],
@@ -531,6 +567,7 @@ test("open opens an http or https address in a new tab with no opener and no ref
 
 test("open refuses javascript:, data:, file:, blob:, relative, empty and non-string addresses", () => {
   render(<WidgetTile widget={info("a")} />);
+  clickInside(frameOf("a"));
   for (const url of [
     "javascript:alert(1)",
     "JaVaScRiPt:alert(1)",
@@ -553,19 +590,22 @@ test("open refuses javascript:, data:, file:, blob:, relative, empty and non-str
   expect(opened).toEqual([]);
 });
 
-test("open needs a recent click where the browser reports user activation", () => {
-  const nav = navigator as unknown as { userActivation?: { isActive: boolean } };
-  nav.userActivation = { isActive: false };
-  try {
-    render(<WidgetTile widget={info("a")} />);
-    act(() => fromFrame(frameOf("a"), { type: "open", url: "https://example.com/" }));
-    expect(opened).toEqual([]);
-    nav.userActivation = { isActive: true };
-    act(() => fromFrame(frameOf("a"), { type: "open", url: "https://example.com/" }));
-    expect(opened).toHaveLength(1);
-  } finally {
-    delete nav.userActivation;
-  }
+test("open needs a click inside this frame: user activation that is active, and the frame focused", () => {
+  render(<WidgetTile widget={info("a")} />);
+  const url = "https://example.com/";
+  // No user activation API: refused.
+  delete nav.userActivation;
+  act(() => fromFrame(frameOf("a"), { type: "open", url }));
+  // Activation over: refused.
+  endActivation();
+  act(() => fromFrame(frameOf("a"), { type: "open", url }));
+  // Active, but the click was on the page or in another widget: refused.
+  nav.userActivation = { isActive: true };
+  act(() => fromFrame(frameOf("a"), { type: "open", url }));
+  expect(opened).toEqual([]);
+  clickInside(frameOf("a"));
+  act(() => fromFrame(frameOf("a"), { type: "open", url }));
+  expect(opened).toHaveLength(1);
 });
 
 test("the load event of the frame sends init too, so a missed ready cannot leave it blank", async () => {
