@@ -139,7 +139,7 @@ Hooks you can use:
 
 Screen sizes (the same values as in the portyx styles):
 - Wide: width above 68.75rem (1100 px). The page has 3 columns.
-- Tablet: width from 50.0625rem to 68.75rem. The page has 2 columns.
+- Tablet: width from 50.0625rem to 68.75rem. The page has 2 columns. A 1024 px laptop uses this layout, so test it there too.
 - Phone: width of 50rem or less. The page has 1 column.
 
 Put a rule in a media query to change one size only. Scope light-theme values under \`:root.light\`. Keep text contrast at 4.5:1 or better.
@@ -250,6 +250,8 @@ import { Stat, List, Button, Muted, useFetchJson, useInterval, useNow, type Widg
 Rules for \`useFetchJson\`:
 - \`data\` and \`error\` can both be set. After a failed refresh, \`data\` keeps the last good value. Keep it on screen and show the error as a note.
 - \`options.every\` is the refresh time in seconds. The minimum is 15. Use 60 or more for a free API.
+- The proxy sends no cookie, no key and no token. An API sees an anonymous caller, so its anonymous limit applies. GitHub allows 60 requests per hour for each IP address. Use a long \`every\` for such an API, for example 3600.
+- When a read fails, \`error\` is one plain sentence, for example "The data could not be loaded (status 404)." Show it as it is. Do not add a second text.
 - A server can answer 429 (too many requests). The portyx proxy also answers 429 with the code \`rate_limited\` when a widget reads too often. Read less often.
 - Get all the data in one call. The proxy keeps an answer for 10 seconds, so a repeated read of one URL costs nothing.
 - Never build the URL from \`Date.now()\` or a random value. A new URL on each render fetches again on each render.
@@ -273,7 +275,10 @@ portyx has no success colour token. Use arrows or signs, such as \`▲ 2.1%\` an
 ### Tile size
 
 - A widget that joins a column is at most min(24rem, 35dvh) tall on a wide screen. Its body scrolls.
-- A widget that replaces a tile fills the cell of that tile. The cell is small: Now Playing is about 14rem wide at 1100 px.
+- A widget that replaces a tile fills the cell of that tile. The cell is small: Now Playing is about 14rem wide at 1100 px. A theme can change the size.
+- The frame of a replacing widget is as tall as the content that the widget reports. It grows to fit that content, up to 40% of the window height. The cell clips more than that.
+- So \`height: 100%\` and \`flex: 1\` inside the widget give a height of 0. Give the content a real size.
+- Inside the frame, \`vw\` is the width of the frame, not of the window. Size by width, for example \`width: min(19rem, 55vw)\`. Then the height follows the width.
 - The header and the padding take about 5rem of the height.
 - Design a compact body. Put the key value first.
 
@@ -301,7 +306,7 @@ ${EXAMPLE_TILE}
 
 Set \`"replaces"\` in \`widget.json\` to one of: ${REPLACEABLE_LIST}. The built-in tile is then not shown, and the widget takes its place.
 
-- The value \`clock\` swaps only the clock face (greeting, time and date). The search bar and the Settings button stay.
+- The value \`clock\` swaps only the clock face (greeting, time and date). The search bar and the Settings button stay. The widget draws the greeting, the time and the date itself.
 - Two widgets with the same \`replaces\`: the first folder name in alphabetical order wins. The second gets an error and shows in its \`slot\`.
 - A replacing widget has the class of the tile it replaces, for example \`.tile-weather\`. A theme rule that hides \`.tile-weather\` also hides the widget.
 
@@ -316,7 +321,33 @@ The tile of a widget has the class \`.tile-widget-<id>\`. Use it in \`theme.css\
 }
 \`\`\`
 
-Layout recipes are in the docs: ${CUSTOMISE_DOCS_URL}
+To move a tile to another column, turn the column wrappers into \`display: contents\` and place each tile with \`grid-column\` and \`grid-row\`. List every tile and every widget in the block. A tile that you leave out takes a free cell. \`order\` alone moves a tile only inside its own wrapper.
+
+A tested block for a small laptop or a tablet (801 to 1100 px). It makes 3 columns that fit one screen:
+
+\`\`\`css
+@media (50.0625rem <= width <= 68.75rem) {
+  :root { --space-bento: 0.75rem; --space-page: 1rem; }
+  .bento-left, .bento-centre, .bento-centre-top,
+  .bento-right, .bento-right[data-widgets] { display: contents; }
+  .bento {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr) minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr) minmax(0, 1fr) auto;
+    height: 100dvh;
+  }
+  .tile-shortcuts   { grid-column: 1; grid-row: 1 / -1; order: 0; }
+  .tile-pinned      { grid-column: 2; grid-row: 1; order: 0; }
+  .tile-clock       { grid-column: 2; grid-row: 2 / 4; order: 0; }
+  .tile-weather     { grid-column: 2; grid-row: 4; order: 0; }
+  .tile-todo        { grid-column: 3; grid-row: 1 / 3; order: 0; }
+  .tile-services    { grid-column: 3; grid-row: 3; order: 0; }
+  .tile-now-playing { grid-column: 3; grid-row: 4; order: 0; }
+}
+\`\`\`
+
+Add a line for each widget, for example \`.tile-widget-crypto { grid-column: 1; grid-row: 4; max-height: none; order: 0; }\`. Then end the Shortcuts rows above that row, for example \`grid-row: 1 / 4\`.
+
+More layout recipes are in the docs: ${CUSTOMISE_DOCS_URL}
 
 ## Test a widget
 
@@ -325,6 +356,7 @@ Layout recipes are in the docs: ${CUSTOMISE_DOCS_URL}
 3. Save the file. The tile reloads by itself.
 4. A runtime error shows in the tile.
 5. A compile error or a manifest error shows in the tile, in Settings > Widgets and in \`portyx check\`.
+6. \`portyx check\` cannot see layout. It passes when a tile is clipped. Look at the page, or at a screenshot, at about 1440x900 and at 1024x768. Check that every tile shows fully and that the page does not scroll by mistake.
 
 ## Rules
 

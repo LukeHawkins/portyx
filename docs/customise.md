@@ -514,7 +514,7 @@ Moving a tile does not change the Tab order. That is the `tabPriority` setting.
 
 #### Tablet and phone widths
 
-The block above leaves tablet (801 to 1100 px) and phone (800 px and below) alone, because it sits in a `min-width: 68.8rem` query. Those widths use their own `order` lists in `apps/web/src/index.css`. A theme can override them with the same selectors. These two overrides are tested at 1000 px and 600 px wide. They put Weather and Now Playing at the top:
+The block above leaves tablet (801 to 1100 px) and phone (800 px and below) alone, because it sits in a `min-width: 68.8rem` query. A 1024 px laptop uses the tablet layout, so test it there too. Those widths use their own `order` lists in `apps/web/src/index.css`. A theme can override them with the same selectors. These two overrides are tested at 1000 px and 600 px wide. They put Weather and Now Playing at the top:
 
 ```css
 @media (50.0625rem <= width <= 68.75rem) {
@@ -524,6 +524,30 @@ The block above leaves tablet (801 to 1100 px) and phone (800 px and below) alon
   .bento-centre-top { order: 0; }   /* the Weather and Now Playing pair */
 }
 ```
+
+**A tablet or small laptop in 3 columns.** The built-in tablet layout has 2 columns and the page scrolls. To get 3 columns that fit one screen, flatten the wrappers and place each tile. This block is tested at 1024 by 768 and at 1440 by 900 (at 1440 it changes nothing). Each rule has `order: 0`, because the built-in tablet rules set an `order`.
+
+```css
+@media (50.0625rem <= width <= 68.75rem) {
+  :root { --space-bento: 0.75rem; --space-page: 1rem; }
+  .bento-left, .bento-centre, .bento-centre-top,
+  .bento-right, .bento-right[data-widgets] { display: contents; }
+  .bento {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr) minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr) minmax(0, 1fr) auto;
+    height: 100dvh;
+  }
+  .tile-shortcuts   { grid-column: 1; grid-row: 1 / -1; order: 0; }
+  .tile-pinned      { grid-column: 2; grid-row: 1; order: 0; }
+  .tile-clock       { grid-column: 2; grid-row: 2 / 4; order: 0; }
+  .tile-weather     { grid-column: 2; grid-row: 4; order: 0; }
+  .tile-todo        { grid-column: 3; grid-row: 1 / 3; order: 0; }
+  .tile-services    { grid-column: 3; grid-row: 3; order: 0; }
+  .tile-now-playing { grid-column: 3; grid-row: 4; order: 0; }
+}
+```
+
+List every tile and every [widget](#place-and-size-a-widget) in the block. A tile you leave out takes a free cell. For a widget, add a line such as `.tile-widget-crypto { grid-column: 1; grid-row: 4; max-height: none; order: 0; }`. Then end the Shortcuts rows above that row, for example `grid-row: 1 / 4`. To undo, delete the whole block.
 
 On a phone the Weather and Now Playing pair is one block (`.bento-centre-top`). It moves as one. To move a tile to a place a theme cannot reach, for example into a new wrapper, make a **source edit** in a clone ([core work](#a-new-built-in-tile-core-work-needs-a-clone)). Move its `TileBoundary` block in `apps/web/src/components/dashboard.tsx`, then adjust the `.bento-*` rules in `apps/web/src/index.css`.
 
@@ -688,7 +712,7 @@ A widget does not call the network: its frame has none. `useFetchJson` asks the 
 - The URL is `https:`, with no user name, no password and no custom port.
 - Every address of the host is public.
 
-The answer is JSON or text, at most 1 MB, with a 10 second timeout. The call is GET only. The daemon sends no cookie and no `Authorization` header. Each widget has a rate limit. A call over the limit gets status 429 with the code `rate_limited`. Use `every: 60` or more for a free API. [`SECURITY.md`](../SECURITY.md) lists every rule.
+The answer is JSON or text, at most 1 MB, with a 10 second timeout. The call is GET only. The daemon sends no cookie and no `Authorization` header. An API therefore sees an anonymous caller, and its anonymous limit applies. GitHub, for example, allows 60 requests per hour for each IP address. Use a long `every` for such an API, for example 3600. When a read fails, `error` is one plain sentence, for example "The data could not be loaded (status 404)." Show it as it is. Each widget has a rate limit. A call over the limit gets status 429 with the code `rate_limited`. Use `every: 60` or more for a free API. [`SECURITY.md`](../SECURITY.md) lists every rule.
 
 Each host in `hosts` is an outside request that the widget makes. Tell the user which hosts a widget reads.
 
@@ -700,10 +724,13 @@ Set `"replaces"` in `widget.json`. The built-in tile is not shown, and the widge
 { "title": "Focus", "icon": "lucide:Timer", "replaces": "now-playing" }
 ```
 
-- A widget that replaces `clock` swaps only the clock face: the greeting, the time and the date. The card stays, with its search bar and its controls strip (the Settings button). A widget can never lock you out of Settings. This widget has no header: its body fills the face.
+- A widget that replaces `clock` swaps only the clock face: the greeting, the time and the date. The widget draws all three itself. The card stays, with its search bar and its controls strip (the Settings button). A widget can never lock you out of Settings. This widget has no header: its body fills the face.
 - Two widgets with the same `replaces` value: the first folder name in alphabetical order wins. The other one gets an error and shows in its `slot`.
 - A replacing widget has the classes of the tile it replaced. A rule on `.tile-weather` also styles a widget that replaces the weather tile. A rule that hides `.tile-weather` also hides that widget.
-- A replacing widget fills the cell of the old tile, and the cell is small. Now Playing is about 14rem wide at 1100 px. The header and the padding take about 5rem of the height. Design a compact body.
+- A replacing widget fills the cell of the old tile, and the cell is small. Now Playing is about 14rem wide at 1100 px. A theme can change the size. The header and the padding take about 5rem of the height. Design a compact body.
+- The frame of a replacing widget is as tall as the content that the widget reports. It grows to fit that content, up to 40% of the window height. The cell clips more than that.
+- So `height: 100%` and `flex: 1` inside the widget give a height of 0. Give the content a real size.
+- Inside the frame, `vw` is the width of the frame, not of the window. Size by width, for example `width: min(19rem, 55vw)`. Then the height follows the width.
 
 | `replaces` value | The class it inherits |
 |---|---|
@@ -752,6 +779,8 @@ Settings > Widgets lists every widget with a switch. The switch saves the widget
 
 Run `portyx check`. It compiles every widget in the rice folder (a forbidden import or an unknown React name fails here) and checks each `widget.json`. It prints one line for each widget: `ok`, `warn` or `error`. It exits with 0 only when every widget passes. A folder with no widgets passes. It warns when a tile looks like it holds a secret, and a warning does not fail the check. It does not type-check a tile and does not run it.
 
+`portyx check` cannot see layout. It passes when a tile is clipped. Look at the page, or at a screenshot, at about 1440 by 900 and at 1024 by 768. A 1024 px laptop uses the tablet layout. Check that every tile shows fully and that the page does not scroll by mistake.
+
 An error shows in 3 places: in the tile, in Settings > Widgets and in `portyx check`. A widget that fails does not stop the rest of the dashboard.
 
 | Problem | What you see |
@@ -760,7 +789,7 @@ An error shows in 3 places: in the tile, in Settings > Widgets and in `portyx ch
 | A compile error (a syntax error, a forbidden import, no default export) | The same card, with the line and the reason. |
 | An error while it renders | The same card with a Retry button, inside the tile. The header and the other tiles stay. Save the fixed file and the tile recovers. |
 | A frame that does not start | After 10 seconds the tile shows "The widget did not start. Check tile.tsx for an error." |
-| A read that fails | `useFetchJson` returns `error`. The widget decides what to show. |
+| A read that fails | `useFetchJson` returns `error`, one plain sentence such as "The data could not be loaded (status 404)." The widget decides what to show. |
 
 ### Export, import and backup
 
