@@ -185,7 +185,7 @@ Your browser -> localhost:5050 -> daemon (Bun + Hono, one binary)
 
 - portyx needs no admin password. Only the Homebrew installer asks for one. A managed Mac may block Homebrew or a third-party tap (`LukeHawkins/homebrew-tap`): ask your admin. There is no installer package for MDM.
 - Hosts to allow: `api.open-meteo.com`, `geocoding-api.open-meteo.com`, and `ipwho.is` if you use auto-location. Shortcut icons come from the sites you add. A widget adds the hosts it lists.
-- The release binary is signed ad hoc unless a Developer ID certificate is configured. It is not notarised: a Homebrew formula install does not need it.
+- The release binary is signed ad hoc. It is not notarised: a Homebrew formula install does not need it.
 - Report a security problem privately through GitHub: [Security > Report a vulnerability](SECURITY.md#report-a-problem).
 - MIT licence, no bundled non-commercial code. One maintainer. Fixes ship through `brew upgrade portyx` (`portyx update` prints the commands).
 
@@ -200,7 +200,7 @@ Your browser -> localhost:5050 -> daemon (Bun + Hono, one binary)
 | **Backup** | Pick a folder, for example in iCloud Drive. portyx saves your whole setup there after each change: the config, your theme and your widgets. Widgets that arrive by import or restore start off. |
 | **Weather** | From Open-Meteo, no API key. |
 | **Also** | Shortcuts and Quick Launch open a site or a Mac app in one click. Search finds shortcuts and running servers, with typos and initials. Every control is on the Tab key, in an order you set. |
-| **Not there** | No Calendar tile, no menu bar icon, no global hotkey. Neither of the last two is planned. |
+| **Not there** | No Calendar tile, no menu bar icon, no global hotkey. |
 
 <table>
 <tr>

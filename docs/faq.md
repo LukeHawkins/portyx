@@ -4,7 +4,7 @@
 
 **Does it run on Windows, Linux or Intel Macs?** No. portyx is macOS only, and the Homebrew build is for Apple silicon.
 
-**Is it a native app?** No. It is a web page that a small helper on your Mac serves to Safari. The helper is a login item that restarts if it stops. That is why there is no global hotkey and no menu bar icon. None is planned.
+**Is it a native app?** No. It is a web page that a small helper on your Mac serves to Safari. The helper is a login item that restarts if it stops. That is why there is no global hotkey and no menu bar icon.
 
 **Is it free?** Yes. portyx is open source under the [MIT licence](../LICENSE). The optional Claude Code gateway is a separate project with a non-commercial licence. portyx does not ship it.
 
