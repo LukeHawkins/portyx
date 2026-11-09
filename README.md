@@ -205,7 +205,7 @@ Your browser -> localhost:5050 -> daemon (Bun + Hono, one binary)
 <table>
 <tr>
 <td width="42%" valign="top"><img src="docs/screenshots/localhost.jpg" alt="The Localhost tile: five servers online (web app on 3000, API on 4000, Storybook on 6006, docs on 8080, admin on 5173) and one pinned server offline (staging on 3999)"></td>
-<td valign="middle"><strong>Localhost.</strong> Every web server on your Mac, up or down, with no setup: Vite, Next.js, Rails, Jupyter, Streamlit, anything that answers HTTP. portyx finds ports with <code>lsof</code> every 15 seconds and checks each with a TCP probe every few seconds, so a dead server shows <strong>offline</strong> at once. Each one gets its name from its page title (for example Storybook), or else from the program behind the port. A click opens the server. A pinned server stays in the list when it is down. It shows web servers by default. "Show all ports" adds the rest, such as Postgres and Redis, at no extra cost: one scan already runs.</td>
+<td valign="middle"><strong>Localhost.</strong> Every web server on your Mac, up or down, with no setup: Vite, Rails, Django, Jupyter, Streamlit, anything that answers HTTP. portyx finds ports with <code>lsof</code> every 15 seconds and checks each with a TCP probe every few seconds, so a dead server shows <strong>offline</strong> at once. Each one gets its name from its page title (for example Storybook), or else from the program behind the port. A click opens the server. A pinned server stays in the list when it is down. It shows web servers by default. "Show all ports" adds the rest, such as Postgres and Redis, at no extra cost: one scan already runs.</td>
 </tr>
 </table>
 
