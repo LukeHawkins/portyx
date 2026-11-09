@@ -185,7 +185,7 @@ Your browser -> localhost:5050 -> daemon (Bun + Hono, one binary)
 
 - portyx needs no admin password. Only the Homebrew installer asks for one. A managed Mac may block Homebrew or a third-party tap (`LukeHawkins/homebrew-tap`): ask your admin. There is no installer package for MDM.
 - Hosts to allow: `api.open-meteo.com`, `geocoding-api.open-meteo.com`, and `ipwho.is` if you use auto-location. Shortcut icons come from the sites you add. A widget adds the hosts it lists.
-- The release binary is signed ad hoc unless a Developer ID certificate is configured. It is not notarised yet.
+- The release binary is signed ad hoc unless a Developer ID certificate is configured. It is not notarised: a Homebrew formula install does not need it.
 - Report a security problem privately through GitHub: [Security > Report a vulnerability](SECURITY.md#report-a-problem).
 - MIT licence, no bundled non-commercial code. One maintainer. Fixes ship through `brew upgrade portyx` (`portyx update` prints the commands).
 
@@ -228,7 +228,7 @@ brew services start portyx
 
 <p align="center"><img src="docs/screenshots/terminal-install.jpg" width="560" alt="A Terminal window with the two install lines pasted and finished"><br>  <sub>This is all the Terminal you need.</sub></p>
 
-Open <http://localhost:5050>. A short welcome card asks for your name, your city and a background. That is it. It takes about 2 minutes. The formula, from the tap [`LukeHawkins/homebrew-tap`](https://github.com/LukeHawkins/homebrew-tap), checks the SHA-256 of the prebuilt [release](https://github.com/LukeHawkins/portyx/releases) binary, and CI builds that binary from the tagged commit. Nothing builds on your Mac. The binary is signed ad hoc and not notarised yet. Homebrew downloads have no quarantine flag, so macOS runs it without a Gatekeeper prompt. Check it yourself: `shasum -a 256` on the release file must match the release page.
+Open <http://localhost:5050>. A short welcome card asks for your name, your city and a background. That is it. It takes about 2 minutes. The formula, from the tap [`LukeHawkins/homebrew-tap`](https://github.com/LukeHawkins/homebrew-tap), checks the SHA-256 of the prebuilt [release](https://github.com/LukeHawkins/portyx/releases) binary, and CI builds that binary from the tagged commit. Nothing builds on your Mac. The binary is signed ad hoc and not notarised. Homebrew downloads have no quarantine flag, so macOS runs it without a Gatekeeper prompt. Check it yourself: `shasum -a 256` on the release file must match the release page.
 
 **4. Make it your homepage.** In Safari: **Settings** > **General**. Set **Homepage** to `http://localhost:5050`, and set **New windows open with** and **New tabs open with** to **Homepage**. Press ⌘T. Run `portyx doctor` to check the setup. It changes nothing.
 

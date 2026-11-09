@@ -25,7 +25,7 @@ brew services start portyx
 
 Open <http://localhost:5050>. You see the dashboard.
 
-The formula comes from the tap [`LukeHawkins/homebrew-tap`](https://github.com/LukeHawkins/homebrew-tap). It installs the prebuilt `portyx` binary from the tagged GitHub release (`portyx-<version>-darwin-arm64.tar.gz`). The formula holds the file's sha256, and Homebrew checks it. The release workflow builds the file. Nothing builds on your Mac, and the binary needs no Bun at run time. The binary is signed ad hoc, not with a Developer ID, and it is not notarised yet. A Homebrew download has no quarantine flag, so macOS runs it without a Gatekeeper prompt (see DEVOPS.md). Check it yourself: run `shasum -a 256` on the release file and compare it with the release page. The formula has one dependency, `media-control`, for the Now Playing tile.
+The formula comes from the tap [`LukeHawkins/homebrew-tap`](https://github.com/LukeHawkins/homebrew-tap). It installs the prebuilt `portyx` binary from the tagged GitHub release (`portyx-<version>-darwin-arm64.tar.gz`). The formula holds the file's sha256, and Homebrew checks it. The release workflow builds the file. Nothing builds on your Mac, and the binary needs no Bun at run time. The binary is signed ad hoc, not with a Developer ID, and it is not notarised. A Homebrew download has no quarantine flag, so macOS runs it without a Gatekeeper prompt (see DEVOPS.md). Check it yourself: run `shasum -a 256` on the release file and compare it with the release page. The formula has one dependency, `media-control`, for the Now Playing tile.
 
 ## What it installs
 
