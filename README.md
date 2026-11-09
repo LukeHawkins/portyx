@@ -13,7 +13,7 @@
   <a href="https://github.com/LukeHawkins/portyx/releases"><img alt="Latest release" src="https://img.shields.io/github/v/release/LukeHawkins/portyx?include_prereleases&amp;label=release"></a>
 </p>
 
-<p align="center"><sub><strong>Free</strong> and open source. Mac only. Works in any browser as your homepage. No account, no tracking. Install uses Terminal.</sub></p>
+<p align="center"><sub><strong>Free</strong> and open source. Apple silicon Macs. Works in any browser as your homepage. No account, no tracking (<a href="docs/privacy.md">privacy</a>). Install uses Terminal.</sub></p>
 
 <p align="center">
   <img src="docs/screenshots/hero.jpg" width="900" alt="The portyx dashboard in the dark theme: a large serif clock reading 09:41, a search bar, and glass tiles for to-dos, local servers, shortcuts, weather and now playing over a dark red and amber gradient">
@@ -36,7 +36,7 @@ Then you make it anything, because portyx is a platform, not a fixed app. Restyl
 
 **No code?** You paste two lines into Terminal once (three if you need Homebrew first). After that it is clicks, or you ask your AI.
 
-<p align="center"><img src="docs/screenshots/quiet-photo.jpg" width="560" alt="portyx kept quiet: your own photograph with only the greeting, the clock and the date on top"><br>  <sub>Want it calm? Hide any tile, or keep only the clock over your own photo. A few lines of CSS. <a href="docs/customise.md#hide-a-tile">How</a>.</sub></p>
+<p align="center"><img src="docs/screenshots/quiet-photo.jpg" width="560" alt="portyx kept quiet: your own photograph with only the greeting, the clock and the date on top"><br>  <sub>Want it calm? Ask your AI to "keep only the clock over my photo", or paste a few lines of CSS. <a href="docs/customise.md#hide-a-tile">How</a>.</sub></p>
 
 ---
 
@@ -205,7 +205,7 @@ Your browser -> localhost:5050 -> daemon (Bun + Hono, one binary)
 <table>
 <tr>
 <td width="42%" valign="top"><img src="docs/screenshots/localhost.jpg" alt="The Localhost tile: five servers online (web app on 3000, API on 4000, Storybook on 6006, docs on 8080, admin on 5173) and one pinned server offline (staging on 3999)"></td>
-<td valign="middle"><strong>Localhost.</strong> Every web server on your Mac, up or down, with no setup. portyx finds ports with <code>lsof</code> every 15 seconds and checks each with a TCP probe every few seconds, so a dead server shows <strong>offline</strong> at once. Each one gets its name from its page title (for example Storybook), or else from the program behind the port. A click opens the server. A pinned server stays in the list when it is down. It shows web servers by default. "Show all ports" adds the rest, such as Postgres and Redis, at no extra cost: one scan already runs.</td>
+<td valign="middle"><strong>Localhost.</strong> Every web server on your Mac, up or down, with no setup: Vite, Next.js, Rails, Jupyter, Streamlit, anything that answers HTTP. portyx finds ports with <code>lsof</code> every 15 seconds and checks each with a TCP probe every few seconds, so a dead server shows <strong>offline</strong> at once. Each one gets its name from its page title (for example Storybook), or else from the program behind the port. A click opens the server. A pinned server stays in the list when it is down. It shows web servers by default. "Show all ports" adds the rest, such as Postgres and Redis, at no extra cost: one scan already runs.</td>
 </tr>
 </table>
 
