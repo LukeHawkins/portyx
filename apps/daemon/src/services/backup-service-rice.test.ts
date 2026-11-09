@@ -293,6 +293,41 @@ test("a rice-only backup is offered for restore on a fresh Mac", async () => {
   expect((await t.status()).restore?.file).toBe((await files())[0] as string);
 });
 
+test("a fresh config with rice files written here gets no restore offer from its own backup", async () => {
+  const fresh = new ConfigStore(join(root, "config-fresh"));
+  await fresh.patchSettings({ backupDir: bk });
+  const s = new BackupService(fresh, {
+    validate: validateConfigExport,
+    riceDir: () => rice,
+    now: () => new Date(clock++),
+  });
+  // First run: `portyx init` or an AI writes rice files before the welcome card is done.
+  await put("theme.css", "x");
+  await s.run(true);
+  expect(await files()).toHaveLength(1);
+  expect((await s.status()).restore).toBeNull();
+});
+
+test("a real backup is still offered on a fresh config that has local rice files", async () => {
+  await put("theme.css", "x");
+  await service().run();
+  const other = new ConfigStore(join(root, "config-other"));
+  await other.patchSettings({ backupDir: bk });
+  const t = new BackupService(other, { validate: validateConfigExport, riceDir: () => rice });
+  expect((await t.status()).restore?.file).toBe((await files())[0] as string);
+});
+
+test("a rice change after onboarding still backs up", async () => {
+  const s = service();
+  await s.run();
+  expect(await files()).toHaveLength(1);
+  await put("theme.css", "body{}");
+  await s.run(true);
+  const all = await files();
+  expect(all).toHaveLength(2);
+  expect((await read(all.at(-1) as string)).rice?.files.map((f) => f.path)).toEqual(["theme.css"]);
+});
+
 async function shortcutCount(name: string): Promise<number> {
   return (await read(name)).config.shortcuts.length;
 }

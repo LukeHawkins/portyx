@@ -445,9 +445,14 @@ export class BackupService {
 
   /**
    * The newest valid backup with a real config, with its validated config. A backup of an empty
-   * config that holds rice files is offered only when no backup has a real config. Null when none.
+   * config that holds rice files is offered only when no backup has a real config, and only when
+   * `riceOnly` is true (this Mac holds no rice files, so the backup would bring something back).
+   * Null when none.
    */
-  async restoreCandidate(scanned?: { dir: string; files: string[] }): Promise<{
+  async restoreCandidate(
+    scanned?: { dir: string; files: string[] },
+    riceOnly = true,
+  ): Promise<{
     file: string;
     exportedAt: string;
     config: PortyxConfig;
@@ -463,7 +468,7 @@ export class BackupService {
       const result = this.validate(doc);
       if (!result.ok) continue;
       const fresh = isFreshConfig(result.config);
-      if (fresh && !result.rice?.files.length) continue;
+      if (fresh && (!riceOnly || !result.rice?.files.length)) continue;
       const exportedAt = isObject(doc) && typeof doc.exportedAt === "string" ? doc.exportedAt : "";
       const found = { file: name, exportedAt, config: result.config };
       if (!fresh) return found;
@@ -513,7 +518,10 @@ export class BackupService {
     const lastBackupAt = scan.entries.at(-1)?.exportedAt ?? null;
     let restore: BackupStatus["restore"] = null;
     if (isFreshConfig(await this.store.read())) {
-      const candidate = await this.restoreCandidate({ dir, files });
+      // A rice-only backup is no restore offer on a Mac that already has rice files: the files
+      // there are the same ones (a first run where `portyx init` or an AI wrote the rice).
+      const noLocalRice = (await collectRiceBundle(this.riceDir())).files.length === 0;
+      const candidate = await this.restoreCandidate({ dir, files }, noLocalRice);
       if (candidate) restore = { file: candidate.file, exportedAt: candidate.exportedAt };
     }
     return {
