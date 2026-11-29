@@ -1,6 +1,6 @@
 # portyx
 
-> portyx is a free, open-source homepage and new-tab dashboard for macOS on Apple silicon. A small local helper serves it at http://localhost:5050, and any browser can use it as the homepage. It shows every local dev server (port) at a glance, your shortcuts, to-dos from Apple Reminders, Now Playing, the weather and the time. You or your AI customise it with plain files in `~/.config/portyx/`: one CSS file (`theme.css`) for the look and the layout, and widgets (a React `tile.tsx` plus a `widget.json`) for new tiles or to replace a built-in tile. Each widget runs in a sandboxed frame. Install with Homebrew: `brew install lukehawkins/tap/portyx`, then `brew services start portyx`. MIT licence.
+> portyx is a free, open-source homepage and new-tab dashboard for macOS on Apple silicon. A small local helper serves it at http://localhost:5050, and any browser can use it as the homepage. It shows every local dev server (port) at a glance, your shortcuts, to-dos from Apple Reminders, Now Playing, the weather and the time. The user picks a look (Calm: only the clock; Balanced, the default; Full: everything) and can switch each tile on or off. You or your AI customise it with plain files in `~/.config/portyx/`: one CSS file (`theme.css`) for the look and the layout, and widgets (a React `tile.tsx` plus a `widget.json`) for new tiles or to replace a built-in tile. Each widget runs in a sandboxed frame. Install with Homebrew: `brew install lukehawkins/tap/portyx`, then `brew services start portyx`. MIT licence.
 
 To customise portyx for a user, read docs/customise.md first. It holds every theme token, layout hook, widget rule and the sandbox limits.
 
@@ -9,7 +9,7 @@ To customise portyx for a user, read docs/customise.md first. It holds every the
 - [README](https://raw.githubusercontent.com/LukeHawkins/portyx/main/README.md): what portyx is, screenshots, install, limits
 - [Customise reference](https://raw.githubusercontent.com/LukeHawkins/portyx/main/docs/customise.md): theme tokens, layout hooks, widgets and the sandbox (the file to give an AI)
 - [Customise with your AI](https://raw.githubusercontent.com/LukeHawkins/portyx/main/docs/with-ai.md): prompts, undo steps and a safe way to test
-- [How it works](https://raw.githubusercontent.com/LukeHawkins/portyx/main/docs/how-it-works.md): what runs on the Mac, what each tile does, the 3 looks, notes for a work Mac
+- [How it works](https://raw.githubusercontent.com/LukeHawkins/portyx/main/docs/how-it-works.md): what runs on the Mac, what each tile does, backgrounds, a whole widget, notes for a work Mac
 - [Install](https://raw.githubusercontent.com/LukeHawkins/portyx/main/docs/install.md): Homebrew install, the browser homepage setup, uninstall
 - [Privacy](https://raw.githubusercontent.com/LukeHawkins/portyx/main/docs/privacy.md): what leaves the Mac and what the helper can do
 - [Security](https://raw.githubusercontent.com/LukeHawkins/portyx/main/SECURITY.md): the threat model, the widget sandbox and its limits

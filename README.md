@@ -16,11 +16,11 @@
   <img src="docs/screenshots/hero.gif" width="880" alt="An animation. A calm page at localhost:5050 shows a large clock over a mountain lake. The user asks their AI to bring back the to-dos, the weather and the shortcuts, and they appear. Then they ask for a tile that counts down to a trip to Lisbon, and the tile appears.">
 </p>
 
-<p align="center"><sub>The two asks: "Bring back my to-dos, the weather and my shortcuts." Then "Add a tile that counts down to my trip to Lisbon."<br><strong>Free and open source.</strong> Mac only, Apple silicon. No account, no tracking. Works in any browser. <a href="#install">Install in 2 lines</a> (it uses Terminal).</sub></p>
+<p align="center"><sub>The two asks: "Bring back my to-dos, the weather and my shortcuts." Then "Add a tile that counts down to my trip to Lisbon."<br><strong>Free and open source.</strong> Mac only, Apple silicon. No account, no tracking. Works in any browser. <a href="#install">Install with Homebrew</a> (it uses Terminal).</sub></p>
 
 portyx is a homepage and new-tab page that runs on your Mac. It can show the time, search, your shortcuts, your to-dos from Apple Reminders, the weather, what is playing and every dev server you have running. Or it can show only a clock over a photo you love. You choose.
 
-Then you make it yours. You do not hunt through settings or a theme store. You tell your own AI what you want, and it changes plain files on your Mac.
+Then you make it yours. You do not hunt through settings or a theme store. You tell your own AI what you want, and it changes plain files on your Mac. No AI needed for the basics: the welcome card and Settings pick the look, your photo and the tiles.
 
 ## Start calm. Add what you want.
 
@@ -30,7 +30,7 @@ Pick how much you see in the welcome card or in Settings, or ask your AI. Each t
   <img src="docs/screenshots/looks.jpg" width="900" alt="The three looks over the same lake photograph, from least to most. Calm shows the greeting, the time and the date. Balanced, the default, adds shortcuts, weather and to-dos. Full shows everything, including the Localhost dev-server tile and Now Playing.">
 </p>
 
-Search and Settings appear in Calm when you move the mouse. Hide the Localhost tile, and portyx is a calm homepage that is all yours. Search still lists your local servers.
+Search and Settings appear in Calm when you move the mouse. Use your own photos in Settings > Background. Full adds the Localhost tile: every dev server on your Mac, found with `lsof` every 15 seconds, with no setup.
 
 ## Your AI makes it yours
 
@@ -45,11 +45,45 @@ Use the AI you already have: Claude Code, Codex, Cursor, ChatGPT or any agent th
 | "Keep only the clock over my photo." | The look and the layout | `theme.css` |
 | "Make me a tile that counts down to my trip." | A new tile, or a new face for a built-in one | `widgets/<id>/tile.tsx` and `widget.json` |
 
-The page changes in about a second. No restart, no build. To undo, delete the file. A widget is two small files ([an example](docs/how-it-works.md#a-whole-widget)). More prompts, undo steps and a safe way to test: [Customise with your AI](docs/with-ai.md).
+The page changes in about a second. No restart, no build. To undo, delete the file. More prompts, undo steps and a safe way to test: [Customise with your AI](docs/with-ai.md).
+
+<details>
+<summary><strong>See a whole widget: two files, 14 lines</strong></summary>
+
+This one counts the days to a date. Your AI writes it in `~/.config/portyx/widgets/<id>/` and the tile appears at once.
+
+`widget.json`:
+
+```json
+{
+  "title": "Trip to Lisbon",
+  "icon": "lucide:Plane",
+  "slot": "left"
+}
+```
+
+`tile.tsx`:
+
+```tsx
+import { Stat, useNow } from "portyx";
+
+const DATE = "2027-02-12"; // change this line
+
+export default function Tile() {
+  const now = useNow(60_000);
+  const days = Math.ceil((new Date(`${DATE}T00:00`).getTime() - now.getTime()) / 864e5);
+  return <Stat label="Days to go" value={Math.max(days, 0)} sub={DATE} />;
+}
+```
+
+Three more in [`examples/widgets`](examples/widgets/README.md). The rules are in [Customise: Widgets](docs/customise.md#4-widgets).
+
+</details>
 
 ## Safe to trust
 
-- **Local only.** A small helper serves the page at `http://localhost:5050`. Nothing on your network can reach it. No analytics, no telemetry, no update checks ([privacy](docs/privacy.md)).
+- **Local only.** A small helper serves the page at `http://localhost:5050`. Nothing on your network can reach it. No analytics, no telemetry, no update checks.
+- **What leaves your Mac.** Weather and city search go to Open-Meteo, with coordinates rounded to 2 decimals. Each shortcut you add fetches the title and icon of its site. A widget reads only the hosts it lists. Your own AI endpoint is used only if you set one. The full list is in [Privacy](docs/privacy.md).
 - **Sandboxed widgets.** Each widget runs in its own frame. It cannot touch the page, your settings, the portyx API or other widgets. A widget from an import or a restore starts off.
 - **Light and open.** MIT licence. It uses under 100 MB of memory and about 0% CPU at idle.
 
@@ -71,12 +105,6 @@ portyx needs no admin password. Only the Homebrew installer asks for one. A mana
 
 </details>
 
-<details>
-<summary><strong>What leaves my Mac?</strong></summary>
-
-Weather and city search go to Open-Meteo, with coordinates rounded to 2 decimals. Each shortcut you add fetches the title and icon of its site. Your own AI endpoint is used only if you set one. The full list is in [Privacy](docs/privacy.md).
-
-</details>
 
 ## Install
 
@@ -137,6 +165,8 @@ AI made bespoke software possible for everyone. Most of us still use software bu
 - **Version 0.1.** It is new, and one person maintains it. The author uses it every day.
 
 ## Docs
+
+Built with TypeScript, Bun, Hono, React and Vite.
 
 [Customise with your AI](docs/with-ai.md) · [Customise reference](docs/customise.md) · [Install](docs/install.md) · [How it works](docs/how-it-works.md) · [Privacy and security](docs/privacy.md) · [SECURITY.md](SECURITY.md) · [FAQ](docs/faq.md) · [Comparison](docs/comparison.md) · [Data and backup](docs/data-and-backup.md) · [AI backend](docs/ai-backend.md) · [Example themes](examples/themes/README.md) · [Example widgets](examples/widgets/README.md) · [Contributing](docs/contributing.md) · [For AI agents](AGENTS.md)
 
