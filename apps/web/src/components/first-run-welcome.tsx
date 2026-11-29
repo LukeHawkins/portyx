@@ -71,12 +71,15 @@ function WelcomeCard({ config }: { config: PortyxConfig }) {
     },
     [],
   );
-  // The look. Balanced is pre-selected for a new user (no list yet, or an empty one: nothing was
-  // chosen). A config that already has a list keeps its own; "custom" (a list that matches no
+  // The look. Balanced is pre-selected for a new user (no list yet: nothing was chosen; an explicit empty
+  // list is Full and is kept). A config that already has a list keeps its own; "custom" (a list that matches no
   // look) stays as it is until the user picks one.
   const [look, setLook] = useState<LookId | "custom">(
-    settings.hiddenTiles?.length ? lookOf(settings.hiddenTiles) : DEFAULT_LOOK,
+    settings.hiddenTiles !== undefined ? lookOf(settings.hiddenTiles) : DEFAULT_LOOK,
   );
+  // The tiles the chosen look hides. Without the Shortcuts tile nothing listens for the add event.
+  const hiddenNow: readonly string[] = look === "custom" ? (settings.hiddenTiles ?? []) : LOOKS[look];
+  const canAddShortcut = !hiddenNow.includes("shortcuts");
   const setPreview = useUiStore((s) => s.setPreviewHiddenTiles);
   // Show the chosen look behind the card now; it is saved with Done or Skip.
   useEffect(() => {
@@ -163,7 +166,7 @@ function WelcomeCard({ config }: { config: PortyxConfig }) {
             id={titleId}
             className="font-display text-3xl text-foreground leading-none tracking-tight"
           >
-            Welcome to Portyx
+            Welcome to portyx
           </h2>
           <p className="text-muted-foreground text-sm">
             A few quick choices. You can change all of them later in Settings.
@@ -282,14 +285,16 @@ function WelcomeCard({ config }: { config: PortyxConfig }) {
               : `Restore your backup from ${new Date(restoreOffer.exportedAt).toLocaleDateString()}`}
           </button>
         )}
-        <button
-          type="button"
-          onClick={() => finishWith(true)}
-          aria-disabled={finish.isPending}
-          className={restoreOffer ? secondaryBtnCls : primaryBtnCls}
-        >
-          Add your first shortcut
-        </button>
+        {canAddShortcut && (
+          <button
+            type="button"
+            onClick={() => finishWith(true)}
+            aria-disabled={finish.isPending}
+            className={restoreOffer ? secondaryBtnCls : primaryBtnCls}
+          >
+            Add your first shortcut
+          </button>
+        )}
         <div className="flex items-center justify-between">
           <button
             type="button"

@@ -60,7 +60,7 @@ export function ControlsStrip({ onSettingsOpen }: { onSettingsOpen: () => void }
           type="button"
           tabIndex={tabIndex}
           onClick={() => setAboutOpen(true)}
-          aria-label="About Portyx"
+          aria-label="About portyx"
           className={btn}
         >
           <Info className="size-4" aria-hidden />
@@ -101,7 +101,7 @@ function AboutModal({ onClose }: { onClose: () => void }) {
             id={titleId}
             className="font-display text-3xl text-foreground leading-none tracking-tight"
           >
-            Portyx
+            portyx
           </p>
           <p className="font-medium text-[0.6rem] text-muted-foreground/60 uppercase tracking-[0.22em]">
             v{__APP_VERSION__}

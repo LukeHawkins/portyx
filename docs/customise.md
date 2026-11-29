@@ -423,11 +423,11 @@ portyx has 3 looks. A look is a named set of hidden tiles. Pick one in Settings 
 | Balanced | To do, the clock card, Weather and Shortcuts. | `curl -s -X PATCH http://127.0.0.1:5050/api/config -H 'Content-Type: application/json' -d '{"hiddenTiles":["localhost","now-playing","quick-launch"]}'` |
 | Full | Every tile. This is the default for an existing install. | `curl -s -X PATCH http://127.0.0.1:5050/api/config -H 'Content-Type: application/json' -d '{"hiddenTiles":[]}'` |
 
-Balanced is the pre-selected look in the welcome card. A config with no `hiddenTiles` field shows the Full look. Any other set of tiles is the Custom look. A hidden tile is not drawn, makes no data request and skips the Tab key. A widget that replaces a hidden tile is hidden too. A widget that joins a column always shows.
+Balanced is the pre-selected look in the welcome card. A config with no `hiddenTiles` field shows the Full look. Any other set of tiles is the Custom look. A hidden tile is not drawn, stops its data requests and skips the Tab key, except that search still lists local servers. A widget that replaces a hidden tile is hidden too. A widget that joins a column always shows.
 
 ### Hide a tile
 
-Use the setting first: Settings > Layout has one switch for each tile. An AI sends `{"hiddenTiles":["weather"]}` with the PATCH above. The clock card can not be switched off.
+Use the setting first: Settings > Layout has one switch for each tile. An AI sends `{"hiddenTiles":["weather"]}` with the PATCH above. The clock card can not be switched off. A tile hidden with the setting is not drawn and stops its data requests, except that search still lists local servers.
 
 Use `theme.css` only when you need more, for example to hide the tile at one screen size. Each tile has a class: `.tile-pinned` (Quick Launch), `.tile-clock`, `.tile-weather`, `.tile-now-playing`, `.tile-todo`, `.tile-services` (Localhost) and `.tile-shortcuts`.
 

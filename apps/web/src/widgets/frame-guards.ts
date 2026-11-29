@@ -303,8 +303,13 @@ function blockLinkHints(win: FrameWindow): void {
     attributes: true,
     attributeFilter: ["rel"],
   });
+  // Hold the observer for as long as the frame window lives. Browsers keep an observing observer
+  // alive anyway; some test DOMs hold it only weakly and drop it on garbage collection.
+  liveObservers.set(win, observer);
   for (const link of doc.querySelectorAll("link[rel]")) dropLink(link);
 }
+
+const liveObservers = new WeakMap<object, MutationObserver>();
 
 /** Install every guard on a frame window. Call it once, before the widget script runs. */
 export function installFrameGuards(win: FrameWindow = window): void {

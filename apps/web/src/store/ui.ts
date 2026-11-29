@@ -12,12 +12,20 @@ export const SWEEP_KEY = "portyx.showClockSweep";
 export const ACCENT_KEY = "portyx.accentColor";
 
 function readStoredTheme(): Theme {
-  if (typeof localStorage === "undefined") return "dark";
-  return localStorage.getItem(STORAGE_KEY) === "light" ? "light" : "dark";
+  try {
+    if (typeof localStorage === "undefined") return "dark";
+    return localStorage.getItem(STORAGE_KEY) === "light" ? "light" : "dark";
+  } catch {
+    return "dark";
+  }
 }
 
 function persistTheme(theme: Theme): void {
-  if (typeof localStorage !== "undefined") localStorage.setItem(STORAGE_KEY, theme);
+  try {
+    if (typeof localStorage !== "undefined") localStorage.setItem(STORAGE_KEY, theme);
+  } catch {
+    // Blocked storage throws: the theme then lasts for this page only.
+  }
 }
 
 /** The settings the store mirrors from `config.json` (the source of truth). */
@@ -67,20 +75,40 @@ interface UiState {
  * The active class is applied to <html> by `useApplyTheme`.
  */
 function readStoredAccent(): AccentColor | null {
-  if (typeof localStorage === "undefined") return null;
-  const raw = localStorage.getItem(ACCENT_KEY);
-  if (!raw) return null;
-  try { return JSON.parse(raw) as AccentColor; } catch { return null; }
+  try {
+    if (typeof localStorage === "undefined") return null;
+    const raw = localStorage.getItem(ACCENT_KEY);
+    return raw ? (JSON.parse(raw) as AccentColor) : null;
+  } catch {
+    return null;
+  }
 }
 
 function cacheAccent(v: AccentColor | null): void {
-  if (typeof localStorage === "undefined") return;
-  if (v) localStorage.setItem(ACCENT_KEY, JSON.stringify(v));
-  else localStorage.removeItem(ACCENT_KEY);
+  try {
+    if (typeof localStorage === "undefined") return;
+    if (v) localStorage.setItem(ACCENT_KEY, JSON.stringify(v));
+    else localStorage.removeItem(ACCENT_KEY);
+  } catch {
+    // Blocked storage throws: the accent then lasts for this page only.
+  }
+}
+
+/** A saved on/off flag; on when nothing is saved or storage is blocked. */
+function readBool(key: string): boolean {
+  try {
+    return typeof localStorage === "undefined" ? true : localStorage.getItem(key) !== "false";
+  } catch {
+    return true;
+  }
 }
 
 function cacheBool(key: string, v: boolean): void {
-  if (typeof localStorage !== "undefined") localStorage.setItem(key, String(v));
+  try {
+    if (typeof localStorage !== "undefined") localStorage.setItem(key, String(v));
+  } catch {
+    // Blocked storage throws: the setting then lasts for this page only.
+  }
 }
 
 export const useUiStore = create<UiState>((set) => ({
@@ -113,9 +141,7 @@ export const useUiStore = create<UiState>((set) => ({
   },
   closeModal: () => set({ openModal: null }),
   showShortcutLabels:
-    typeof localStorage !== "undefined"
-      ? localStorage.getItem(LABELS_KEY) !== "false"
-      : true,
+    readBool(LABELS_KEY),
   setShowShortcutLabels: (v) => {
     cacheBool(LABELS_KEY, v);
     set({ showShortcutLabels: v });
@@ -125,9 +151,7 @@ export const useUiStore = create<UiState>((set) => ({
   draggingPinnedId: null,
   setDraggingPinnedId: (id) => set({ draggingPinnedId: id }),
   showClockSweep:
-    typeof localStorage !== "undefined"
-      ? localStorage.getItem(SWEEP_KEY) !== "false"
-      : true,
+    readBool(SWEEP_KEY),
   setShowClockSweep: (v) => {
     cacheBool(SWEEP_KEY, v);
     set({ showClockSweep: v });

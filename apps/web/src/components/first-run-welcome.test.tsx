@@ -91,10 +91,10 @@ function renderCard(c: PortyxConfig = current, seedHealth = true) {
 }
 /** Poll until the card is gone. (RTL waitFor on a removed dialog is very slow in happy-dom.) */
 async function gone() {
-  for (let i = 0; i < 40 && screen.queryByText("Welcome to Portyx"); i++) {
+  for (let i = 0; i < 40 && screen.queryByText("Welcome to portyx"); i++) {
     await new Promise((r) => setTimeout(r, 25));
   }
-  expect(screen.queryByText("Welcome to Portyx")).toBeNull();
+  expect(screen.queryByText("Welcome to portyx")).toBeNull();
 }
 const patches = () => calls.filter((c) => c.method === "PATCH");
 
@@ -103,12 +103,12 @@ test("shows nothing when onboarded is true or absent", () => {
   expect(screen.queryByRole("dialog", { hidden: true })).toBeNull();
   cleanup();
   renderCard(config({ onboarded: undefined }));
-  expect(screen.queryByText("Welcome to Portyx")).toBeNull();
+  expect(screen.queryByText("Welcome to portyx")).toBeNull();
 });
 
 test("shows the card on a fresh install with the name prefilled and sends no IP lookup", () => {
   renderCard();
-  expect(screen.getByText("Welcome to Portyx")).toBeTruthy();
+  expect(screen.getByText("Welcome to portyx")).toBeTruthy();
   expect((screen.getByLabelText("Your name") as HTMLInputElement).value).toBe("Sam");
   expect(screen.getByText(/Sends one request to an IP lookup service/)).toBeTruthy();
   expect(calls.some((c) => c.url.endsWith("/detect-location"))).toBe(false);
@@ -173,7 +173,7 @@ test("Add your first shortcut saves, closes, then fires portyx:add-shortcut", as
     renderCard();
     fireEvent.click(screen.getByRole("button", { name: "Add your first shortcut" }));
     await waitFor(() => expect(heard).toHaveBeenCalledTimes(1));
-    expect(screen.queryByText("Welcome to Portyx")).toBeNull();
+    expect(screen.queryByText("Welcome to portyx")).toBeNull();
     expect(patches()[0].body).toEqual({ onboarded: true, hiddenTiles: ["localhost", "now-playing", "quick-launch"] });
   } finally {
     window.removeEventListener("portyx:add-shortcut", heard);
@@ -185,7 +185,7 @@ test("a failed save keeps the card open and shows an inline alert", async () => 
   globalThis.fetch = mock(() => Promise.resolve(json({ error: "Disk is full" }, 500))) as never;
   fireEvent.click(screen.getByRole("button", { name: "Done" }));
   expect((await screen.findByRole("alert")).textContent).toBe("Disk is full");
-  expect(screen.getByText("Welcome to Portyx")).toBeTruthy();
+  expect(screen.getByText("Welcome to portyx")).toBeTruthy();
 });
 
 test("a backup restore is offered first, as the primary action, with its date", async () => {
@@ -304,7 +304,7 @@ test("nothing shows while the health query is pending", async () => {
   globalThis.fetch = mock(() => new Promise<Response>(() => {})) as never;
   renderCard(current, false);
   await new Promise((r) => setTimeout(r, 50));
-  expect(screen.queryByText("Welcome to Portyx")).toBeNull();
+  expect(screen.queryByText("Welcome to portyx")).toBeNull();
 });
 
 test("a failed Add your first shortcut does not open the form on a later unmount", async () => {
@@ -366,4 +366,27 @@ test("a config that already has a custom list keeps it and previews nothing", as
   fireEvent.click(screen.getByRole("button", { name: "Skip" }));
   await gone();
   expect(patches()[0].body).toEqual({ onboarded: true });
+});
+
+test("Calm hides the Add your first shortcut button: the Shortcuts tile is not there to open", () => {
+  renderCard();
+  expect(screen.getByRole("button", { name: "Add your first shortcut" })).toBeTruthy();
+  fireEvent.click(lookButton(/^Calm/));
+  expect(screen.queryByRole("button", { name: "Add your first shortcut" })).toBeNull();
+  expect(screen.getByRole("button", { name: "Done" })).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Skip" })).toBeTruthy();
+  fireEvent.click(lookButton(/^Full/));
+  expect(screen.getByRole("button", { name: "Add your first shortcut" })).toBeTruthy();
+});
+
+test("a custom list that hides Shortcuts also hides the button", () => {
+  renderCard(config({ hiddenTiles: ["shortcuts"] }));
+  expect(screen.queryByRole("button", { name: "Add your first shortcut" })).toBeNull();
+});
+
+test("an explicit empty list is Full, not 'nothing chosen'", () => {
+  renderCard(config({ hiddenTiles: [] }));
+  expect(lookButton(/^Full/).getAttribute("aria-pressed")).toBe("true");
+  expect(lookButton(/^Balanced/).getAttribute("aria-pressed")).toBe("false");
+  expect(useUiStore.getState().previewHiddenTiles).toEqual([]);
 });

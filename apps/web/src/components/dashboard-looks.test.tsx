@@ -308,3 +308,99 @@ test("Calm respects reduced motion: the fade has no transition", () => {
     /prefers-reduced-motion: reduce\) \{[^}]*search-bar-wrap\)\s*\{\s*transition: none;/,
   );
 });
+
+// --- Looks never beat a theme.css rule, and Full has no look rule -----------------------------
+
+/** Every selector of the look rules in index.css (comments and @-rules removed). */
+function lookSelectors(): string[] {
+  const from = css.indexOf("/* --- Looks (Settings > Layout)");
+  const to = css.indexOf("/* --- Glass surface");
+  const calmGlass = css.indexOf(":where(.bento[data-look=\"calm\"]) .tile-clock {", to);
+  const text = (css.slice(from, to) + css.slice(calmGlass, css.indexOf("}", calmGlass) + 1))
+    .replace(/\/\*[\s\S]*?\*\//g, "");
+  const out: string[] = [];
+  for (const m of text.matchAll(/(?:^|[};{])\s*([^{};@]+)\{/g)) {
+    // Split the list on top-level commas only.
+    let depth = 0;
+    let cur = "";
+    for (const ch of m[1]) {
+      if (ch === "(" || ch === "[") depth++;
+      if (ch === ")" || ch === "]") depth--;
+      if (ch === "," && depth === 0) {
+        out.push(cur.trim());
+        cur = "";
+      } else cur += ch;
+    }
+    if (cur.trim()) out.push(cur.trim());
+  }
+  return out.filter(Boolean);
+}
+
+/** The class/attribute/pseudo-class weight (b) of a selector. `:where` counts 0, `:is`/`:not` the heaviest argument. */
+function weight(sel: string): number {
+  let total = 0;
+  let i = 0;
+  while (i < sel.length) {
+    const rest = sel.slice(i);
+    const fn = rest.match(/^:(where|is|not|has)\(/);
+    if (fn) {
+      let depth = 1;
+      let j = fn[0].length;
+      while (j < rest.length && depth > 0) {
+        if (rest[j] === "(") depth++;
+        if (rest[j] === ")") depth--;
+        j++;
+      }
+      const inner = rest.slice(fn[0].length, j - 1);
+      if (fn[1] !== "where") {
+        total += Math.max(...inner.split(",").map((a) => weight(a.trim())));
+      }
+      i += j;
+    } else if (/^(\.[\w-]+|\[[^\]]*\]|:[\w-]+)/.test(rest)) {
+      total += 1;
+      i += (rest.match(/^(\.[\w-]+|\[[^\]]*\]|:[\w-]+)/) as RegExpMatchArray)[0].length;
+    } else i += 1;
+  }
+  return total;
+}
+
+test("every look rule is no stronger than a plain class rule, so a theme.css rule wins", () => {
+  const sels = lookSelectors();
+  expect(sels.length).toBeGreaterThan(20);
+  for (const s of sels) expect([s, weight(s)]).toEqual([s, Math.min(weight(s), 1)]);
+  // The link of theme.css is added last in <head>, so an equal weight wins by order.
+  expect(weight(".bento-left")).toBe(1);
+  expect(weight(':where(.bento:not([data-look="full"])) .bento-left:where(:not([data-widgets]))')).toBe(1);
+});
+
+test("a theme-style rule wins over the look in Balanced, Custom and Full", async () => {
+  // Cascade check on the page: the look rule must not match the class a theme styles at higher weight.
+  const sels = lookSelectors().filter((s) => /bento-left/.test(s));
+  expect(sels.length).toBeGreaterThan(0);
+  for (const s of sels) expect(weight(s)).toBeLessThanOrEqual(weight(".bento-left"));
+  for (const hidden of [BALANCED, ["todo", "localhost", "shortcuts"], []]) {
+    const { container, unmount } = setup(hidden);
+    await act(async () => {});
+    const left = container.querySelector(".bento-left");
+    // The theme rule `.bento-left { grid-template-rows: 2fr 1fr }` has weight 1, the same as every
+    // look selector that can reach this element, and comes later: it wins.
+    for (const s of sels) if (left?.matches(s)) expect(weight(s)).toBeLessThanOrEqual(1);
+    unmount();
+  }
+});
+
+test("Full has no look rule: no look selector matches any element", async () => {
+  const { container } = setup([]);
+  await act(async () => {});
+  expect(bento(container).getAttribute("data-look")).toBe("full");
+  const sels = lookSelectors().filter((s) => !s.startsWith("@"));
+  for (const s of sels) {
+    let hits: Element[] = [];
+    try {
+      hits = [...container.querySelectorAll(s)];
+    } catch {
+      // A selector this DOM cannot parse is covered by the weight test above.
+    }
+    expect([s, hits.length]).toEqual([s, 0]);
+  }
+});

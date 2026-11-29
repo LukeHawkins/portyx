@@ -5,7 +5,7 @@ export const CALM_IDLE_MS = 3000;
 
 /**
  * Calm look only: shows the search bar and the controls strip while the user is active.
- * It sets `data-awake` on `root` when the pointer moves or presses, or when focus moves, and
+ * It sets `data-awake` on `root` when the pointer moves or presses, or when focus arrives, and
  * removes it `CALM_IDLE_MS` after the last of those. The CSS does the fade. Keyboard focus inside
  * the search bar or the strip keeps them visible by itself (`:focus-within`).
  *
@@ -41,12 +41,10 @@ export function useCalmWake(root: RefObject<HTMLElement | null>, active: boolean
     window.addEventListener("pointermove", wake, { passive: true });
     window.addEventListener("pointerdown", wake, { passive: true });
     document.addEventListener("focusin", wake);
-    document.addEventListener("focusout", wake);
     return () => {
       window.removeEventListener("pointermove", wake);
       window.removeEventListener("pointerdown", wake);
       document.removeEventListener("focusin", wake);
-      document.removeEventListener("focusout", wake);
       if (timer !== undefined) clearTimeout(timer);
       el.removeAttribute("data-awake");
     };

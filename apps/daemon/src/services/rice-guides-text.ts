@@ -168,7 +168,7 @@ Change settings with \`PATCH /api/config\`. The body holds flat setting fields. 
 curl -s -X PATCH ${api}/api/config -H 'Content-Type: application/json' -d '{"theme":"light"}'
 \`\`\`
 
-Looks and hidden tiles: the setting \`hiddenTiles\` lists the tiles to hide. Ids: \`todo\`, \`localhost\`, \`quick-launch\`, \`weather\`, \`now-playing\`, \`shortcuts\`. The clock card always shows. Use this before CSS. The user can also use Settings > Layout. A hidden tile is not drawn and makes no data request. The page grid has \`data-look="calm|balanced|full|custom"\` for theme rules.
+Looks and hidden tiles: the setting \`hiddenTiles\` lists the tiles to hide. Ids: \`todo\`, \`localhost\`, \`quick-launch\`, \`weather\`, \`now-playing\`, \`shortcuts\`. The clock card always shows. Use this before CSS. The user can also use Settings > Layout. A hidden tile is not drawn and stops its data requests, except that search still lists local servers. The page grid has \`data-look="calm|balanced|full|custom"\` for theme rules.
 
 \`\`\`bash
 # Calm: only the greeting, time and date

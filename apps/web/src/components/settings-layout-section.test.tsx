@@ -52,11 +52,16 @@ test("Balanced shows its switches and no look is wrongly pressed", () => {
 });
 
 test("a switch saves the list in the fixed order", () => {
-  const onPatch = setup(["shortcuts"]);
+  const onPatch = mock((_: unknown) => {});
+  const view = render(<SettingsLayoutSection configData={cfg(["shortcuts"])} onPatch={onPatch} />);
   fireEvent.click(screen.getByRole("button", { name: "To do" }));
   expect(onPatch).toHaveBeenLastCalledWith({ hiddenTiles: ["todo", "shortcuts"] });
+  // The saved list arrives, then the next switch is clicked.
+  view.rerender(
+    <SettingsLayoutSection configData={cfg(["todo", "shortcuts"])} onPatch={onPatch} />,
+  );
   fireEvent.click(screen.getByRole("button", { name: "Shortcuts" }));
-  expect(onPatch).toHaveBeenLastCalledWith({ hiddenTiles: [] });
+  expect(onPatch).toHaveBeenLastCalledWith({ hiddenTiles: ["todo"] });
 });
 
 test("a list that matches no look shows Custom and presses no look", () => {
@@ -70,4 +75,12 @@ test("a list that matches no look shows Custom and presses no look", () => {
 test("a switch order that is not the look order still matches the look", () => {
   setup(["now-playing", "quick-launch", "localhost"]);
   expect(look(/^Balanced/).getAttribute("aria-pressed")).toBe("true");
+});
+
+test("two quick switch clicks: the second builds on the first, not on the old saved list", () => {
+  const onPatch = setup(["shortcuts"]);
+  fireEvent.click(screen.getByRole("button", { name: "To do" }));
+  fireEvent.click(screen.getByRole("button", { name: "Weather" }));
+  expect(onPatch.mock.calls[0][0]).toEqual({ hiddenTiles: ["todo", "shortcuts"] });
+  expect(onPatch.mock.calls[1][0]).toEqual({ hiddenTiles: ["todo", "weather", "shortcuts"] });
 });

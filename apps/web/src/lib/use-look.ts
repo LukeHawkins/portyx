@@ -35,8 +35,12 @@ export function useHiddenTiles(): ReadonlySet<HideableTile> {
   const stored = JSON.stringify(saved ?? []);
   useEffect(() => {
     if (!isSuccess || typeof localStorage === "undefined") return;
-    if (localStorage.getItem(HIDDEN_TILES_KEY) !== stored) {
-      localStorage.setItem(HIDDEN_TILES_KEY, stored);
+    try {
+      if (localStorage.getItem(HIDDEN_TILES_KEY) !== stored) {
+        localStorage.setItem(HIDDEN_TILES_KEY, stored);
+      }
+    } catch {
+      // Blocked storage throws: the next visit just starts without the cached layout.
     }
   }, [isSuccess, stored]);
   return useMemo(

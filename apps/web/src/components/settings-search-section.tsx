@@ -71,8 +71,8 @@ export function SettingsSearchSection() {
       ) : (
         <p className="mt-1.5 px-1 text-[0.65rem] text-muted-foreground/50">
           {enabled
-            ? "Portyx remembers what you open and search here, on this Mac only. It never reads your browser history."
-            : "Portyx is not remembering what you open or search."}
+            ? "portyx remembers what you open and search here, on this Mac only. It never reads your browser history."
+            : "portyx is not remembering what you open or search."}
         </p>
       )}
       {enabled && !confirming && (

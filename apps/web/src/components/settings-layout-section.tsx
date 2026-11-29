@@ -10,6 +10,7 @@ import { LookPicker } from "@web/components/look-picker";
 import { SectionLabel } from "@web/components/ui/settings-primitives";
 import { ToggleRow } from "@web/components/ui/toggle-row";
 import type { patchConfig } from "@web/lib/api";
+import { useRef } from "react";
 
 /** The name of each tile in the switch list. */
 export const TILE_LABELS: Record<HideableTile, string> = {
@@ -35,11 +36,27 @@ export function SettingsLayoutSection({
   const hidden = configData?.settings.hiddenTiles ?? [];
   const look = lookOf(hidden);
 
-  const pick = (id: LookId) => onPatch({ hiddenTiles: [...LOOKS[id]] });
+  // The latest list this section asked for. Two quick clicks build the second change from the
+  // first, not from the old saved list, so the second does not undo the first. The saved list
+  // replaces it whenever the config changes.
+  const latest = useRef<readonly string[]>(hidden);
+  const savedKey = hidden.join(",");
+  const seen = useRef(savedKey);
+  if (seen.current !== savedKey) {
+    seen.current = savedKey;
+    latest.current = hidden;
+  }
+  const save = (list: HideableTile[]) => {
+    latest.current = list;
+    onPatch({ hiddenTiles: list });
+  };
+
+  const pick = (id: LookId) => save([...LOOKS[id]]);
   const toggle = (tile: HideableTile) => {
-    const next = hidden.includes(tile) ? hidden.filter((t) => t !== tile) : [...hidden, tile];
+    const base = latest.current;
+    const next = base.includes(tile) ? base.filter((t) => t !== tile) : [...base, tile];
     // Keep the list in the one fixed order, so the same switches always save the same array.
-    onPatch({ hiddenTiles: HIDEABLE_TILES.filter((t) => next.includes(t)) });
+    save(HIDEABLE_TILES.filter((t) => next.includes(t)));
   };
 
   return (

@@ -19,23 +19,23 @@ function renderStrip() {
 
 test("About opens a dialog and Escape closes it", () => {
   renderStrip();
-  fireEvent.click(screen.getByLabelText("About Portyx"));
-  const dialog = screen.getByRole("dialog", { name: "Portyx" });
+  fireEvent.click(screen.getByLabelText("About portyx"));
+  const dialog = screen.getByRole("dialog", { name: "portyx" });
   fireEvent(dialog, new Event("cancel", { cancelable: true }));
   expect(screen.queryByRole("dialog")).toBeNull();
 });
 
 test("the control buttons are reachable by keyboard (no tabIndex -1)", () => {
   renderStrip();
-  for (const name of ["Open settings", "About Portyx"]) {
+  for (const name of ["Open settings", "About portyx"]) {
     expect(screen.getByLabelText(name).tabIndex).not.toBe(-1);
   }
 });
 
 test("About text is plain: a local new-tab dashboard, AI optional, no marketing wording", () => {
   renderStrip();
-  fireEvent.click(screen.getByLabelText("About Portyx"));
-  const text = screen.getByRole("dialog", { name: "Portyx" }).textContent ?? "";
+  fireEvent.click(screen.getByLabelText("About portyx"));
+  const text = screen.getByRole("dialog", { name: "portyx" }).textContent ?? "";
   expect(text).toContain("local new-tab dashboard");
   expect(text).toContain("AI tools are optional");
   expect(text).not.toMatch(/bespoke|LLM gateway/i);
