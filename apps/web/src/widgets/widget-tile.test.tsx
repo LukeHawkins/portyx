@@ -192,8 +192,10 @@ test("a frame that never posts ready shows the not-started card, and ready clear
   }) as unknown as typeof setTimeout;
   try {
     await mount(<WidgetTile widget={info("slow")} />);
-    expect(timers).toHaveLength(1);
-    act(() => timers[0]?.fn());
+    // The frame may also report a load while it mounts (happy-dom does, in its own time), which
+    // starts the wait again. The newest wait is the one that counts, so fire that one.
+    expect(timers.length).toBeGreaterThanOrEqual(1);
+    act(() => timers.at(-1)?.fn());
     expect(screen.getByRole("alert").textContent).toContain("did not start");
     watch(frameOf("slow"));
     act(() => fromFrame(frameOf("slow"), { type: "ready" }));

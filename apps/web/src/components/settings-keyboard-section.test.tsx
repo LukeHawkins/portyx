@@ -111,6 +111,10 @@ test("focus follows the moved row to the same button", async () => {
   expect(screen.getAllByRole("listitem")[2].textContent).toContain("Quick Launch");
 });
 
+// These two take 2 to 4 s even on an idle machine (many role queries in happy-dom), so the 5 s
+// default fails them on a slow CI runner.
+const SLOW_TEST_MS = 30_000;
+
 test("at the new edge focus moves to the row's other move button", async () => {
   setup(["search", "quick-launch", "shortcuts"]);
   fireEvent.click(btn("Move down Quick Launch"));
@@ -122,7 +126,7 @@ test("at the new edge focus moves to the row's other move button", async () => {
   fireEvent.click(btn("Move up Quick Launch"));
   await settle();
   await waitFor(() => expect(document.activeElement).toBe(btn("Move down Quick Launch")));
-});
+}, SLOW_TEST_MS);
 
 test("buttons stay enabled (focusable) while a save is pending", async () => {
   setup(["search", "quick-launch", "shortcuts"]);
@@ -174,4 +178,4 @@ test("an Add that uses the last option moves focus to the added row", async () =
   expect(remove).toBeTruthy();
   const rows = screen.getAllByRole("listitem");
   expect(rows[rows.length - 1]?.contains(document.activeElement)).toBe(true);
-});
+}, SLOW_TEST_MS);

@@ -42,6 +42,12 @@ async function put(relative: string, content: string): Promise<void> {
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
+/** Wait until the start-up check has written its first backup. A fixed wait is too short on a slow runner. */
+async function firstBackup(): Promise<void> {
+  const end = Date.now() + 4000;
+  while ((await files()).length === 0 && Date.now() < end) await wait(10);
+}
+
 beforeEach(async () => {
   root = await mkdtemp(join(tmpdir(), "portyx-bk-rice-"));
   rice = join(root, "rice");
@@ -124,7 +130,7 @@ test("noteRiceChange does nothing before start()", async () => {
 test("noteRiceChange writes one backup after the debounce time, for a burst of changes", async () => {
   const s = service({ debounceMs: 40 });
   s.start();
-  await wait(60); // the start-up check writes the first backup
+  await firstBackup(); // the start-up check writes the first backup
   const base = (await files()).length;
   await put("theme.css", "a");
   for (let i = 0; i < 5; i++) s.noteRiceChange();
@@ -136,7 +142,7 @@ test("noteRiceChange writes one backup after the debounce time, for a burst of c
 test("rice backups are never closer than the minimum interval", async () => {
   const s = service({ debounceMs: 10, riceMinIntervalMs: 400 });
   s.start();
-  await wait(60);
+  await firstBackup();
   const base = (await files()).length;
   await put("theme.css", "a");
   s.noteRiceChange();

@@ -5,8 +5,23 @@ import { GlobalRegistrator } from "@happy-dom/global-registrator";
 //
 // External files are never fetched: a `<link rel="stylesheet">` or `<script src>` (for
 // example the theme link `lib/user-theme.ts` adds) would otherwise make a real network request.
+//
+// An `<iframe src="/widgets/x/frame">` is the other case: happy-dom loads the frame page with its
+// own fetch, from port 80 of localhost, and the refused connection shows up in a later test file.
+// The interceptor refuses every request made through happy-dom, so no socket is ever opened.
+// A test that mocks `globalThis.fetch` is not affected.
 GlobalRegistrator.register({
-  settings: { disableCSSFileLoading: true, disableJavaScriptFileLoading: true },
+  settings: {
+    disableCSSFileLoading: true,
+    disableJavaScriptFileLoading: true,
+    fetch: {
+      interceptor: {
+        beforeAsyncRequest: async () => {
+          throw new TypeError("no real network in tests");
+        },
+      },
+    },
+  },
 });
 
 // happy-dom has no `HTMLDialogElement.showModal()`. This minimal stand-in opens the dialog so

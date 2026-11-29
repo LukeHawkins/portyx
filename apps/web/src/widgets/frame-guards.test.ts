@@ -215,6 +215,8 @@ test("an added subtree with no link is not walked for links", async () => {
   const withLink = doc.createElement("div");
   withLink.appendChild(doc.createElement("p")).appendChild(doc.createElement("link")).rel = "icon";
   doc.body.appendChild(withLink);
+  // The observer reports in its own time, so poll instead of one fixed wait (slow CI runners).
+  for (let i = 0; i < 200 && calls === 0; i++) await tick();
   await tick();
   expect(calls).toBe(1);
   win.Element.prototype.querySelectorAll = spy;

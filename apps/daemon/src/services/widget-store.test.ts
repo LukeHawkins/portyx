@@ -378,6 +378,10 @@ test("a burst of events makes one reload, and only the changed widget is compile
   store = new WidgetStore({ dir: rice, debounceMs: 30, watchFn: watcher.fn });
   store.start();
   const before = new Map((await store.response()).widgets.map((w) => [w.id, w.frameUrl]));
+  // The rice-folder watcher is a real fs.watch (it ignores watchFn). On a slow machine it can
+  // report the widgets folder we just created, late, and that asks for a full rescan which
+  // correctly reads "b" too. Stop it, so only the events fired below can reload.
+  (store as unknown as { outer: { stop(): void } }).outer.stop();
   const seen: WidgetsResponse[] = [];
   store.onChange((r) => seen.push(r));
   const reload = spyOn(store, "reload");
