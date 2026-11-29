@@ -1,4 +1,4 @@
-import type { AccentColor, Settings } from "@shared";
+import type { AccentColor, HideableTile, Settings } from "@shared";
 import { aiAvailableNow } from "@web/lib/use-ai-available";
 import { availableUtilities, findUtility } from "@web/lib/utilities";
 import { create } from "zustand";
@@ -52,6 +52,9 @@ interface UiState {
   /** Whether the ambient clock sweep effect is shown on the centre tile. Persists to localStorage. */
   showClockSweep: boolean;
   setShowClockSweep: (v: boolean) => void;
+  /** A look the welcome card is trying out. Overrides `settings.hiddenTiles` until the card closes. */
+  previewHiddenTiles: HideableTile[] | null;
+  setPreviewHiddenTiles: (tiles: HideableTile[] | null) => void;
   /** Fold settings from `config.json` into the store and refresh the localStorage cache. */
   applySettings: (settings: SyncedSettings) => void;
 }
@@ -129,6 +132,8 @@ export const useUiStore = create<UiState>((set) => ({
     cacheBool(SWEEP_KEY, v);
     set({ showClockSweep: v });
   },
+  previewHiddenTiles: null,
+  setPreviewHiddenTiles: (tiles) => set({ previewHiddenTiles: tiles }),
   applySettings: (settings) => {
     persistTheme(settings.theme);
     cacheBool(LABELS_KEY, settings.showShortcutLabels);

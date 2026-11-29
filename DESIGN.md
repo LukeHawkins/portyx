@@ -105,6 +105,16 @@ A user widget (`~/.config/portyx/widgets/<id>/`) is a tile in the same visual la
 
 **Scroll fallback (`@media (max-height: 31.25rem)` — 500px):** `.bento` switches to `height: auto` and body scrolls. Variable-length tiles are capped (`tile-todo`/`tile-services` at `22rem`, `tile-shortcuts` at `28rem`) so their inner `overflow-y-auto` scroll containers have a fixed bound — without a cap, `flex-1 overflow-y-auto` means "grow to content height" when no parent height exists.
 
+## 5a. Looks
+
+Three looks, chosen in the welcome card and in Settings > Layout. A look is a set of built-in tiles that are switched off (`settings.hiddenTiles`; absent means none, the Full look). The tile is not rendered, so it costs no work and no Tab stop. `data-look="calm|balanced|full|custom"` on `.bento` is a theme hook, with `data-layout` (`lcr`, `lc`, `cr`, `c`) and `data-stack` (`pt`, `p`, `t`, `none`) for the columns that are left.
+
+- **Full**: the layout of section 5, unchanged.
+- **Balanced** (new users start here): To do as the full-height left column, the clock card with Weather under it, Shortcuts on the right. Tablet: the clock spans the window, Weather spans, then To do beside Shortcuts.
+- **Calm**: the quiet page. Greeting, time (larger, `clamp(5rem, min(14vw, 20vh), 12rem)`) and date on the background: no card, no tick marks, no search bar, no corner buttons. The search bar and the controls strip are transparent, not removed: a pointer move, a press or keyboard focus (Tab, ⌘K) fades them in over 400 ms (`data-awake` on `.bento`); about 3 s after the last move they fade out again, unless focus is inside them. Reduced motion: no fade. The controls go to the window corner, so Settings is always reachable. One passive pointer listener and one timer, removed outside Calm.
+- **Custom**: any other mix. An empty column is not rendered, the grid keeps the columns that remain, the centre column stacks what it holds, and a tablet tile alone in its row spans both columns.
+- The look picker (welcome card and Settings) draws each look as a small CSS schematic, not an image.
+
 ## 6. Motion
 
 - **Atmospheric, never chrome.** Allowed: gentle card entrance on load (staggered, subtle), smooth state cross-fades (a service flipping online, a track changing), the second-hand glow / time tick. The wallpaper itself is **static** (see Implementation) — on an always-on tab a drifting wallpaper behind frosted glass is a continuous-GPU tax for motion almost nobody perceives.

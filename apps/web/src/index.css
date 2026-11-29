@@ -392,6 +392,131 @@
   }
 }
 
+/* --- Looks (Settings > Layout) ------------------------------------------
+   `data-look` on `.bento` is calm, balanced, full or custom: a theme hook. The dashboard does not
+   render a tile the user switched off, so these rules only fit what is left. Full has none: it is
+   the layout above, unchanged. `data-layout` names the wide columns that exist (l, c, r),
+   `data-stack` what the centre column holds (p = Quick Launch, t = the Weather row). */
+@media (width > 68.75rem) {
+  .bento[data-layout="lc"] {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.62fr);
+  }
+  .bento[data-layout="cr"] {
+    grid-template-columns: minmax(0, 1.62fr) minmax(0, 1fr);
+  }
+  /* Only the centre column: one calm column, centred. */
+  .bento[data-layout="c"] {
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: center;
+  }
+  .bento[data-layout="c"] > .bento-centre {
+    width: min(100%, 56rem);
+  }
+  /* The rows follow what the centre column holds; the clock takes the spare height. */
+  .bento-centre[data-stack="p"] {
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+  .bento-centre[data-stack="t"] {
+    grid-template-rows: minmax(0, 1fr) auto;
+  }
+  .bento-centre[data-stack="none"] {
+    grid-template-rows: minmax(0, 1fr);
+  }
+  /* A left column with one tile gives it the full height. */
+  .bento-left:not([data-widgets]) {
+    grid-template-rows: none;
+    grid-auto-rows: minmax(0, 1fr);
+  }
+}
+/* One tile in the weather row takes the whole row. */
+.bento-centre-top[data-count="1"] {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+/* Tablet, any look but Full: the clock spans the window, then the weather row, the to-do and
+   localhost tiles, and Shortcuts last. A tile that would sit alone in its row spans both columns
+   (`data-tablet-span`). */
+@media (50.0625rem <= width <= 68.75rem) {
+  .bento:not([data-look="full"]) .tile-clock {
+    grid-column: 1 / -1;
+  }
+  .bento:not([data-look="full"]) .tile-shortcuts {
+    order: 7;
+    max-height: 34rem;
+  }
+  .bento[data-tablet-span~="weather"] .tile-weather,
+  .bento[data-tablet-span~="now-playing"] .tile-now-playing,
+  .bento[data-tablet-span~="todo"] .tile-todo,
+  .bento[data-tablet-span~="services"] .tile-services,
+  .bento[data-tablet-span~="shortcuts"] .tile-shortcuts {
+    grid-column: 1 / -1;
+  }
+}
+
+/* Phone, any look but Full: room above the clock face for the controls strip. */
+@media (max-width: 50rem) {
+  .bento:not([data-look="full"]):not([data-look="calm"]) .tile-clock {
+    padding-top: 4.5rem;
+  }
+}
+
+/* Calm: the quiet page. The greeting, the time and the date sit on the background with no card, no
+   tick marks (the component does not render them), no search bar and no corner buttons, until the
+   pointer moves or focus arrives (`data-awake`, set by use-calm-wake). The search bar and the
+   controls stay in the page and in the Tab order: they are only transparent, so Settings is
+   always reachable. */
+.bento[data-look="calm"] {
+  place-items: center;
+}
+.bento[data-look="calm"] > .bento-centre {
+  width: min(100%, 56rem);
+  height: 100%;
+  grid-template-rows: minmax(0, 1fr);
+}
+.bento[data-look="calm"] .tile-clock {
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+  backdrop-filter: none;
+}
+.bento[data-look="calm"] .clock-time {
+  font-size: clamp(5rem, min(14vw, 20vh), 12rem);
+}
+.bento[data-look="calm"] .tile-clock :is(.clock-greeting, .clock-time, time + p) {
+  text-shadow: 0 1px 28px oklch(0 0 0 / 0.28);
+}
+.light .bento[data-look="calm"] .tile-clock :is(.clock-greeting, .clock-time, time + p) {
+  text-shadow: none;
+}
+/* The controls go to the corner of the window, the search bar sits below the clock. */
+.bento[data-look="calm"] .tile-clock .controls-strip {
+  position: fixed;
+  top: 1rem;
+  right: 1rem;
+}
+.bento[data-look="calm"] .tile-clock .search-bar-wrap {
+  position: absolute;
+  left: 50%;
+  top: calc(50% + clamp(7rem, 17vh, 11rem));
+  width: min(30rem, calc(100% - 3rem));
+  translate: -50% 0;
+}
+.bento[data-look="calm"] .tile-clock :is(.controls-strip, .search-bar-wrap) {
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 400ms ease;
+}
+.bento[data-look="calm"][data-awake] .tile-clock :is(.controls-strip, .search-bar-wrap),
+.bento[data-look="calm"] .tile-clock :is(.controls-strip, .search-bar-wrap):focus-within {
+  opacity: 1;
+  pointer-events: auto;
+}
+@media (prefers-reduced-motion: reduce) {
+  .bento[data-look="calm"] .tile-clock :is(.controls-strip, .search-bar-wrap) {
+    transition: none;
+  }
+}
+
 /* --- Glass surface (DESIGN.md §2) --------------------------------------- */
 .glass {
   background-color: var(--glass-fill);

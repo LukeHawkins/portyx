@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, mock, test } from "bun:test";
-import { DEFAULT_BACKGROUND, type PortyxConfig } from "@shared";
+import { DEFAULT_BACKGROUND, type HideableTile, type PortyxConfig } from "@shared";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { FirstRunWelcome } from "@web/components/first-run-welcome";
@@ -72,6 +72,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
+  useUiStore.setState({ previewHiddenTiles: null });
   globalThis.fetch = origFetch;
 });
 
@@ -149,12 +150,12 @@ test("a background swatch saves the gradient and unpairs the light gradient", as
   });
 });
 
-test("Skip PATCHes onboarded true only and closes the card", async () => {
+test("Skip PATCHes onboarded true and the pre-selected look, and closes the card", async () => {
   renderCard();
   fireEvent.click(screen.getByRole("button", { name: "Skip" }));
   await gone();
   expect(patches()).toHaveLength(1);
-  expect(patches()[0].body).toEqual({ onboarded: true });
+  expect(patches()[0].body).toEqual({ onboarded: true, hiddenTiles: ["localhost", "now-playing", "quick-launch"] });
 });
 
 test("Done saves a changed name with onboarded true", async () => {
@@ -162,7 +163,7 @@ test("Done saves a changed name with onboarded true", async () => {
   fireEvent.change(screen.getByLabelText("Your name"), { target: { value: " Alex " } });
   fireEvent.click(screen.getByRole("button", { name: "Done" }));
   await gone();
-  expect(patches()[0].body).toEqual({ onboarded: true, displayName: "Alex" });
+  expect(patches()[0].body).toEqual({ onboarded: true, displayName: "Alex", hiddenTiles: ["localhost", "now-playing", "quick-launch"] });
 });
 
 test("Add your first shortcut saves, closes, then fires portyx:add-shortcut", async () => {
@@ -173,7 +174,7 @@ test("Add your first shortcut saves, closes, then fires portyx:add-shortcut", as
     fireEvent.click(screen.getByRole("button", { name: "Add your first shortcut" }));
     await waitFor(() => expect(heard).toHaveBeenCalledTimes(1));
     expect(screen.queryByText("Welcome to Portyx")).toBeNull();
-    expect(patches()[0].body).toEqual({ onboarded: true });
+    expect(patches()[0].body).toEqual({ onboarded: true, hiddenTiles: ["localhost", "now-playing", "quick-launch"] });
   } finally {
     window.removeEventListener("portyx:add-shortcut", heard);
   }
@@ -320,4 +321,49 @@ test("a failed Add your first shortcut does not open the form on a later unmount
   } finally {
     window.removeEventListener("portyx:add-shortcut", heard);
   }
+});
+
+// --- Pick a look ---------------------------------------------------------------------------
+
+const BALANCED: HideableTile[] = ["localhost", "now-playing", "quick-launch"];
+const ALL: HideableTile[] = ["todo", "localhost", "quick-launch", "weather", "now-playing", "shortcuts"];
+const lookButton = (name: RegExp) => screen.getByRole("button", { name });
+
+test("Pick a look shows three choices with Balanced pre-selected", () => {
+  renderCard();
+  expect(screen.getByText("Pick a look")).toBeTruthy();
+  expect(lookButton(/^Calm/).getAttribute("aria-pressed")).toBe("false");
+  expect(lookButton(/^Balanced/).getAttribute("aria-pressed")).toBe("true");
+  expect(lookButton(/^Full/).getAttribute("aria-pressed")).toBe("false");
+});
+
+test("choosing a look previews it live and Done saves it as hiddenTiles", async () => {
+  renderCard();
+  expect(useUiStore.getState().previewHiddenTiles).toEqual(BALANCED);
+  fireEvent.click(lookButton(/^Calm/));
+  expect(useUiStore.getState().previewHiddenTiles).toEqual(ALL);
+  expect(lookButton(/^Calm/).getAttribute("aria-pressed")).toBe("true");
+  fireEvent.click(screen.getByRole("button", { name: "Done" }));
+  await gone();
+  expect(patches()[0].body).toEqual({ onboarded: true, hiddenTiles: ALL });
+  // The preview ends with the card: the saved list takes over.
+  expect(useUiStore.getState().previewHiddenTiles).toBeNull();
+});
+
+test("choosing Full on a config with no list saves no hiddenTiles", async () => {
+  renderCard();
+  fireEvent.click(lookButton(/^Full/));
+  expect(useUiStore.getState().previewHiddenTiles).toEqual([]);
+  fireEvent.click(screen.getByRole("button", { name: "Done" }));
+  await gone();
+  expect(patches()[0].body).toEqual({ onboarded: true });
+});
+
+test("a config that already has a custom list keeps it and previews nothing", async () => {
+  renderCard(config({ hiddenTiles: ["weather"] }));
+  expect(screen.getByText(/Custom: your own mix/)).toBeTruthy();
+  expect(useUiStore.getState().previewHiddenTiles).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Skip" }));
+  await gone();
+  expect(patches()[0].body).toEqual({ onboarded: true });
 });

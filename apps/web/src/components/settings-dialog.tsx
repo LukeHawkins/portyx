@@ -4,6 +4,7 @@ import { AiBackendSection } from "@web/components/settings-ai-section";
 import { BackgroundSection } from "@web/components/settings-background-section";
 import { SettingsBackupSection } from "@web/components/settings-backup-section";
 import { KeyboardSection } from "@web/components/settings-keyboard-section";
+import { SettingsLayoutSection } from "@web/components/settings-layout-section";
 import { SettingsLocationSection } from "@web/components/settings-location-section";
 import { SettingsSearchSection } from "@web/components/settings-search-section";
 import {
@@ -443,6 +444,10 @@ export function SettingsDialog({
 
       {/* Scrollable body */}
       <div className="flex flex-col gap-6 overflow-y-auto px-6 py-5">
+        <SettingsLayoutSection configData={config.data} onPatch={mutation.mutate} />
+
+        <div className="border-t border-border" />
+
         <DisplayNameSection
           configData={config.data}
           onPatch={mutation.mutate}

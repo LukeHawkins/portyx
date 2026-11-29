@@ -1,5 +1,14 @@
-import type { GradientPreset, PortyxConfig, SettingsPatch } from "@shared";
+import {
+  DEFAULT_LOOK,
+  type GradientPreset,
+  LOOKS,
+  type LookId,
+  lookOf,
+  type PortyxConfig,
+  type SettingsPatch,
+} from "@shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { LookPicker } from "@web/components/look-picker";
 import { useRestoreBackup } from "@web/components/restore-notice";
 import { SwatchCheck } from "@web/components/settings-background-section";
 import { CitySearch } from "@web/components/settings-location-section";
@@ -62,6 +71,18 @@ function WelcomeCard({ config }: { config: PortyxConfig }) {
     },
     [],
   );
+  // The look. Balanced is pre-selected for a new user (no list yet, or an empty one: nothing was
+  // chosen). A config that already has a list keeps its own; "custom" (a list that matches no
+  // look) stays as it is until the user picks one.
+  const [look, setLook] = useState<LookId | "custom">(
+    settings.hiddenTiles?.length ? lookOf(settings.hiddenTiles) : DEFAULT_LOOK,
+  );
+  const setPreview = useUiStore((s) => s.setPreviewHiddenTiles);
+  // Show the chosen look behind the card now; it is saved with Done or Skip.
+  useEffect(() => {
+    setPreview(look === "custom" ? null : [...LOOKS[look]]);
+  }, [look, setPreview]);
+  useEffect(() => () => setPreview(null), [setPreview]);
   const [placeLabel, setPlaceLabel] = useState<string | null>(null);
 
   const bg = settings.background;
@@ -102,6 +123,9 @@ function WelcomeCard({ config }: { config: PortyxConfig }) {
       const patch: SettingsPatch = { onboarded: true };
       const trimmed = name.trim();
       if (trimmed !== (settings.displayName ?? "").trim()) patch.displayName = trimmed;
+      if (look !== "custom" && look !== lookOf(settings.hiddenTiles)) {
+        patch.hiddenTiles = [...LOOKS[look]];
+      }
       return patchConfig(patch);
     },
     onSuccess: store,
@@ -142,7 +166,7 @@ function WelcomeCard({ config }: { config: PortyxConfig }) {
             Welcome to Portyx
           </h2>
           <p className="text-muted-foreground text-sm">
-            Three quick choices. You can change all of them later in Settings.
+            A few quick choices. You can change all of them later in Settings.
           </p>
         </div>
 
@@ -151,6 +175,11 @@ function WelcomeCard({ config }: { config: PortyxConfig }) {
             Reconnecting…
           </p>
         )}
+
+        <div className="flex flex-col gap-2">
+          <p className="text-muted-foreground text-xs">Pick a look</p>
+          <LookPicker value={look} onChange={setLook} />
+        </div>
 
         <div className="flex flex-col gap-1.5">
           <label htmlFor={nameId} className="text-muted-foreground text-xs">

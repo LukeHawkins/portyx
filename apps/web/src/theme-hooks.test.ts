@@ -14,3 +14,19 @@ test("the documented theme hooks exist in the markup", () => {
   expect(dashboard).toMatch(/"tile-clock\b/);
   expect(clock).toMatch(/\bclock-time\b/);
 });
+
+test("the bento root carries the look as data-look, a theme hook", () => {
+  const dashboard = read("./components/dashboard.tsx");
+  expect(dashboard).toMatch(/className="bento relative"[\s\S]{0,40}data-look=\{look\}/);
+  const css = read("./index.css");
+  for (const look of ["calm", "balanced", "full", "custom"]) {
+    expect(read("../../../packages/shared/src/looks.ts") + css).toContain(look);
+  }
+  expect(css).toMatch(/\.bento\[data-look="calm"\]/);
+});
+
+test("the search bar wrapper keeps its hooks: .search-bar-wrap around .search-bar", () => {
+  expect(read("./components/search-bar.tsx")).toMatch(
+    /className="search-bar-wrap relative"[\s\S]{0,80}className="search-bar"/,
+  );
+});

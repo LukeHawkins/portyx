@@ -12,6 +12,7 @@ import { useHistoryEnabled } from "@web/lib/use-history-enabled";
 import { useAiAvailable } from "@web/lib/use-ai-available";
 import { visibleShortcuts } from "@web/lib/utilities";
 import { useRecordShortcut } from "@web/lib/use-record-shortcut";
+import { useLook } from "@web/lib/use-look";
 import { useTabIndex } from "@web/lib/use-tab-index";
 import { useUiStore } from "@web/store/ui";
 import { isHttpUrl, type ServiceStatus, type ShortcutView } from "@shared";
@@ -82,13 +83,21 @@ export function SearchBar() {
   // biome-ignore lint/correctness/useExhaustiveDependencies: q and total are the triggers
   useEffect(() => { setActiveIndex(-1); }, [total, q]);
 
+  // The Calm look keeps the page quiet: no focus on load (⌘K, Tab and a pointer move still show it).
+  const calm = useLook() === "calm";
   useEffect(() => {
-    inputRef.current?.focus();
+    if (calm) {
+      if (document.activeElement === inputRef.current) inputRef.current?.blur();
+    } else {
+      inputRef.current?.focus();
+    }
 
     // Never pull focus out of an open dialog.
     const dialogOpen = () => document.querySelector("dialog[open]") !== null;
     function onVisibilityChange() {
-      if (document.visibilityState === "visible" && !dialogOpen()) inputRef.current?.focus();
+      if (!calm && document.visibilityState === "visible" && !dialogOpen()) {
+        inputRef.current?.focus();
+      }
     }
     document.addEventListener("visibilitychange", onVisibilityChange);
 
@@ -103,7 +112,7 @@ export function SearchBar() {
       document.removeEventListener("visibilitychange", onVisibilityChange);
       window.removeEventListener("keydown", onKeyDown);
     };
-  }, []);
+  }, [calm]);
 
   function onInputFocus() {
     setDismissed(false);
@@ -211,7 +220,7 @@ export function SearchBar() {
   const rect = open || showHint ? formRef.current?.getBoundingClientRect() : null;
 
   return (
-    <div className="relative">
+    <div className="search-bar-wrap relative">
       <form ref={formRef} onSubmit={onSubmit} className="search-bar">
         <Search
           className="-translate-y-1/2 pointer-events-none absolute top-1/2 left-4 size-4 text-muted-foreground"
