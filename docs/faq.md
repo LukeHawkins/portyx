@@ -14,7 +14,7 @@
 
 **Which browsers work?** All of them, at `http://localhost:5050`. Safari opens it in every new tab through its homepage setting. Chrome, Edge, Brave and Firefox can open it as the startup page or homepage, but a new tab there stays the browser's own page. portyx suggests no extension. See [Other browsers](install.md#other-browsers).
 
-**Does it work on a work Mac?** It needs Homebrew and a third-party tap, which a managed Mac may block. Ask your admin. [What it installs](install.md#what-it-installs) lists everything it adds.
+**Does it work on a work Mac?** It needs Homebrew and a third-party tap, which a managed Mac may block. Ask your admin. [What it installs](install.md#what-it-installs) lists everything it adds. Hosts to allow: [How portyx works](how-it-works.md#on-a-work-mac).
 
 **How does Now Playing read the song?** It uses `media-control`, which reads what macOS reports as Now Playing. That covers Apple Music and browser media. It is pushed, not polled. When the playing app changes, the tile can show stale info until you refresh the page.
 

@@ -21,4 +21,4 @@ Do not put the token in a command. Shell history keeps it.
 
 ## Claude Code gateway (optional)
 
-A local program that answers through your Claude Code login. It sends your prompts to Anthropic. It is a separate project under CC BY-NC-SA 4.0 (non-commercial). portyx does not ship it. The setup is in [`DEVOPS.md`](../DEVOPS.md), section "LLM gateway".
+A local program (`claude-code-proxy`, by i-am-logger) that answers through your Claude Code login. It sends your prompts to Anthropic. It is a separate project under CC BY-NC-SA 4.0 (non-commercial). portyx does not ship it. The setup is in [`DEVOPS.md`](../DEVOPS.md), section "LLM gateway".
