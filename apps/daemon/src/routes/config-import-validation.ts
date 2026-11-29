@@ -5,6 +5,7 @@ import {
   CONFIG_EXPORT_FORMAT,
   CONFIG_EXPORT_VERSION,
   DEFAULT_BACKGROUND,
+  HIDEABLE_TILES,
   normalizeTabPriority,
   type PortyxConfig,
   RICE_EXPORT_MAX_BYTES,
@@ -55,6 +56,7 @@ const SETTINGS_KEYS = [
   "tabPriority",
   "onboarded",
   "disabledWidgets",
+  "hiddenTiles",
 ] as const;
 // A live reload reads this Mac's own `config.json`, so those three keys ARE this Mac's values:
 // they are kept, and validated like a PATCH (a path trick or a non-http gateway is refused).
@@ -100,6 +102,13 @@ function applyCompatibility(known: Record<string, unknown>): void {
   // A location written without `auto` is a manual one (only a brand-new config detects it).
   const location = known.location;
   if (isObject(location) && !("auto" in location)) location.auto = false;
+  // A file from a newer version may name a tile this version lacks: drop it, keep the known ones.
+  if (Array.isArray(known.hiddenTiles)) {
+    const ids: readonly unknown[] = HIDEABLE_TILES;
+    known.hiddenTiles = [
+      ...new Set(known.hiddenTiles.filter((id) => typeof id === "string" && ids.includes(id))),
+    ];
+  }
   const tabs = normalizeTabPriority(known.tabPriority);
   // A non-empty list of only unknown targets falls back to the default (an empty list is kept).
   if (tabs !== null) {

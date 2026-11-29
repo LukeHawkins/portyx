@@ -3,6 +3,8 @@ import {
   type AccentColor,
   checkBackgroundPatch,
   FOLDER_PATH_MAX,
+  HIDEABLE_TILES,
+  type HideableTile,
   isAbsoluteFolderPath,
   isTabPriority,
   type SettingsPatch,
@@ -49,6 +51,27 @@ function validateDisabledWidgets(value: unknown): string[] {
     seen.add(id);
   }
   return [...value];
+}
+
+/** A list of distinct built-in tile ids (see `HIDEABLE_TILES`). An empty list is valid (nothing hidden). */
+function validateHiddenTiles(value: unknown): HideableTile[] {
+  const known: readonly string[] = HIDEABLE_TILES;
+  if (!Array.isArray(value) || value.length > HIDEABLE_TILES.length) {
+    throw new ValidationError(
+      `hiddenTiles must be a list of at most ${HIDEABLE_TILES.length} tile ids: ${HIDEABLE_TILES.join(", ")}`,
+    );
+  }
+  const seen = new Set<string>();
+  for (const id of value) {
+    if (typeof id !== "string" || !known.includes(id)) {
+      throw new ValidationError(
+        `hiddenTiles must hold known tile ids: ${HIDEABLE_TILES.join(", ")}`,
+      );
+    }
+    if (seen.has(id)) throw new ValidationError("hiddenTiles must not repeat an id");
+    seen.add(id);
+  }
+  return [...value] as HideableTile[];
 }
 
 function isObject(v: unknown): v is Record<string, unknown> {
@@ -296,6 +319,9 @@ export function validateSettingsPatch(body: unknown): SettingsPatch {
         break;
       case "disabledWidgets":
         patch.disabledWidgets = validateDisabledWidgets(body.disabledWidgets);
+        break;
+      case "hiddenTiles":
+        patch.hiddenTiles = validateHiddenTiles(body.hiddenTiles);
         break;
       default:
         throw new ValidationError(`unknown settings field: ${key}`);

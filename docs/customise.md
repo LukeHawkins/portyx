@@ -166,6 +166,7 @@ The `intervals.nowPlaying` key is kept for compatibility. It has no effect.
 | `searchHistory` | `true` or `false`. `false` also deletes `history.json`. | `true` |
 | `onboarded` | `true` or `false`. `false` shows the first-run welcome card once. A file with no `onboarded` counts as `true`. | `false` on a fresh install |
 | `disabledWidgets` | A list of at most 24 different widget ids. A widget in the list is off. Settings > Widgets sets it. An import or restore adds the ids of the widgets that arrive. | `[]` |
+| `hiddenTiles` | A list of different tile ids to hide, from: `todo`, `localhost`, `quick-launch`, `weather`, `now-playing`, `shortcuts`. The clock card can not be hidden. Settings > Layout sets it. A field that is not there, or `[]`, hides nothing. An import or restore carries it. An id that is not on the list is refused (an import drops it). See [Looks](#looks). | not set (nothing hidden) |
 | `tabPriority` | A list of different names from: `search`, `quick-launch`, `shortcuts`, `services`, `todos`, `now-playing`, `controls`. They take the first Tab stops, in this order. The rest follow in page order. `[]` is valid. | `["search", "quick-launch", "shortcuts", "controls"]` |
 
 ### Edits apply live
@@ -392,6 +393,7 @@ Tokens do not reach everything. Use these selectors for the rest. The theme file
 | `.controls-strip` | The theme, info and Settings buttons in the corner of the clock card. A stable hook. See the warning under [the quiet page](#hide-a-tile). |
 | `.tile-todo`, `.tile-services`, `.tile-pinned`, `.tile-clock`, `.tile-weather`, `.tile-now-playing`, `.tile-shortcuts` | One class for each tile. A widget that replaces a tile has that class too. |
 | `.tile-widget`, `.tile-widget-<id>` | Every widget tile, and the tile of one widget (the id is the folder name). See [Widgets](#place-and-size-a-widget). |
+| `[data-look]` | An attribute on the page grid (the bento root). Its value is the look: `calm`, `balanced`, `full` or `custom` (any other set of hidden tiles). Use it to style one look only, for example `[data-look="calm"] .clock-time { ... }`. A theme can also override what a look does. |
 | `.bento-left`, `.bento-centre`, `.bento-centre-top`, `.bento-right` | The column wrappers. `.bento-right` is `display: contents` until a widget joins the right column. |
 
 - Some small text is faded with a class such as `text-muted-foreground/50`. Its contrast can fall below 4.5:1 even with a good `--muted-foreground`. To keep it at full strength, add `[class*="text-muted-foreground/"] { color: var(--muted-foreground); }`.
@@ -411,9 +413,23 @@ The built-in size is `clamp(4.5rem, 11vw, 8.5rem)`, at most 136 px. The rule abo
 
 **Check the size.** Open `http://localhost:5050` and look at the clock. To read the number, run `getComputedStyle(document.querySelector('.clock-time')).fontSize` in the page console (it prints `180px` at 1440 by 900). A screenshot of the page is also a valid check. **To undo,** delete the rule.
 
+### Looks
+
+portyx has 3 looks. A look is a named set of hidden tiles. Pick one in Settings > Layout, or send one `PATCH`. The setting is `hiddenTiles` (see [The settings API](#2-the-settings-api)).
+
+| Look | What you see | Command |
+|---|---|---|
+| Calm | The greeting, the time and the date on the background. Nothing else at rest. The search bar and the corner buttons show when you move the pointer or press Tab. | `curl -s -X PATCH http://127.0.0.1:5050/api/config -H 'Content-Type: application/json' -d '{"hiddenTiles":["todo","localhost","quick-launch","weather","now-playing","shortcuts"]}'` |
+| Balanced | To do, the clock card, Weather and Shortcuts. | `curl -s -X PATCH http://127.0.0.1:5050/api/config -H 'Content-Type: application/json' -d '{"hiddenTiles":["localhost","now-playing","quick-launch"]}'` |
+| Full | Every tile. This is the default for an existing install. | `curl -s -X PATCH http://127.0.0.1:5050/api/config -H 'Content-Type: application/json' -d '{"hiddenTiles":[]}'` |
+
+Balanced is the pre-selected look in the welcome card. A config with no `hiddenTiles` field shows the Full look. Any other set of tiles is the Custom look. A hidden tile is not drawn, makes no data request and skips the Tab key. A widget that replaces a hidden tile is hidden too. A widget that joins a column always shows.
+
 ### Hide a tile
 
-Hiding a tile is `theme.css` only. Each tile has a class: `.tile-pinned` (Quick Launch), `.tile-clock`, `.tile-weather`, `.tile-now-playing`, `.tile-todo`, `.tile-services` (Localhost) and `.tile-shortcuts`.
+Use the setting first: Settings > Layout has one switch for each tile. An AI sends `{"hiddenTiles":["weather"]}` with the PATCH above. The clock card can not be switched off.
+
+Use `theme.css` only when you need more, for example to hide the tile at one screen size. Each tile has a class: `.tile-pinned` (Quick Launch), `.tile-clock`, `.tile-weather`, `.tile-now-playing`, `.tile-todo`, `.tile-services` (Localhost) and `.tile-shortcuts`.
 
 ```css
 .tile-weather { display: none; }
@@ -428,7 +444,7 @@ The tile that stays does not stretch by itself. Add the line for the tile you hi
 | `.tile-pinned` | `.bento-centre { grid-template-rows: minmax(0, 1fr) auto; }` |
 | `.tile-shortcuts` | Nothing. The right column stays empty. |
 
-A hidden tile skips the Tab key, because a tile with `display: none` cannot take focus. It is hidden, not removed: it still loads its data, so the weather request still runs. Hiding `.tile-clock` hides the whole clock card, with its search bar and the Settings button: see the warning below. To change only the clock face, [replace it with a widget](#replace-a-built-in-tile).
+A hidden tile skips the Tab key, because a tile with `display: none` cannot take focus. A tile hidden with CSS is hidden, not removed: it still loads its data, so the weather request still runs. A tile hidden with the setting does not load. Hiding `.tile-clock` hides the whole clock card, with its search bar and the Settings button: see the warning below. To change only the clock face, [replace it with a widget](#replace-a-built-in-tile).
 
 **A quiet page with only the clock.** This is the look in `docs/screenshots/quiet.jpg`: the greeting, the clock and the date on the background, with no card, no search bar, no corner buttons and no tick marks. Put this in `theme.css`:
 

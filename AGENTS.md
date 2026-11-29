@@ -16,7 +16,7 @@ Most users want a change to the look or the content. They do not want a code cha
 |---|---|---|
 | A new look: colours, glass, radius, fonts | Theme | Write `~/.config/portyx/theme.css` (run `mkdir -p ~/.config/portyx` first). Read "Theming" in [`docs/customise.md`](docs/customise.md). Start from `examples/themes/`. |
 | A bigger or smaller clock | Theme | One rule on `.clock-time`. Exact CSS: [Make the clock bigger](docs/customise.md#make-the-clock-bigger). |
-| Hide a tile, or show only some tiles | Theme | `display: none` on the tile class. Exact CSS: [Hide a tile](docs/customise.md#hide-a-tile). |
+| Hide a tile, or show only some tiles | Setting | Settings > Layout: a look (Calm, Balanced, Full) or a switch per tile, stored as `hiddenTiles`. An AI sends one `PATCH /api/config`: [Looks](docs/customise.md#looks). CSS `display: none` still works: [Hide a tile](docs/customise.md#hide-a-tile). |
 | Move a tile | Theme | **Ask the user where it should go first.** A move does not change the Tab order. Swapping tiles or columns is `order`. Moving across columns is a full `grid-column` recipe, with tablet and phone overrides, all in `theme.css`: [Move a tile](docs/customise.md#move-a-tile). Only a new wrapper needs a source edit in a clone. |
 | Shortcuts, pinned servers, background, location, intervals | Settings | `PATCH /api/config`, `POST /api/shortcuts`, `POST /api/services` on `http://127.0.0.1:5050`, or edit `config.json`. A 5-link example is in [Add several shortcuts in one category](docs/customise.md#add-several-shortcuts-in-one-category). |
 | The Tab order | Settings | `PATCH /api/config` with `tabPriority`. Names and a `curl` example are in [The settings API](docs/customise.md#2-the-settings-api). The Tab order is not the tile order. |

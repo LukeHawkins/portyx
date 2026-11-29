@@ -10,6 +10,8 @@ import {
   DEFAULT_LIGHT_GRADIENT,
   DEFAULT_TAB_PRIORITY,
   type HealthWarning,
+  HIDEABLE_TILES,
+  type HideableTile,
   normalizeTabPriority,
   type PortyxConfig,
   type ServicePin,
@@ -468,6 +470,15 @@ function knownDisabledWidgets(value: unknown): string[] {
   return [...new Set(ids)].slice(0, DISABLED_WIDGETS_MAX);
 }
 
+/** The known, distinct tile ids of a stored list; undefined when absent or not a list (nothing hidden). */
+function knownHiddenTiles(value: unknown): Settings["hiddenTiles"] {
+  if (!Array.isArray(value)) return undefined;
+  const ids: readonly unknown[] = HIDEABLE_TILES;
+  return [
+    ...new Set(value.filter((id) => typeof id === "string" && ids.includes(id))),
+  ] as HideableTile[];
+}
+
 /** Layer a persisted (possibly partial / older-schema) document over defaults. */
 function withDefaults(parsed: PersistedConfig): PortyxConfig {
   const d = defaultConfig();
@@ -519,6 +530,8 @@ function withDefaults(parsed: PersistedConfig): PortyxConfig {
       disabledWidgets: knownDisabledWidgets(s.disabledWidgets),
       // A stored config without the field belongs to an existing user: no welcome card.
       onboarded: typeof s.onboarded === "boolean" ? s.onboarded : true,
+      // Absent stays absent: it means nothing hidden, and no default is written into old configs.
+      ...(Array.isArray(s.hiddenTiles) ? { hiddenTiles: knownHiddenTiles(s.hiddenTiles) } : {}),
     },
   };
 }
@@ -545,6 +558,12 @@ export function mergeSettings(current: Settings, patch: SettingsPatch): Settings
       ? [...patch.disabledWidgets]
       : (current.disabledWidgets ?? []),
     onboarded: patch.onboarded ?? current.onboarded,
+    // Absent stays absent: it means nothing hidden.
+    ...(patch.hiddenTiles
+      ? { hiddenTiles: [...patch.hiddenTiles] }
+      : current.hiddenTiles
+        ? { hiddenTiles: current.hiddenTiles }
+        : {}),
   };
 }
 

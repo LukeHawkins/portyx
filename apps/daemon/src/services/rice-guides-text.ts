@@ -112,7 +112,7 @@ Ask the user before you guess. Ask where a tile must go. Ask for web addresses. 
 
 ## Three ways to change portyx
 
-1. \`theme.css\`: restyle, hide, move or resize any tile.
+1. \`theme.css\`: restyle, move or resize any tile. To hide a tile, use the \`hiddenTiles\` setting first.
 2. Settings: change a setting with the API or with \`config.json\`.
 3. Widgets: add a new tile.
 
@@ -136,6 +136,7 @@ Hooks you can use:
 | \`.clock-time\` | The big clock |
 | \`.search-bar\` | The search bar |
 | \`.controls-strip\` | The buttons in the corner of the clock card |
+| \`[data-look]\` | On the page grid: \`calm\`, \`balanced\`, \`full\` or \`custom\` |
 
 Screen sizes (the same values as in the portyx styles):
 - Wide: width above 68.75rem (1100 px). The page has 3 columns.
@@ -165,6 +166,17 @@ Change settings with \`PATCH /api/config\`. The body holds flat setting fields. 
 
 \`\`\`bash
 curl -s -X PATCH ${api}/api/config -H 'Content-Type: application/json' -d '{"theme":"light"}'
+\`\`\`
+
+Looks and hidden tiles: the setting \`hiddenTiles\` lists the tiles to hide. Ids: \`todo\`, \`localhost\`, \`quick-launch\`, \`weather\`, \`now-playing\`, \`shortcuts\`. The clock card always shows. Use this before CSS. The user can also use Settings > Layout. A hidden tile is not drawn and makes no data request. The page grid has \`data-look="calm|balanced|full|custom"\` for theme rules.
+
+\`\`\`bash
+# Calm: only the greeting, time and date
+curl -s -X PATCH ${api}/api/config -H 'Content-Type: application/json' -d '{"hiddenTiles":["todo","localhost","quick-launch","weather","now-playing","shortcuts"]}'
+# Balanced: To do, clock, Weather, Shortcuts
+curl -s -X PATCH ${api}/api/config -H 'Content-Type: application/json' -d '{"hiddenTiles":["localhost","now-playing","quick-launch"]}'
+# Full: every tile
+curl -s -X PATCH ${api}/api/config -H 'Content-Type: application/json' -d '{"hiddenTiles":[]}'
 \`\`\`
 
 Or edit \`config.json\`. It is in \`~/Library/Application Support/portyx\`, or in the folder that \`PORTYX_CONFIG_DIR\` names. The full API is in the docs: ${CUSTOMISE_DOCS_URL}

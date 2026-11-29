@@ -10,7 +10,7 @@
 
 **Who is it for?** A developer made it for developers: every local port at a glance, and a better homepage with your shortcuts. It is also for Mac users who live in a browser and want a start page that fits them. You need Terminal for the install. You do not need to code: your AI can.
 
-**How much does it use?** About 50 MB of memory and 0% CPU when idle. The owner measured the daemon in November 2026. With no dashboard tab open, the daemon stops its scans.
+**How much does it use?** Under 100 MB of memory and about 0% CPU when idle. The owner measured the daemon in November 2026. With no dashboard tab open, the daemon stops its scans.
 
 **Which browsers work?** All of them, at `http://localhost:5050`. Safari opens it in every new tab through its homepage setting. Chrome, Edge, Brave and Firefox can open it as the startup page or homepage, but a new tab there stays the browser's own page. portyx suggests no extension. See [Other browsers](install.md#other-browsers).
 
@@ -22,7 +22,7 @@
 
 **Do wallpapers rotate?** No. You pick one image and it stays. The folder can hold any number of images. portyx lists the supported files directly in that folder (`.jpg`, `.jpeg`, `.png`, `.webp`, `.heic`) and ignores subfolders. It shrinks the one you pick to at most 2560 px on its long edge.
 
-**Can I hide a tile or move one?** Yes, with a few lines of CSS in `theme.css`. See [Hide a tile](customise.md#hide-a-tile) and [Move a tile](customise.md#move-a-tile). Hiding hides the tile only. It still loads its data.
+**Can I hide a tile or move one?** Yes. To hide a tile, use the switches in Settings > Layout, or pick a look (Calm, Balanced or Full). A hidden tile is not drawn and does not load. See [Looks](customise.md#looks) and [Hide a tile](customise.md#hide-a-tile). To move a tile, use a few lines of CSS in `theme.css`: see [Move a tile](customise.md#move-a-tile).
 
 **Can I add my own tile, or replace one?** Yes. A tile is called a widget. Ask your AI: "Make me a tile that shows the Bitcoin price." It writes one folder in `~/.config/portyx/widgets/`, and the tile shows at once. A widget can also replace any built-in tile, the clock face included. You need no clone, no Bun and no Homebrew change. See [Widgets](customise.md#4-widgets) and the [examples](../examples/widgets/README.md).
 

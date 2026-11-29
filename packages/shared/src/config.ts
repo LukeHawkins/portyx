@@ -5,6 +5,7 @@
  */
 
 import type { TabTarget } from "./keyboard";
+import type { HideableTile } from "./looks";
 import type { BackgroundSettings } from "./wallpaper";
 
 export type Theme = "dark" | "light";
@@ -119,6 +120,11 @@ export interface Settings {
    * widget not listed here is on. The daemon always sets it (empty when none).
    */
   disabledWidgets?: string[];
+  /**
+   * Built-in tiles the user switched off (Settings > Layout, or a look: see `looks.ts`). ABSENT means
+   * nothing is hidden (the Full look), so existing configs and old exports show no change.
+   */
+  hiddenTiles?: HideableTile[];
 }
 
 /** The whole persisted document. */
@@ -152,4 +158,5 @@ export type SettingsPatch = Partial<{
   tabPriority: TabTarget[];
   onboarded: boolean;
   disabledWidgets: string[];
+  hiddenTiles: HideableTile[];
 }>;
