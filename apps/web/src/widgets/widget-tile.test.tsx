@@ -43,6 +43,12 @@ const frameOf = (id: string) => screen.getByTitle(`Title ${id}`) as HTMLIFrameEl
 /** Let the page's async work (a fetch and its answer) finish. */
 const settle = () => act(async () => await new Promise((r) => setTimeout(r, 15)));
 
+/** Settle until `check` holds (at most 2 s), so a slow, loaded runner does not fail a fixed wait. */
+async function until(check: () => boolean, ms = 2000) {
+  const end = Date.now() + ms;
+  while (!check() && Date.now() < end) await settle();
+}
+
 /** Render, then let the frame's own first load event pass (it sends init), so a test sees only what it causes. */
 async function mount(ui: ReactElement) {
   const view = render(ui);
@@ -240,6 +246,7 @@ test("a theme change pushes tokens and the color scheme to every frame, once, an
   expect(a).toHaveLength(0);
   document.documentElement.style.setProperty("--foreground", "rgb(9, 9, 9)");
   document.documentElement.classList.add("light");
+  await until(() => a.length > 0 && b.length > 0);
   await settle();
   for (const sent of [a, b]) {
     expect(sent).toHaveLength(1);
