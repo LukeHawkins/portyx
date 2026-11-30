@@ -31,7 +31,7 @@ bun run typecheck        # tsc --noEmit across every workspace (compilation gate
 # the `@web/` and `@daemon/` aliases, so tests fail confusingly. The `test` script
 # runs `bun test` inside each package, so the path aliases resolve. The package scripts do not load
 # .env.local, and tests inject fakes instead of calling the network. Keep `bun run test` the one entry point.
-bun run test             # All tests
+bun run test             # All tests (each package script passes --timeout 30000, the same limit CI uses)
 bun run test:web         # Web tests only
 bun run test:daemon      # Daemon tests only
 
