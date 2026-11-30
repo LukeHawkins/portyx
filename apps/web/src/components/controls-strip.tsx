@@ -1,5 +1,6 @@
 import type { PortyxConfig } from "@shared";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { AboutContent } from "@web/components/about-content";
 import { ModalDialog } from "@web/components/ui/modal-dialog";
 import { focusRing } from "@web/components/ui/settings-primitives";
 import { patchConfig } from "@web/lib/api";
@@ -96,35 +97,7 @@ function AboutModal({ onClose }: { onClose: () => void }) {
           <X className="size-4" aria-hidden />
         </button>
 
-        <div className="flex flex-col gap-1.5">
-          <p
-            id={titleId}
-            className="font-display text-3xl text-foreground leading-none tracking-tight"
-          >
-            portyx
-          </p>
-          <p className="font-medium text-[0.6rem] text-muted-foreground/60 uppercase tracking-[0.22em]">
-            v{__APP_VERSION__}
-          </p>
-        </div>
-
-        <p className="text-foreground/70 text-sm leading-relaxed">
-          A local new-tab dashboard for macOS. It shows your shortcuts, the localhost services that
-          are running, the weather and what is playing. Your settings and shortcuts are stored on
-          your Mac. The AI tools are optional.
-        </p>
-
-        <div className="flex items-center justify-between border-t border-border pt-5">
-          <span className="text-muted-foreground/50 text-xs">Made by Luke Hawkins</span>
-          <a
-            href="https://lukehawkins.eu"
-            target="_blank"
-            rel="noopener noreferrer"
-            className={`rounded-md px-2.5 py-1 font-medium text-foreground/70 text-xs transition-colors hover:bg-foreground/[0.06] hover:text-foreground ${focusRing}`}
-          >
-            lukehawkins.eu ↗
-          </a>
-        </div>
+        <AboutContent titleId={titleId} />
       </div>
     </ModalDialog>
   );

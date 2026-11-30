@@ -32,12 +32,24 @@ test("the control buttons are reachable by keyboard (no tabIndex -1)", () => {
   }
 });
 
-test("About text is plain: a local new-tab dashboard, AI optional, no marketing wording", () => {
+test("About text is plain, with the new description and 3 external links", () => {
   renderStrip();
   fireEvent.click(screen.getByLabelText("About portyx"));
-  const text = screen.getByRole("dialog", { name: "portyx" }).textContent ?? "";
-  expect(text).toContain("local new-tab dashboard");
-  expect(text).toContain("AI tools are optional");
-  expect(text).not.toMatch(/bespoke|LLM gateway/i);
+  const dialog = screen.getByRole("dialog", { name: "portyx" });
+  const text = dialog.textContent ?? "";
+  expect(text).toContain("Your homepage, made by asking.");
+  expect(text).toContain("No account, no tracking.");
   expect(text).not.toMatch(/[\u2013\u2014]/);
+  const hrefs: Record<string, string> = {
+    "lukehawkins.eu ↗": "https://lukehawkins.eu",
+    "GitHub ↗": "https://github.com/LukeHawkins/portyx",
+    "MIT licence ↗": "https://github.com/LukeHawkins/portyx/blob/main/LICENSE",
+  };
+  for (const [name, href] of Object.entries(hrefs)) {
+    const a = screen.getByRole("link", { name });
+    expect(a.getAttribute("href")).toBe(href);
+    expect(a.getAttribute("target")).toBe("_blank");
+    expect(a.getAttribute("rel")).toBe("noopener noreferrer");
+    expect(a.tabIndex).not.toBe(-1);
+  }
 });

@@ -1,5 +1,6 @@
 import type { AccentColor, PortyxConfig } from "@shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { SettingsAboutSection } from "@web/components/settings-about-section";
 import { AiBackendSection } from "@web/components/settings-ai-section";
 import { BackgroundSection } from "@web/components/settings-background-section";
 import { SettingsBackupSection } from "@web/components/settings-backup-section";
@@ -505,6 +506,10 @@ export function SettingsDialog({
         <div className="border-t border-border" />
 
         <SettingsBackupSection configData={config.data} />
+
+        <div className="border-t border-border" />
+
+        <SettingsAboutSection />
 
         {mutation.isError && (
           <p role="alert" className="text-destructive text-sm">

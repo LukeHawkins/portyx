@@ -294,3 +294,22 @@ test("the overlay slider announces a percentage, not the raw 0 to 2 value", () =
   const slider = screen.getByLabelText("Overlay dimming");
   expect(slider.getAttribute("aria-valuetext")).toBe("100%");
 });
+
+test("About is the last section, with the 3 links", () => {
+  renderDialog();
+  const about = screen.getByTestId("settings-about");
+  expect(within(about).getByText("About")).toBeTruthy();
+  expect(about.textContent).toContain("Your homepage, made by asking.");
+  const hrefs = within(about)
+    .getAllByRole("link")
+    .map((a) => a.getAttribute("href"));
+  expect(hrefs).toEqual([
+    "https://lukehawkins.eu",
+    "https://github.com/LukeHawkins/portyx",
+    "https://github.com/LukeHawkins/portyx/blob/main/LICENSE",
+  ]);
+  // Last section: nothing but the dialog footer text follows it.
+  const dlg = screen.getByRole("dialog", { name: "Settings" });
+  const sections = dlg.querySelectorAll("[data-testid], .border-t");
+  expect(sections[sections.length - 1]).toBe(about.querySelector(".border-t") ?? about);
+});

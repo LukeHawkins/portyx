@@ -8,7 +8,9 @@ import { build, defineConfig, type Plugin } from "vite";
 import { widgetRuntimeConfig } from "./vite.widget-runtime";
 
 // The release build (ops/build-binary.ts) passes PORTYX_VERSION so the UI matches `portyx version`.
-const { version: packageVersion } = JSON.parse(readFileSync("./package.json", "utf-8")) as {
+const { version: packageVersion } = JSON.parse(
+  readFileSync(new URL("../../package.json", import.meta.url), "utf-8"),
+) as {
   version: string;
 };
 const version = process.env.PORTYX_VERSION || packageVersion;

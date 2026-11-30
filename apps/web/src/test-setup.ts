@@ -32,3 +32,6 @@ if (typeof HTMLDialogElement.prototype.showModal !== "function") {
     this.setAttribute("open", "");
   };
 }
+
+// The build injects the version through Vite `define`. Tests have no bundler.
+(globalThis as { __APP_VERSION__?: string }).__APP_VERSION__ ??= "test";
