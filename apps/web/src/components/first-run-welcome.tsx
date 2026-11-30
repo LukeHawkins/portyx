@@ -8,6 +8,7 @@ import {
   type SettingsPatch,
 } from "@shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { BrandMark } from "@web/components/brand-mark";
 import { LookPicker } from "@web/components/look-picker";
 import { useRestoreBackup } from "@web/components/restore-notice";
 import { SwatchCheck } from "@web/components/settings-background-section";
@@ -78,7 +79,8 @@ function WelcomeCard({ config }: { config: PortyxConfig }) {
     settings.hiddenTiles !== undefined ? lookOf(settings.hiddenTiles) : DEFAULT_LOOK,
   );
   // The tiles the chosen look hides. Without the Shortcuts tile nothing listens for the add event.
-  const hiddenNow: readonly string[] = look === "custom" ? (settings.hiddenTiles ?? []) : LOOKS[look];
+  const hiddenNow: readonly string[] =
+    look === "custom" ? (settings.hiddenTiles ?? []) : LOOKS[look];
   const canAddShortcut = !hiddenNow.includes("shortcuts");
   const setPreview = useUiStore((s) => s.setPreviewHiddenTiles);
   // Show the chosen look behind the card now; it is saved with Done or Skip.
@@ -161,16 +163,19 @@ function WelcomeCard({ config }: { config: PortyxConfig }) {
         data-testid="welcome-body"
         className="flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto p-8 pb-5"
       >
-        <div className="flex flex-col gap-1.5">
-          <h2
-            id={titleId}
-            className="font-display text-3xl text-foreground leading-none tracking-tight"
-          >
-            Welcome to portyx
-          </h2>
-          <p className="text-muted-foreground text-sm">
-            A few quick choices. You can change all of them later in Settings.
-          </p>
+        <div className="flex flex-col gap-3">
+          <BrandMark className="h-8 w-auto self-start text-foreground" />
+          <div className="flex flex-col gap-1.5">
+            <h2
+              id={titleId}
+              className="font-display text-3xl text-foreground leading-none tracking-tight"
+            >
+              Welcome to portyx
+            </h2>
+            <p className="text-muted-foreground text-sm">
+              A few quick choices. You can change all of them later in Settings.
+            </p>
+          </div>
         </div>
 
         {!connected && (

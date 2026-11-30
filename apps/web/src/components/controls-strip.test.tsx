@@ -53,3 +53,13 @@ test("About text is plain, with the new description and 3 external links", () =>
     expect(a.tabIndex).not.toBe(-1);
   }
 });
+
+test("About shows the brand lockup with the accessible name portyx and the version", () => {
+  renderStrip();
+  fireEvent.click(screen.getByLabelText("About portyx"));
+  const dialog = screen.getByRole("dialog", { name: "portyx" });
+  const lockup = screen.getByRole("img", { name: "portyx" });
+  expect(dialog.contains(lockup)).toBe(true);
+  expect(lockup.innerHTML).toContain("#FF5A1F");
+  expect(dialog.textContent).toContain("version test");
+});
