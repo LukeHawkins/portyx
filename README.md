@@ -5,41 +5,32 @@
   </picture>
 </h1>
 
-<p align="center">
-  <strong>Your homepage, made by asking.</strong><br>
-  Software for an audience of one. A free homepage for your Mac that fits you.
-</p>
+<p align="center"><strong>Your homepage, made by asking.</strong></p>
+
+Software for an audience of one. A free homepage for your Mac that fits you.
 
 <p align="center">
-  <a href="LICENSE"><img alt="MIT licence" src="https://img.shields.io/badge/licence-MIT-2ea44f"></a>
+  <a href="LICENSE"><img alt="MIT licence" src="https://img.shields.io/badge/licence-MIT-111111"></a>
   <img alt="macOS 13 or later, Apple silicon" src="https://img.shields.io/badge/macOS-13%2B%20%C2%B7%20Apple%20silicon-111111">
   <a href="https://github.com/LukeHawkins/portyx/actions/workflows/ci.yml"><img alt="CI: typecheck and tests on every push to main and every pull request" src="https://github.com/LukeHawkins/portyx/actions/workflows/ci.yml/badge.svg"></a>
-  <a href="https://github.com/LukeHawkins/portyx/releases"><img alt="Latest release" src="https://img.shields.io/github/v/release/LukeHawkins/portyx?include_prereleases&amp;label=release"></a>
+  <a href="https://github.com/LukeHawkins/portyx/releases"><img alt="Latest release" src="https://img.shields.io/github/v/release/LukeHawkins/portyx?include_prereleases&amp;label=release&amp;color=111111"></a>
 </p>
 
 <p align="center">
   <img src="docs/screenshots/hero.gif" width="880" alt="An animation. A calm page at localhost:5050 shows a large clock over a mountain lake. The user asks their AI to bring back the to-dos, the weather and the shortcuts, and they appear. Then they ask for a tile that counts down to a trip to Lisbon, and the tile appears.">
 </p>
 
-<p align="center"><sub>The two asks: "Bring back my to-dos, the weather and my shortcuts." Then "Add a tile that counts down to my trip to Lisbon."<br><strong>Free and open source.</strong> Mac only, Apple silicon. No account, no tracking. Works in any browser. <a href="#install">Install with Homebrew</a> (it uses Terminal).</sub></p>
+<sub>The two asks: "Bring back my to-dos, the weather and my shortcuts." Then "Add a tile that counts down to my trip to Lisbon."<br><strong>Free and open source.</strong> Mac only, Apple silicon. No account, no tracking. Works in any browser. <a href="#install">Install with Homebrew</a> (it uses Terminal).</sub>
 
-portyx is a homepage and new-tab page that runs on your Mac, and it holds your things: your links, your to-dos from Apple Reminders, the weather where you are, what is playing, every dev server you have running, or a tile that nobody else would ever need. You decide what is on it and how it looks.
+## Your things, your way
 
-Then you make it yours. You do not hunt through settings or a theme store. You tell your own AI what you want, and it changes plain files on your Mac. No AI needed for the basics: the welcome card and Settings pick the look, your photo and the tiles.
+portyx is a homepage and new-tab page that runs on your Mac. It holds your things: your links, your to-dos from Apple Reminders, the weather where you are, what is playing, every dev server you have running, or a tile that nobody else would ever need.
 
-## Start with a look, then make it yours
+You decide what is on it and how it looks. You do not hunt through settings or a theme store. You tell your own AI what you want, and it changes plain files on your Mac. No AI needed for the basics: the welcome card and Settings pick the look, your photo and the tiles.
 
-Pick a starting point in the welcome card or in Settings, or ask your AI. Each tile also has its own on/off switch.
+## Make it yours by asking
 
-<p align="center">
-  <img src="docs/screenshots/looks.jpg" width="900" alt="The three looks over the same lake photograph, from least to most. Calm shows the greeting, the time and the date. Balanced, the default, adds shortcuts, weather and to-dos. Full shows everything, including the Localhost dev-server tile and Now Playing.">
-</p>
-
-Search and Settings appear in Calm when you move the mouse. Use your own photos in Settings > Background. Full adds the Localhost tile: every dev server on your Mac, found with `lsof` every 15 seconds, with no setup.
-
-## Your AI makes it yours
-
-Use the AI you already have: Claude Code, Codex, Cursor, ChatGPT or any agent that can write files. portyx is built open so an AI can change it easily. It also puts a guide written for AIs in the same folder.
+Use the AI you already have: Claude Code, Codex or any agent that can write files. portyx is built open so an AI can change it easily. It also puts a guide written for AIs in the same folder.
 
 <p align="center">
   <img src="docs/screenshots/ask-write-see.jpg" width="900" alt="Three steps. One: you ask your AI for a tile that counts down to your trip to Lisbon. Two: it writes plain files in the portyx config folder. Three: the countdown tile appears on your homepage.">
@@ -85,31 +76,15 @@ Three more in [`examples/widgets`](examples/widgets/README.md). The rules are in
 
 </details>
 
-## Safe to trust
+## Start with a look
 
-- **Local only.** A small helper serves the page at `http://localhost:5050`. Nothing on your network can reach it. No analytics, no telemetry, no update checks.
-- **What leaves your Mac.** Weather and city search go to Open-Meteo, with coordinates rounded to 2 decimals. Each shortcut you add fetches the title and icon of its site. A widget reads only the hosts it lists. Your own AI endpoint is used only if you set one. The full list is in [Privacy](docs/privacy.md).
-- **Sandboxed widgets.** Each widget runs in its own frame. It cannot touch the page, your settings, the portyx API or other widgets. A widget from an import or a restore starts off.
-- **Light and open.** MIT licence. It uses under 100 MB of memory and about 0% CPU at idle.
+Pick a starting point in the welcome card or in Settings, or ask your AI. Each tile also has its own on/off switch.
 
-Widgets are still code, so add only widgets you trust. The [honest limits](#honest-limits) and [SECURITY.md](SECURITY.md) say what the sandbox does and does not stop.
+<p align="center">
+  <img src="docs/screenshots/looks.jpg" width="900" alt="The three looks over the same lake photograph, from least to most. Calm shows the greeting, the time and the date. Balanced, the default, adds shortcuts, weather and to-dos. Full shows everything, including the Localhost dev-server tile and Now Playing.">
+</p>
 
-<details>
-<summary><strong>How is it different from a start-page extension, Raycast, Homepage or Glance?</strong></summary>
-
-- **Not a start-page extension.** An extension lives inside the browser and cannot see your Mac. portyx sees your ports, your music and your Reminders, and it opens Mac apps.
-- **Not Raycast.** Raycast waits for a hotkey. portyx is already there in every new tab. Use both.
-- **Not Homepage or Glance.** Those run on a server and watch a home lab. portyx runs on your Mac and watches your Mac. It cannot run on a Pi or reach other devices. [Comparison](docs/comparison.md).
-
-</details>
-
-<details>
-<summary><strong>Can I use it on a work Mac?</strong></summary>
-
-portyx needs no admin password. Only the Homebrew installer asks for one. A managed Mac may block Homebrew or a third-party tap, so ask your admin. There is no installer package for MDM. The hosts to allow are in [How it works](docs/how-it-works.md#on-a-work-mac).
-
-</details>
-
+Search and Settings appear in Calm when you move the mouse. Use your own photos in Settings > Background. Full adds the Localhost tile: every dev server on your Mac, found with `lsof` every 15 seconds, with no setup.
 
 ## Install
 
@@ -127,8 +102,6 @@ portyx needs no admin password. Only the Homebrew installer asks for one. A mana
 brew install lukehawkins/tap/portyx
 brew services start portyx
 ```
-
-<p align="center"><img src="docs/screenshots/terminal-install.jpg" width="560" alt="A Terminal window with the two install lines pasted and finished"><br><sub>This is all the Terminal you need.</sub></p>
 
 Open <http://localhost:5050>. A short welcome card asks for your name, your city, a background and a look. It takes about 2 minutes. Nothing builds on your Mac: Homebrew checks the SHA-256 of the prebuilt [release](https://github.com/LukeHawkins/portyx/releases) binary.
 
@@ -158,9 +131,34 @@ None of it was built for anyone else. Each part exists because I needed it. Alon
 Most software is built for millions of people. Your homepage can hold your things and work the way you want, and nobody else's has to. The ports tile is optional.
 
 </td>
-<td width="300" valign="top"><img src="docs/screenshots/why-ports.jpg" width="300" alt="Every port, one click away: the Localhost tile in a light look, listing demo dev servers with their ports, next to the Weather and Now Playing tiles"></td>
+<td width="360" valign="top"><img src="docs/screenshots/why-ports.jpg" width="360" alt="Every port, one click away: the Localhost tile listing demo dev servers with their ports, next to the Weather and Now Playing tiles"></td>
 </tr>
 </table>
+
+## Safe to trust
+
+- **Local only.** A small helper serves the page at `http://localhost:5050`. Nothing on your network can reach it. No analytics, no telemetry, no update checks.
+- **What leaves your Mac.** Weather and city search go to Open-Meteo, with coordinates rounded to 2 decimals. Each shortcut you add fetches the title and icon of its site. A widget reads only the hosts it lists. Your own AI endpoint is used only if you set one. The full list is in [Privacy](docs/privacy.md).
+- **Sandboxed widgets.** Each widget runs in its own frame. It cannot touch the page, your settings, the portyx API or other widgets. A widget from an import or a restore starts off.
+- **Light and open.** MIT licence. It uses under 100 MB of memory and about 0% CPU at idle.
+
+Widgets are still code, so add only widgets you trust. The [honest limits](#honest-limits) and [SECURITY.md](SECURITY.md) say what the sandbox does and does not stop.
+
+<details>
+<summary><strong>How is it different from a start-page extension, Raycast, Homepage or Glance?</strong></summary>
+
+- **Not a start-page extension.** An extension lives inside the browser and cannot see your Mac. portyx sees your ports, your music and your Reminders, and it opens Mac apps.
+- **Not Raycast.** Raycast waits for a hotkey. portyx is already there in every new tab. Use both.
+- **Not Homepage or Glance.** Those run on a server and watch a home lab. portyx runs on your Mac and watches your Mac. It cannot run on a Pi or reach other devices. [Comparison](docs/comparison.md).
+
+</details>
+
+<details>
+<summary><strong>Can I use it on a work Mac?</strong></summary>
+
+portyx needs no admin password. Only the Homebrew installer asks for one. A managed Mac may block Homebrew or a third-party tap, so ask your admin. There is no installer package for MDM. The hosts to allow are in [How it works](docs/how-it-works.md#on-a-work-mac).
+
+</details>
 
 ## Honest limits
 
@@ -173,9 +171,7 @@ Most software is built for millions of people. Your homepage can hold your thing
 
 ## Docs
 
-Built with TypeScript, Bun, Hono, React and Vite.
-
-[Customise with your AI](docs/with-ai.md) · [Customise reference](docs/customise.md) · [Install](docs/install.md) · [How it works](docs/how-it-works.md) · [Privacy and security](docs/privacy.md) · [SECURITY.md](SECURITY.md) · [FAQ](docs/faq.md) · [Comparison](docs/comparison.md) · [Data and backup](docs/data-and-backup.md) · [AI backend](docs/ai-backend.md) · [Example themes](examples/themes/README.md) · [Example widgets](examples/widgets/README.md) · [Contributing](docs/contributing.md) · [For AI agents](AGENTS.md)
+Built with TypeScript, Bun, Hono, React and Vite. [Customise with your AI](docs/with-ai.md) · [Customise reference](docs/customise.md) · [Install](docs/install.md) · [How it works](docs/how-it-works.md) · [Privacy and security](docs/privacy.md) · [SECURITY.md](SECURITY.md) · [FAQ](docs/faq.md) · [Comparison](docs/comparison.md) · [Data and backup](docs/data-and-backup.md) · [AI backend](docs/ai-backend.md) · [Example themes](examples/themes/README.md) · [Example widgets](examples/widgets/README.md) · [Contributing](docs/contributing.md) · [For AI agents](AGENTS.md)
 
 ## Licence
 
