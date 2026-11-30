@@ -144,13 +144,13 @@ Then make a portyx tile that counts down the days to my next holiday.
 <tr>
 <td valign="top">
 
-I am a full-stack developer, so my Mac always runs a few things at once: a web app, an API, a database. Each one listens on a port, such as `localhost:3000` or `localhost:5173`. Ports are invisible: you cannot see which ones are open, what runs on each, or which one stopped. portyx started as a homepage that showed every open port by name, one click from each. That is where the name comes from: ports.
+I am a full-stack developer, so my Mac always runs several things at once: a web app, an API, a database. Each one listens on a port, such as `localhost:3000` or `localhost:5173`. With so many open at the same time, it got very confusing. Ports are invisible: you cannot see which ones are open, what runs on each, or which one stopped. portyx started as a start page that showed every open port by name, one click from each. That is where the name comes from: ports.
 
-Then it grew: my links, my to-dos, the weather, what is playing, a tile for whatever I was working on. It stopped being a dashboard. It became my starting point for every task, the hub for everything I do in a day.
+Then I slowly added the things I reached for every day: my shortcuts, a music player, buttons that run my AI skills, my to-dos, the weather. It stopped being a dashboard. It became my starting point for every task, the hub for everything I do in a day.
 
-Along the way I saw that I no longer changed it by hand. I asked my AI, and it changed the files. So I built portyx further to make that easy: plain files, small parts that an AI can change one at a time, a guide written for AIs, and widgets that run in a sandbox. Then I released it, so you can make yours.
+None of it was built for anyone else. Each part exists because I needed it. Along the way I saw that I no longer changed it by hand: I asked my AI, and it changed the files. That is personal computing: software that fits one person, made by asking. So I built portyx further to make that easy for everyone: plain files, small parts that an AI can change one at a time, a guide written for AIs, and widgets that run in a sandbox. Then I released it, so you can make yours.
 
-Most of us still use software built for millions of people. portyx is a small example of the other way: real personal computing. The ports tile is optional. Your homepage can hold your things and work the way you want, and nobody else's has to.
+Most software is built for millions of people. Your homepage can hold your things and work the way you want, and nobody else's has to. The ports tile is optional.
 
 </td>
 <td width="300" valign="top"><img src="docs/screenshots/why-ports.jpg" width="300" alt="Every port, one click away: the Localhost tile in a light look, listing demo dev servers with their ports, next to the Weather and Now Playing tiles"></td>
