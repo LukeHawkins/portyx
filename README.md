@@ -1,4 +1,9 @@
-<h1 align="center">portyx</h1>
+<h1 align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/brand/lockup-accent-paper.svg">
+    <img src="docs/brand/lockup-accent.svg" width="280" alt="portyx">
+  </picture>
+</h1>
 
 <p align="center">
   <strong>Your homepage, made by asking.</strong><br>
