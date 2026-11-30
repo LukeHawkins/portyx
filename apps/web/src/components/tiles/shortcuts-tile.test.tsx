@@ -522,15 +522,6 @@ test("the + button opens the add form without entering edit mode", () => {
   expect(screen.getByLabelText("URL")).toBeTruthy();
 });
 
-test("the portyx:add-shortcut window event opens the add form", () => {
-  renderWith(oneUrl);
-  expect(screen.queryByLabelText("URL")).toBeNull();
-  act(() => {
-    window.dispatchEvent(new Event("portyx:add-shortcut"));
-  });
-  expect(screen.getByLabelText("URL")).toBeTruthy();
-});
-
 test("when every shortcut is pinned the tile says so", () => {
   renderWith([{ ...oneUrl[0], pinned: true }]);
   expect(screen.getByText("All your shortcuts are pinned to Quick Launch")).toBeTruthy();

@@ -23,23 +23,14 @@ import { useUiStore } from "@web/store/ui";
 import { MapPin } from "lucide-react";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 
-/**
- * Event name the first-run card fires for "Add your first shortcut". The shortcuts tile listens
- * with `window.addEventListener("portyx:add-shortcut", open)` and opens its Add Shortcut form.
- * The card fires it after it has closed, so the two dialogs never stack.
- */
-export const ADD_SHORTCUT_EVENT = "portyx:add-shortcut";
-
-const secondaryBtnCls = `rounded-lg border border-border px-3 py-1.5 text-foreground/80 text-sm transition-colors hover:bg-foreground/[0.06] aria-disabled:opacity-40 ${focusRing}`;
-
 /** The gradients offered on the card. `mist` is the light-theme partner of `midnight`. */
 const SWATCHES: GradientPreset[] = ["midnight", "dusk", "aurora", "mist"];
 
 /**
  * One-time welcome card for a fresh install. Shows once, while `settings.onboarded === false`.
  * One screen, no wizard: name, location (city search or "Detect my location"), a background
- * swatch, and a call to action to add a first shortcut. Done, Skip, Escape and the first-shortcut
- * button all PATCH `onboarded: true`. Nothing is sent to an IP lookup service until the user asks.
+ * swatch. Done, Skip and Escape all PATCH `onboarded: true`. Nothing is sent to an IP lookup
+ * service until the user asks.
  */
 export function FirstRunWelcome() {
   const config = useQuery({ queryKey: ["config"], queryFn: fetchConfig });
@@ -64,25 +55,12 @@ function WelcomeCard({ config }: { config: PortyxConfig }) {
   const backup = useQuery({ queryKey: ["backup-status"], queryFn: fetchBackupStatus });
   const restoreOffer = backup.data?.restore ?? null;
   const restore = useRestoreBackup();
-  // The user asked for the shortcut form. A ref, not state: the config update can unmount this
-  // card before React runs a state-driven effect, and the event must still fire on unmount.
-  const addAfter = useRef(false);
-  useEffect(
-    () => () => {
-      if (addAfter.current) window.dispatchEvent(new CustomEvent(ADD_SHORTCUT_EVENT));
-    },
-    [],
-  );
   // The look. Balanced is pre-selected for a new user (no list yet: nothing was chosen; an explicit empty
   // list is Full and is kept). A config that already has a list keeps its own; "custom" (a list that matches no
   // look) stays as it is until the user picks one.
   const [look, setLook] = useState<LookId | "custom">(
     settings.hiddenTiles !== undefined ? lookOf(settings.hiddenTiles) : DEFAULT_LOOK,
   );
-  // The tiles the chosen look hides. Without the Shortcuts tile nothing listens for the add event.
-  const hiddenNow: readonly string[] =
-    look === "custom" ? (settings.hiddenTiles ?? []) : LOOKS[look];
-  const canAddShortcut = !hiddenNow.includes("shortcuts");
   const setPreview = useUiStore((s) => s.setPreviewHiddenTiles);
   // Show the chosen look behind the card now; it is saved with Done or Skip.
   useEffect(() => {
@@ -142,7 +120,7 @@ function WelcomeCard({ config }: { config: PortyxConfig }) {
   });
 
   const finish = useMutation({
-    mutationFn: (_: { addShortcut: boolean }) => {
+    mutationFn: () => {
       const patch: SettingsPatch = { onboarded: true };
       const trimmed = name.trim();
       if (trimmed !== (settings.displayName ?? "").trim()) patch.displayName = trimmed;
@@ -152,18 +130,13 @@ function WelcomeCard({ config }: { config: PortyxConfig }) {
       return patchConfig(patch);
     },
     onSuccess: store,
-    // A failed save must not leave the shortcut form queued for a later unmount.
-    onError: () => {
-      addAfter.current = false;
-    },
   });
-  const finishWith = (addShortcut: boolean) => {
+  const finishWith = () => {
     if (finish.isPending) return;
-    addAfter.current = addShortcut;
-    finish.mutate({ addShortcut });
+    finish.mutate();
   };
 
-  const skip = () => finishWith(false);
+  const skip = finishWith;
   const error = (m: { isError: boolean; error: unknown }) =>
     m.isError ? (m.error instanceof Error ? m.error.message : "Something went wrong.") : null;
   const problems = [error(detect), error(swatch), error(finish), error(restore)].filter(
@@ -338,26 +311,14 @@ function WelcomeCard({ config }: { config: PortyxConfig }) {
           >
             Skip
           </button>
-          <div className="flex items-center gap-3">
-            {canAddShortcut && (
-              <button
-                type="button"
-                onClick={() => finishWith(true)}
-                aria-disabled={finish.isPending}
-                className={restoreOffer ? secondaryBtnCls : primaryBtnCls}
-              >
-                Add your first shortcut
-              </button>
-            )}
-            <button
-              type="button"
-              onClick={() => finishWith(false)}
-              aria-disabled={finish.isPending}
-              className={`-mr-2 rounded-md px-2 py-1 font-medium text-foreground/80 text-sm transition-colors hover:text-foreground ${focusRing}`}
-            >
-              {finish.isPending ? "Saving…" : "Done"}
-            </button>
-          </div>
+          <button
+            type="button"
+            onClick={finishWith}
+            aria-disabled={finish.isPending}
+            className={`-mr-2 rounded-md px-2 py-1 font-medium text-foreground/80 text-sm transition-colors hover:text-foreground ${focusRing}`}
+          >
+            {finish.isPending ? "Saving…" : "Done"}
+          </button>
         </div>
       </div>
     </ModalDialog>

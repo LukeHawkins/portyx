@@ -173,23 +173,6 @@ test("Done saves a changed name with onboarded true", async () => {
   });
 });
 
-test("Add your first shortcut saves, closes, then fires portyx:add-shortcut", async () => {
-  const heard = mock(() => {});
-  window.addEventListener("portyx:add-shortcut", heard);
-  try {
-    renderCard();
-    fireEvent.click(screen.getByRole("button", { name: "Add your first shortcut" }));
-    await waitFor(() => expect(heard).toHaveBeenCalledTimes(1));
-    expect(screen.queryByText("Welcome. Make it yours.")).toBeNull();
-    expect(patches()[0].body).toEqual({
-      onboarded: true,
-      hiddenTiles: ["localhost", "now-playing", "quick-launch"],
-    });
-  } finally {
-    window.removeEventListener("portyx:add-shortcut", heard);
-  }
-});
-
 test("a failed save keeps the card open and shows an inline alert", async () => {
   renderCard();
   globalThis.fetch = mock(() => Promise.resolve(json({ error: "Disk is full" }, 500))) as never;
@@ -210,7 +193,7 @@ test("a backup restore is offered first, as the primary action, with its date", 
   const labels = buttons.map((b) => b.textContent);
   const footer = labels.slice(labels.indexOf(restore.textContent as string));
   expect(footer[0]).toBe(restore.textContent as string);
-  expect(footer.indexOf("Add your first shortcut")).toBeGreaterThan(0);
+  expect(footer).toEqual([restore.textContent as string, "Skip", "Done"]);
   fireEvent.click(restore);
   await waitFor(() =>
     expect(calls.some((c) => c.url.endsWith("/api/config/restore") && c.method === "POST")).toBe(
@@ -223,44 +206,6 @@ test("without a backup there is no restore button", async () => {
   renderCard();
   await new Promise((r) => setTimeout(r, 30));
   expect(screen.queryByRole("button", { name: /Restore your backup/ })).toBeNull();
-});
-
-test("the shortcut event still fires when a config update unmounts the card first", async () => {
-  const heard = mock(() => {});
-  window.addEventListener("portyx:add-shortcut", heard);
-  try {
-    let release: (r: Response) => void = () => {};
-    const qc = renderCard();
-    const base = globalThis.fetch;
-    globalThis.fetch = mock((url: string, opts?: RequestInit) =>
-      opts?.method === "PATCH"
-        ? new Promise<Response>((r) => {
-            release = r;
-          })
-        : (base as typeof fetch)(url, opts),
-    ) as never;
-    fireEvent.click(screen.getByRole("button", { name: "Add your first shortcut" }));
-    // The daemon pushes the new config over SSE before the PATCH answers: the card unmounts.
-    qc.setQueryData(["config"], config({ onboarded: true }));
-    await gone();
-    release(json(config({ onboarded: true })));
-    await waitFor(() => expect(heard).toHaveBeenCalledTimes(1));
-  } finally {
-    window.removeEventListener("portyx:add-shortcut", heard);
-  }
-});
-
-test("Skip never fires the shortcut event", async () => {
-  const heard = mock(() => {});
-  window.addEventListener("portyx:add-shortcut", heard);
-  try {
-    renderCard();
-    fireEvent.click(screen.getByRole("button", { name: "Skip" }));
-    await gone();
-    expect(heard).not.toHaveBeenCalled();
-  } finally {
-    window.removeEventListener("portyx:add-shortcut", heard);
-  }
 });
 
 test("the city results collapse after a pick", async () => {
@@ -334,22 +279,6 @@ test("nothing shows while the health query is pending", async () => {
   expect(screen.queryByText("Welcome. Make it yours.")).toBeNull();
 });
 
-test("a failed Add your first shortcut does not open the form on a later unmount", async () => {
-  const heard = mock(() => {});
-  window.addEventListener("portyx:add-shortcut", heard);
-  try {
-    const qc = renderCard();
-    globalThis.fetch = mock(() => Promise.resolve(json({ error: "Disk is full" }, 500))) as never;
-    fireEvent.click(screen.getByRole("button", { name: "Add your first shortcut" }));
-    await screen.findByRole("alert");
-    qc.setQueryData(["config"], config({ onboarded: true }));
-    await gone();
-    expect(heard).toHaveBeenCalledTimes(0);
-  } finally {
-    window.removeEventListener("portyx:add-shortcut", heard);
-  }
-});
-
 // --- Pick a look ---------------------------------------------------------------------------
 
 const BALANCED: HideableTile[] = ["localhost", "now-playing", "quick-launch"];
@@ -400,22 +329,6 @@ test("a config that already has a custom list keeps it and previews nothing", as
   fireEvent.click(screen.getByRole("button", { name: "Skip" }));
   await gone();
   expect(patches()[0].body).toEqual({ onboarded: true });
-});
-
-test("Calm hides the Add your first shortcut button: the Shortcuts tile is not there to open", () => {
-  renderCard();
-  expect(screen.getByRole("button", { name: "Add your first shortcut" })).toBeTruthy();
-  fireEvent.click(lookButton(/^Calm/));
-  expect(screen.queryByRole("button", { name: "Add your first shortcut" })).toBeNull();
-  expect(screen.getByRole("button", { name: "Done" })).toBeTruthy();
-  expect(screen.getByRole("button", { name: "Skip" })).toBeTruthy();
-  fireEvent.click(lookButton(/^Full/));
-  expect(screen.getByRole("button", { name: "Add your first shortcut" })).toBeTruthy();
-});
-
-test("a custom list that hides Shortcuts also hides the button", () => {
-  renderCard(config({ hiddenTiles: ["shortcuts"] }));
-  expect(screen.queryByRole("button", { name: "Add your first shortcut" })).toBeNull();
 });
 
 test("an explicit empty list is Full, not 'nothing chosen'", () => {

@@ -71,13 +71,6 @@ export function ShortcutsTile({ style, className }: { style?: CSSProperties; cla
   // After a keyboard Remove the focused button disappears: remember where focus goes next.
   const pendingFocus = useRef<{ removed: string; next: string | null } | null>(null);
 
-  // The first-run card (and anything else) asks for the add form with this window event.
-  useEffect(() => {
-    const onAdd = () => setForm("add");
-    window.addEventListener("portyx:add-shortcut", onAdd);
-    return () => window.removeEventListener("portyx:add-shortcut", onAdd);
-  }, []);
-
   // Escape leaves edit mode (a dialog or an open picker handles its own Escape first).
   useEffect(() => {
     if (!editing) return;
