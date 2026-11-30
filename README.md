@@ -144,7 +144,7 @@ Then make a portyx tile that counts down the days to my next holiday.
 <tr>
 <td valign="top">
 
-I am a front-end developer, and I always have a few dev servers running. portyx started as a homepage that showed my open ports, one click from each. That is where the name comes from: ports.
+I am a full-stack developer, so my Mac always runs a few things at once: a web app, an API, a database. Each one listens on a port, such as `localhost:3000` or `localhost:5173`. Ports are invisible: you cannot see which ones are open, what runs on each, or which one stopped. portyx started as a homepage that showed every open port by name, one click from each. That is where the name comes from: ports.
 
 Then it grew: my links, my to-dos, the weather, what is playing, a tile for whatever I was working on. It stopped being a dashboard. It became my starting point for every task, the hub for everything I do in a day.
 
