@@ -2,7 +2,7 @@
 
 <p align="center">
   <strong>Your homepage, made by asking.</strong><br>
-  Software for an audience of one. A calm, free homepage for your Mac.
+  Software for an audience of one. A free homepage for your Mac that fits you.
 </p>
 
 <p align="center">
@@ -18,13 +18,13 @@
 
 <p align="center"><sub>The two asks: "Bring back my to-dos, the weather and my shortcuts." Then "Add a tile that counts down to my trip to Lisbon."<br><strong>Free and open source.</strong> Mac only, Apple silicon. No account, no tracking. Works in any browser. <a href="#install">Install with Homebrew</a> (it uses Terminal).</sub></p>
 
-portyx is a homepage and new-tab page that runs on your Mac. It can show the time, search, your shortcuts, your to-dos from Apple Reminders, the weather, what is playing and every dev server you have running. Or it can show only a clock over a photo you love. You choose.
+portyx is a homepage and new-tab page that runs on your Mac, and it holds your things: your links, your to-dos from Apple Reminders, the weather where you are, what is playing, every dev server you have running, or a tile that nobody else would ever need. You decide what is on it and how it looks.
 
 Then you make it yours. You do not hunt through settings or a theme store. You tell your own AI what you want, and it changes plain files on your Mac. No AI needed for the basics: the welcome card and Settings pick the look, your photo and the tiles.
 
-## Start calm. Add what you want.
+## Start with a look, then make it yours
 
-Pick how much you see in the welcome card or in Settings, or ask your AI. Each tile also has its own on/off switch.
+Pick a starting point in the welcome card or in Settings, or ask your AI. Each tile also has its own on/off switch.
 
 <p align="center">
   <img src="docs/screenshots/looks.jpg" width="900" alt="The three looks over the same lake photograph, from least to most. Calm shows the greeting, the time and the date. Balanced, the default, adds shortcuts, weather and to-dos. Full shows everything, including the Localhost dev-server tile and Now Playing.">
