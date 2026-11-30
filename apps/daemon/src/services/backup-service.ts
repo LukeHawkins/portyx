@@ -213,10 +213,18 @@ export class BackupService {
     this.riceTimer.unref?.();
   }
 
-  /** Effective folder: `settings.backupDir`, else the env fallback, else null (off). */
-  async effectiveDir(): Promise<string | null> {
+  /**
+   * Effective folder: `settings.backupDir`, else the env fallback, else the default folder
+   * `<config dir>/backups`. Never null: backup is on by default. The first backup creates it.
+   */
+  async effectiveDir(): Promise<string> {
     const config = await this.store.read();
-    return config.settings.backupDir || this.envDir() || null;
+    return config.settings.backupDir || this.envDir() || this.defaultDir();
+  }
+
+  /** The default backup folder, inside the folder that holds `config.json`. */
+  defaultDir(): string {
+    return join(this.store.directory, "backups");
   }
 
   private schedule(): void {
@@ -269,7 +277,6 @@ export class BackupService {
    */
   private async backupOnce(fromRice: boolean): Promise<void> {
     const dir = await this.effectiveDir();
-    if (!dir) return;
     const config = await this.store.read();
     const rice = await collectRiceBundle(this.riceDir());
     // Never back up a fresh config (start-up, a settings PATCH before a restore, or a
@@ -510,8 +517,6 @@ export class BackupService {
   /** The `GET /api/config/backup` payload. */
   async status(): Promise<BackupStatus> {
     const dir = await this.effectiveDir();
-    if (!dir)
-      return { dir: null, lastBackupAt: null, count: 0, error: this.lastError, restore: null };
     // One scan of the folder serves the count, the newest backup and the restore offer.
     const scan = await this.scan(dir);
     const files = scan.files;
@@ -526,6 +531,7 @@ export class BackupService {
     }
     return {
       dir,
+      isDefault: dir === this.defaultDir(),
       lastBackupAt,
       count: files.length + scan.skipped,
       error: this.lastError,

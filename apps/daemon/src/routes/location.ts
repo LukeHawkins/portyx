@@ -23,7 +23,13 @@ export function locationRoutes(
     }
     try {
       return c.json({ results: await search(q) } satisfies LocationSearchResponse);
-    } catch {
+    } catch (err) {
+      // The error name and message only: the search text is never logged.
+      const name = err instanceof Error ? err.name : "Error";
+      const raw = err instanceof Error ? err.message : String(err);
+      // A fetch error may quote the URL: cut the search text out of it.
+      const message = raw.split(encodeURIComponent(q)).join("<query>").split(q).join("<query>");
+      console.warn(`place search failed: ${name}: ${message}`);
       return c.json({ error: "place search is unavailable", code: "upstream_failed" }, 502);
     }
   });

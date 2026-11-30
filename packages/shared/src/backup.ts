@@ -46,8 +46,10 @@ export const RICE_EXPORT_MAX_BYTES = 2 * 1024 * 1024;
 
 /** `GET /api/config/backup`. */
 export interface BackupStatus {
-  /** Effective folder: `settings.backupDir`, else env `PORTYX_BACKUP_DIR`, else null (backup off). */
-  dir: string | null;
+  /** Effective folder: `settings.backupDir`, else env `PORTYX_BACKUP_DIR`, else `<data dir>/backups`. */
+  dir: string;
+  /** True when `dir` is the default folder (no chosen folder, no env). */
+  isDefault: boolean;
   /** `exportedAt` of the newest backup file in `dir`, or null when there is none. */
   lastBackupAt: string | null;
   /** Number of backup files in `dir`. */

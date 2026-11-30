@@ -105,15 +105,15 @@ if [[ -z "$WALLPAPERS_DIR" ]]; then
   echo "Optional: pick an image folder in Settings > Background."
 fi
 
-# Read PORTYX_BACKUP_DIR (optional) the same way: env, else .env.local. Empty = backup off
-# until the user picks a folder in Settings.
+# Read PORTYX_BACKUP_DIR (optional) the same way: env, else .env.local. Empty = the default folder
+# `<data dir>/backups` until the user picks a folder in Settings.
 PORTYX_BACKUP_DIR="${PORTYX_BACKUP_DIR:-}"
 if [[ -z "$PORTYX_BACKUP_DIR" && -f "$ENV_FILE" ]]; then
   PORTYX_BACKUP_DIR="$(grep -E '^[[:space:]]*PORTYX_BACKUP_DIR=' "$ENV_FILE" | tail -1 \
     | sed -E 's/^[[:space:]]*PORTYX_BACKUP_DIR=//; s/[[:space:]]+#.*$//; s/^"(.*)"$/\1/; s/^'\''(.*)'\''$/\1/' || true)"
 fi
 if [[ -z "$PORTYX_BACKUP_DIR" ]]; then
-  echo "Optional: config backup stays off until you choose a folder in Settings."
+  echo "Config backup is on: it uses the default folder next to config.json until you choose a folder in Settings."
 fi
 
 DAEMON_LABEL="eu.lukehawkins.portyx.daemon"

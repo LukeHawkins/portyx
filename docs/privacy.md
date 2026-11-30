@@ -27,6 +27,7 @@ Nothing else. The widget row and the AI row send nothing until you set them up y
 - **JSON only:** every change must be `application/json`. A plain web form cannot send that.
 - **No CORS in production:** a page on another port cannot read your config, to-dos or search history.
 - **No framing:** every response carries `X-Frame-Options: DENY`.
+- **Backup files:** portyx writes timestamped backups of your config (and your theme and widgets) to `~/Library/Application Support/portyx/backups`, or to the folder you choose. They stay on this Mac unless you choose a synced folder.
 - **Wallpaper files:** the daemon serves only image files directly inside the folder you chose. A name with a path in it is refused. A symlink must point inside that folder.
 - **Input checks:** a shortcut opens only `http` and `https` addresses or an app name, through `open` with a fixed argument list and no shell. Reminders text goes to `osascript` as data, never as code.
 - **The AI token never reaches the browser.** The daemon adds it to the request. It is not in `config.json`, exports, backups or logs.

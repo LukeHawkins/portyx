@@ -20,7 +20,6 @@ const secondaryBtnCls = `rounded-lg border border-border bg-foreground/[0.04] px
 export function backupStatusText(status: BackupStatus | undefined): string {
   if (!status) return "Checking backup…";
   if (status.error) return `Backup failed: ${status.error}`;
-  if (!status.dir) return "Backup is off";
   if (!status.lastBackupAt) return "No backup yet";
   const when = new Date(status.lastBackupAt).toLocaleString();
   return `Last backup ${when} · ${status.count} ${status.count === 1 ? "copy" : "copies"}`;
@@ -39,6 +38,9 @@ export function SettingsBackupSection({ configData }: { configData: PortyxConfig
   const status = useQuery({ queryKey: ["backup-status"], queryFn: fetchBackupStatus });
 
   const savedDir = configData?.settings.backupDir ?? null;
+  // The field shows the folder in use: the chosen one, else the env or default folder.
+  const shownDir = savedDir ?? status.data?.dir ?? null;
+  const usingDefault = savedDir === null && status.data?.isDefault === true;
 
   const importMutation = useMutation({
     mutationFn: importConfig,
@@ -195,11 +197,16 @@ export function SettingsBackupSection({ configData }: { configData: PortyxConfig
       <div className="mt-4">
         {/* key: remount so the field follows a folder saved elsewhere (another tab, or an import) */}
         <FolderField
-          key={savedDir ?? ""}
+          key={shownDir ?? ""}
           id="settings-backup-dir"
           label="Backup folder"
-          value={savedDir}
-          placeholder="/Users/you/Cloud/portyx (empty = off)"
+          value={shownDir}
+          placeholder="Empty = the default folder"
+          hint={
+            usingDefault
+              ? "Backups stay on this Mac. For a copy that survives a lost Mac, choose a folder in iCloud Drive."
+              : undefined
+          }
           validate={validateFolder}
           error={
             dirMutation.isError
@@ -214,6 +221,16 @@ export function SettingsBackupSection({ configData }: { configData: PortyxConfig
           <p role="status" className="text-[0.65rem] text-muted-foreground/70">
             {backupStatusText(status.data)}
           </p>
+          {savedDir !== null && (
+            <button
+              type="button"
+              onClick={() => dirMutation.mutate({ backupDir: null })}
+              aria-disabled={dirMutation.isPending}
+              className={secondaryBtnCls}
+            >
+              Use default
+            </button>
+          )}
         </FolderField>
       </div>
     </div>

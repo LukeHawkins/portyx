@@ -238,9 +238,13 @@ test("import refuses a body over 16 MB with 413 and writes nothing", async () =>
   expect(await store.read()).toEqual(before);
 });
 
-test("GET /backup reports off, then the folder, count and last backup", async () => {
-  expect(((await (await app.request("/api/config/backup")).json()) as BackupStatus).dir).toBeNull();
-  await seed();
+test("GET /backup reports the folder in use, count and last backup", async () => {
+  await seed(); // seed chooses bkRoot
+  await store.patchSettings({ backupDir: null });
+  const def = (await (await app.request("/api/config/backup")).json()) as BackupStatus;
+  expect(def.dir).toBe(join(dir, "backups"));
+  expect(def.isDefault).toBe(true);
+  await store.patchSettings({ backupDir: bkRoot });
   await backup.run();
   const status = (await (await app.request("/api/config/backup")).json()) as BackupStatus;
   expect(status.dir).toBe(bkRoot);

@@ -548,3 +548,41 @@ test("searchLocations maps, labels, rounds and caches results", async () => {
     clearGeocodeCache();
   }
 });
+
+test("searchLocations retries once after a network error, then returns results", async () => {
+  clearGeocodeCache();
+  let calls = 0;
+  const fetchFn = (async () => {
+    calls++;
+    if (calls === 1) throw new TypeError("network down");
+    return new Response(
+      JSON.stringify({ results: [{ name: "Brno", latitude: 49.19, longitude: 16.61 }] }),
+      { status: 200 },
+    );
+  }) as unknown as typeof fetch;
+  const out = await searchLocations("Brno", fetchFn, 1);
+  expect(calls).toBe(2);
+  expect(out[0]?.label).toBe("Brno");
+});
+
+test("searchLocations does not retry a 4xx answer", async () => {
+  clearGeocodeCache();
+  let calls = 0;
+  const fetchFn = (async () => {
+    calls++;
+    return new Response("no", { status: 429 });
+  }) as unknown as typeof fetch;
+  await expect(searchLocations("Brno", fetchFn, 1)).rejects.toThrow(/429/);
+  expect(calls).toBe(1);
+});
+
+test("searchLocations fails after two network errors", async () => {
+  clearGeocodeCache();
+  let calls = 0;
+  const fetchFn = (async () => {
+    calls++;
+    throw new TypeError("network down");
+  }) as unknown as typeof fetch;
+  await expect(searchLocations("Brno", fetchFn, 1)).rejects.toThrow("network down");
+  expect(calls).toBe(2);
+});

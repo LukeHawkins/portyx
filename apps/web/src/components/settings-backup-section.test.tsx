@@ -27,7 +27,14 @@ const config: PortyxConfig = {
   },
 } as unknown as PortyxConfig;
 
-const off: BackupStatus = { dir: null, lastBackupAt: null, count: 0, error: null, restore: null };
+const off: BackupStatus = {
+  dir: "/Users/me/Library/Application Support/portyx/backups",
+  isDefault: true,
+  lastBackupAt: null,
+  count: 0,
+  error: null,
+  restore: null,
+};
 
 let importResponse: () => Response;
 let themeState: Record<string, unknown> = { path: "/r/theme.css", exists: false };
@@ -199,8 +206,8 @@ test("no theme question when the import brought no theme", async () => {
   expect(screen.queryByText(/A theme came with this setup/)).toBeNull();
 });
 
-test("backupStatusText covers off, error and a healthy backup", () => {
-  expect(backupStatusText(off)).toBe("Backup is off");
+test("backupStatusText covers none yet, error and a healthy backup", () => {
+  expect(backupStatusText(off)).toBe("No backup yet");
   expect(backupStatusText({ ...off, dir: "/b", error: "disk full" })).toBe(
     "Backup failed: disk full",
   );
@@ -218,6 +225,9 @@ test("Choose… saves the chosen folder as backupDir", async () => {
     return String(url).endsWith("/api/config/backup") ? Response.json(off) : Response.json(config);
   }) as unknown as typeof fetch;
   mount();
+  await waitFor(() =>
+    expect(screen.getByLabelText<HTMLInputElement>("Backup folder").value).toBe(off.dir),
+  );
   fireEvent.click(screen.getByRole("button", { name: "Choose…" }));
   await waitFor(() => expect(bodies).toEqual([JSON.stringify({ backupDir: "/b/dir" })]));
   expect(screen.getByLabelText<HTMLInputElement>("Backup folder").value).toBe("/b/dir");
@@ -249,4 +259,14 @@ test("Replace everything stays focusable while pending: aria-disabled, one reque
   expect(importBtn.hasAttribute("disabled")).toBe(false);
   expect(importBtn.getAttribute("aria-disabled")).toBe("true");
   globalThis.fetch = prev;
+});
+
+test("the default folder shows in the field with the one-line note and no Use default button", async () => {
+  mount();
+  await screen.findByText(
+    "Backups stay on this Mac. For a copy that survives a lost Mac, choose a folder in iCloud Drive.",
+  );
+  const input = screen.getByLabelText("Backup folder") as HTMLInputElement;
+  expect(input.value).toBe(off.dir);
+  expect(screen.queryByText("Use default")).toBeNull();
 });

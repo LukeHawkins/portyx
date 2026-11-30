@@ -84,7 +84,7 @@ export interface Settings {
   showClockSweep: boolean;
   /** Accent colour override. Null = default monochrome. Default null. */
   accentColor: AccentColor | null;
-  /** Absolute folder for automatic config backups. Null = use PORTYX_BACKUP_DIR, else backup is off. Default null. */
+  /** Absolute folder for automatic config backups. Null = use PORTYX_BACKUP_DIR, else the default folder `<data dir>/backups` (backup is on by default). Default null. */
   backupDir: string | null;
   /** Display name shown in the UI. Defaults to the OS login username on first run. */
   displayName: string;

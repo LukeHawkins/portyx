@@ -34,7 +34,7 @@ Your browser -> localhost:5050 -> daemon (Bun + Hono, one binary)
 |---|---|
 | **Reminders** | Your to-dos sync both ways with Apple Reminders, so they show on your iPhone. macOS asks if portyx may control Reminders, after the install and again after an update. |
 | **Now Playing** | Artwork, play, pause and skip for any app that reports to macOS, through `media-control`. When the playing app changes, the tile can show the last app's track until you reload the page. |
-| **Backup** | Pick a folder, for example in iCloud Drive. portyx saves your whole setup there after each change: the config, your theme and your widgets. Widgets that arrive by import or restore start off. See [Data and backup](data-and-backup.md). |
+| **Backup** | On by default, in a `backups` folder on this Mac. For a copy that survives a lost Mac, pick a folder, for example in iCloud Drive. portyx saves your whole setup there after each change: the config, your theme and your widgets. Widgets that arrive by import or restore start off. See [Data and backup](data-and-backup.md). |
 | **Weather** | From Open-Meteo, no API key. |
 | **Also** | Shortcuts and Quick Launch open a site or a Mac app in one click. Search finds shortcuts and running servers, with typos and initials. Every control is on the Tab key, in an order you set. |
 | **Not there** | No Calendar tile, no menu bar icon, no global hotkey. |

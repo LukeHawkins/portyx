@@ -22,7 +22,7 @@ A general Mac backup often skips `Application Support`. A wipe or a new Mac woul
 ## Back up
 
 - **Export:** Settings > Backup > Export saves one JSON file. Import loads it. The file holds your whole setup: the config, your theme and your widgets (the rice bundle). It holds no AI token and no to-dos.
-- **Automatic backup:** pick a backup folder in Settings. A synced folder such as iCloud Drive is best. portyx saves a timestamped copy after each change and keeps the newest 20. A change to your theme or a widget also makes a backup, after about 2 seconds, at most once a minute.
+- **Automatic backup:** on by default. portyx saves backups in a `backups` folder next to your config (`~/Library/Application Support/portyx/backups`). These stay on this Mac. For a copy that survives a lost Mac, pick a folder in Settings > Backup, best a folder in iCloud Drive. "Use default" there goes back to the default folder. portyx saves a timestamped copy after each change and keeps the newest 20. A change to your theme or a widget also makes a backup, after about 2 seconds, at most once a minute.
 
 Never write a key or a secret in a widget. The widget source travels in every export and every backup file, and a backup folder can be synced.
 

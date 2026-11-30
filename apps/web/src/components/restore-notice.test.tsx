@@ -14,6 +14,7 @@ afterEach(cleanup);
 
 const offered: BackupStatus = {
   dir: "/b",
+  isDefault: false,
   lastBackupAt: "2026-10-30T10:00:00.000Z",
   count: 2,
   error: null,

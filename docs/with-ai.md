@@ -177,7 +177,7 @@ Your AI must run `bun run typecheck` and `bun run test` before it says "done".
 | A widget | Delete its folder in `~/.config/portyx/widgets/`. Or switch it off in Settings > Widgets. |
 | Code in a clone | `git checkout` in your clone, or switch back to the Homebrew service. |
 
-Set a [backup folder](data-and-backup.md) first. portyx then saves a copy of your setup after each change. The copy holds your theme and your widgets too.
+Check the [backup folder](data-and-backup.md) first. Backup is on by default. portyx saves a copy of your setup after each change. The copy holds your theme and your widgets too.
 
 ## 7. See the change
 

@@ -1,5 +1,7 @@
 # CONFIG-BACKUP.md: user data is lost when the Mac is wiped
 
+Update 2026-11-30: backup is ON by default. The folder is `settings.backupDir`, else `PORTYX_BACKUP_DIR`, else `<data dir>/backups` (the folder that holds `config.json`), created on the first backup. Settings > Backup shows the folder in use, says when it is the default, and has "Use default" to go back. The default stays on this Mac. A folder in iCloud Drive survives a lost Mac. `BackupStatus.dir` is never null and `BackupStatus.isDefault` tells the default case. Every rule below (keep 20, fresh config never rotates real backups, restore offer rules) is unchanged. Where the text below says backup is off until a folder is chosen, read it as the default folder.
+
 Status: **built 2026-10-31** (branch `config-backup`). Items 1 to 5 below are done: export and import in Settings, automatic backup to a folder the user picks, the UI prefs moved into `config.json`, restore on first run, and `PORTYX_BACKUP_DIR` in `ops/install.sh` + README. The Homebrew formula does not pass a backup folder: with a Homebrew install, set the folder in Settings > Backup. `PORTYX_BACKUP_DIR` applies only to the `ops/install.sh` install.
 
 Review decisions recorded at build time:

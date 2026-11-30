@@ -110,17 +110,37 @@ test("a corrupt config.json (defaults fallback) is never backed up over real bac
   expect(await names()).toEqual(real);
 });
 
-test("is off with no folder: nothing is written and status has dir null", async () => {
+test("with no folder and no env it uses <config dir>/backups, created on the first backup", async () => {
   await store.patchSettings({ backupDir: null });
   const s = service();
-  await s.run();
+  const def = join(dir, "backups");
+  expect(await s.effectiveDir()).toBe(def);
   expect(await s.status()).toEqual({
-    dir: null,
+    dir: def,
+    isDefault: true,
     lastBackupAt: null,
     count: 0,
     error: null,
     restore: null,
   });
+  expect(await readdir(def).catch(() => null)).toBeNull(); // not created before a backup
+  await addShortcut(1);
+  await s.run();
+  expect(await readdir(def)).toHaveLength(1);
+  expect((await s.status()).count).toBe(1);
+});
+
+test("a chosen folder and the env folder both win over the default", async () => {
+  await addShortcut(1);
+  await service().run();
+  expect(await names()).toHaveLength(1);
+  expect(await readdir(join(dir, "backups")).catch(() => null)).toBeNull();
+  expect((await service().status()).isDefault).toBe(false);
+  await store.patchSettings({ backupDir: null });
+  const env = join(bk, "..", "env");
+  const s = service(3, env);
+  expect(await s.effectiveDir()).toBe(env);
+  expect((await s.status()).isDefault).toBe(false);
 });
 
 test("falls back to the env folder when settings.backupDir is null", async () => {

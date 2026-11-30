@@ -324,7 +324,10 @@ export class WeatherService {
 const GEOCODING_BASE = "https://geocoding-api.open-meteo.com/v1/search";
 
 /** Abort a place search that takes longer than this. */
-export const GEOCODE_TIMEOUT_MS = 5_000;
+export const GEOCODE_TIMEOUT_MS = 10_000;
+
+/** Wait before the one retry of a failed place search (ms). */
+export const GEOCODE_RETRY_DELAY_MS = 500;
 
 /** Most candidates one place search returns. */
 export const GEOCODE_MAX_RESULTS = 8;
@@ -354,10 +357,14 @@ const round2 = (n: number): number => Math.round(n * 100) / 100;
 /**
  * Search places by name with the Open-Meteo Geocoding API (HTTPS, no key). Returns up
  * to 8 candidates labelled "City, Region, Country", coordinates rounded to 2 decimals.
- * Throws on a network error, timeout or bad response; the caller decides how to report it.
+ * Retries once after 500 ms on a network error or timeout. Throws on a network error, timeout or bad response; the caller decides how to report it.
  * Results are cached in memory for a short time. The query is never logged.
  */
-export async function searchLocations(query: string): Promise<LocationSearchResult[]> {
+export async function searchLocations(
+  query: string,
+  fetchFn: typeof fetch = fetch,
+  retryDelayMs = GEOCODE_RETRY_DELAY_MS,
+): Promise<LocationSearchResult[]> {
   const key = query.toLowerCase();
   const hit = geocodeCache.get(key);
   if (hit && Date.now() - hit.at < GEOCODE_CACHE_TTL_MS) return hit.results;
@@ -366,7 +373,16 @@ export async function searchLocations(query: string): Promise<LocationSearchResu
   url.searchParams.set("count", String(GEOCODE_MAX_RESULTS));
   url.searchParams.set("language", "en");
   url.searchParams.set("format", "json");
-  const res = await fetch(url.toString(), { signal: AbortSignal.timeout(GEOCODE_TIMEOUT_MS) });
+  const attempt = () =>
+    fetchFn(url.toString(), { signal: AbortSignal.timeout(GEOCODE_TIMEOUT_MS) });
+  let res: Response;
+  try {
+    res = await attempt();
+  } catch {
+    // A network error or a timeout: try once more. A 4xx answer is not retried (below).
+    await new Promise((resolve) => setTimeout(resolve, retryDelayMs));
+    res = await attempt();
+  }
   if (!res.ok) throw new Error(`Geocoding responded ${res.status}`);
   const data = (await readJsonCapped(res)) as GeocodingResult;
   const results: LocationSearchResult[] = [];

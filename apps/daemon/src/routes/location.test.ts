@@ -30,3 +30,28 @@ test("GET /search answers 502 when the geocoder fails", async () => {
   });
   expect((await app.request("/search?q=Lisbon")).status).toBe(502);
 });
+
+test("a failed search logs one line with the error and never the search text", async () => {
+  const lines: string[] = [];
+  const realWarn = console.warn;
+  console.warn = (...args: unknown[]) => {
+    lines.push(args.join(" "));
+  };
+  try {
+    const app = locationRoutes(async (q) => {
+      throw new TypeError(`fetch failed for ?name=${q}`);
+    });
+    const res = await app.request("/search?q=Secretville");
+    expect(res.status).toBe(502);
+    expect(await res.json()).toEqual({
+      error: "place search is unavailable",
+      code: "upstream_failed",
+    });
+  } finally {
+    console.warn = realWarn;
+  }
+  expect(lines).toHaveLength(1);
+  expect(lines[0]).toContain("TypeError");
+  expect(lines[0]).toContain("fetch failed");
+  expect(lines[0]).not.toContain("Secretville");
+});
