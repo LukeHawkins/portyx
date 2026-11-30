@@ -16,6 +16,12 @@ Source of truth for the visual identity. Update it in the same commit as any cha
 
 ---
 
+## 0a. Brand
+
+The full guide is [`docs/brand/README.md`](docs/brand/README.md). Mono first, orange accent. Ink `#111111` and paper `#F2F2F2` carry the brand. Orange `#FF5A1F` is only the port cell and the period. Grey `#8A8A8A` is secondary text. Ghost `#DEDEDE` is for empty tiles. The type is Geist Mono Medium. The name is always lowercase: portyx.
+
+---
+
 ## 1. Identity in one paragraph
 
 A calm, glassy command centre that floats over a living gradient. Frosted bento cards on a deep, muted liquid-gradient wallpaper — near-black and quiet, with content that feels lit from within rather than boxed in. The wallpaper is atmosphere, not spectacle: it sits dark and desaturated so the glass chrome reads cleanly, and the only real colour in the layout comes from the brand app-icons and the single accent. The UI is near-monochrome glass so it never competes. Confident typographic hierarchy (a big, serene clock as the centrepiece), generous breathing room, hairline borders, and a single restrained accent. Slick, not flashy; it should feel like a well-made native app, not a web page.

@@ -14,6 +14,7 @@ To customise portyx for a user, read docs/customise.md first. It holds every the
 - [Privacy](https://raw.githubusercontent.com/LukeHawkins/portyx/main/docs/privacy.md): what leaves the Mac and what the helper can do
 - [Security](https://raw.githubusercontent.com/LukeHawkins/portyx/main/SECURITY.md): the threat model, the widget sandbox and its limits
 - [FAQ](https://raw.githubusercontent.com/LukeHawkins/portyx/main/docs/faq.md): questions and troubleshooting
+- [Brand guide](https://raw.githubusercontent.com/LukeHawkins/portyx/main/docs/brand/README.md): the mark, wordmark and lockup files, colours, type, clear space and minimum sizes
 
 ## Examples
 
