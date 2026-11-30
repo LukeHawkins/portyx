@@ -11,7 +11,7 @@ You can change portyx in 4 ways. The first three need no code. In the fourth, yo
 
 Settings (the gear icon on the dashboard) covers the common cases with no file or code.
 
-This file describes portyx 0.1.0.
+This file describes portyx 0.1.1.
 
 **Using an AI?** This file is written for it. Give your AI this file, then say what you want. Prompts, the chat-only route and the undo steps are in [Customise with your AI](with-ai.md).
 
