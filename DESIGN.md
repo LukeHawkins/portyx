@@ -10,7 +10,7 @@ Source of truth for the visual identity. Update it in the same commit as any cha
 
 ## 0. Browser chrome
 
-**Favicon** — `apps/web/public/favicon.svg`: SVG favicon (supported by all modern browsers), dark rounded square background (`#0d1117`), `layout-dashboard` Lucide icon stroked in near-white (`#eeeef2`, 1.5px). Matches the dark design identity and reads cleanly at 16×32px tab sizes.
+**Favicon** — `apps/web/public/favicon.svg`: the portyx v1.0 favicon, a black tile with a paper p and one orange port cell (see [`docs/brand/README.md`](docs/brand/README.md)). PNG fallbacks for Safari: `favicon-32.png` and `apple-touch-icon.png` (180 px), linked in `apps/web/index.html`. The daemon and the compiled binary serve them like any file in `apps/web/dist`.
 
 **Page title** — `Portyx — Dashboard`. Kept short so it's readable in a crowded tab bar.
 

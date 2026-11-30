@@ -38,6 +38,25 @@ test("an embedded asset is served with its type and the immutable cache header",
   expect(await res.text()).toContain("console.log");
 });
 
+test("the embedded favicon files are served with their image types", async () => {
+  const files: Record<string, string> = {
+    "favicon.svg": "image/svg+xml",
+    "favicon-32.png": "image/png",
+    "apple-touch-icon.png": "image/png",
+  };
+  for (const name of Object.keys(files)) {
+    await writeFile(join(dir, name), "icon");
+    spa[name] = join(dir, name);
+  }
+  const app = embeddedApp();
+  for (const [name, type] of Object.entries(files)) {
+    const res = await app.request(`/${name}`);
+    expect(res.status).toBe(200);
+    expect(res.headers.get("content-type")).toContain(type);
+    expect(res.headers.get("cache-control")).toBe("no-cache");
+  }
+});
+
 test("an embedded asset is compressed when the client accepts gzip", async () => {
   const res = await embeddedApp().request("/assets/index-abc.js", {
     headers: { "accept-encoding": "gzip" },
