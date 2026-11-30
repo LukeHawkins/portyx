@@ -29,6 +29,7 @@ export { type SpawnFn, type SpawnResult, systemRoutes } from "./system";
 export { themeRoutes } from "./theme";
 export { validateTodoCreate, validateTodoPatch } from "./todo-validation";
 export { todoRoutes } from "./todos";
+export { updateRoutes } from "./update";
 export { wallpaperRoutes } from "./wallpapers";
 export { weatherRoutes } from "./weather";
 export { widgetFetchRoutes } from "./widget-fetch";

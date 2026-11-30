@@ -17,6 +17,7 @@ import type {
   ShortcutsResponse,
   ThemeState,
   TodosResponse,
+  UpdateState,
   WallpaperListResponse,
   WeatherState,
   WidgetsResponse,
@@ -37,6 +38,13 @@ export async function fetchHealth(): Promise<HealthResponse> {
   const res = await fetch("/api/health");
   if (!res.ok) throw new Error(`Health check failed: ${res.status}`);
   return (await res.json()) as HealthResponse;
+}
+
+/** Fetch the running version and the newest release the daily check found. */
+export async function fetchUpdate(): Promise<UpdateState> {
+  const res = await fetch("/api/update");
+  if (!res.ok) throw new Error(`Update fetch failed: ${res.status}`);
+  return (await res.json()) as UpdateState;
 }
 
 /** Fetch the full persisted config (settings, services, shortcuts). */

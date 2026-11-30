@@ -44,6 +44,8 @@ Never put a key or a secret in a widget: it travels in exports and backups. The 
 
 **Does it work with Raycast?** Yes. Use both. See the [comparison](comparison.md).
 
+**How do I update?** Run `portyx update` in Terminal, or `brew upgrade portyx`. When a new version is out, portyx shows a small notice in the corner of the page with the command to copy. The notice only informs: portyx never installs an update by itself. To stop the daily check, switch off Settings > Advanced > Check for updates.
+
 **Does it need an AI?** No. The AI is for customising. The dashboard works with none. The chat and meeting-notes tools need an [AI backend](ai-backend.md).
 
 **Does it track me?** No. See [Privacy](privacy.md).

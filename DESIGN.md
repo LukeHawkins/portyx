@@ -162,6 +162,8 @@ Concrete composition of each tile. The original mockup is the visual target; dev
 
 **Native dialogs** — `.portyx-dialog` (on a `<dialog>` element) carries the `tile-enter` entrance (250ms, same easing as the inline modals) and is disabled under reduced motion. `.portyx-dialog::backdrop` is `oklch(0.05 0.01 265 / 0.7)` with `backdrop-filter: blur(4px)` (standard property only; the build adds `-webkit-`).
 
+**Update notice** — `components/update-notice.tsx`: a small `glass` card, `role="status"`, fixed bottom-right (`right-4 bottom-4`), clear of the controls strip and the search bar. One line "portyx 0.1.1 is out.", then `portyx update` as inline code with a copy icon button, then a "What's new" link. A close button (x) sits top right. It enters with the `tile-enter` animation (`.update-notice`), off under reduced motion. No accent text.
+
 **Focus ring** — one solid ring everywhere: `focusRing` in `settings-primitives.tsx` is `focus-visible:ring-2 ring-foreground ring-offset-2 ring-offset-background`. It does not use the accent colour, because accent at 40-50% alpha is only 1.3-2.0:1 against tiles with some accents and in light theme. `primaryBtnCls`, `inputCls` and `ToggleRow` use the same ring, with the same offset (2). Files import `focusRing`; they never copy the class string. **Busy state:** a control that waits on a request uses `aria-disabled` and an early return in its handler, not `disabled`, so focus stays on it (restore notice, backup, search history, `FolderField` Choose). `disabled` stays for "not allowed" (an invalid or unchanged value on a Save button).
 
 **Toggle track** — the off track is `bg-foreground/50` (about 3.2:1 against a light tile, higher in dark) so the state is visible.

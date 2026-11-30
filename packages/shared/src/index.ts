@@ -85,6 +85,7 @@ export type { ServiceStatus, ServicesResponse } from "./services";
 export type { ShortcutsResponse, ShortcutView } from "./shortcuts";
 export { THEME_FILE, THEME_INCOMING_FILE, THEME_MAX_BYTES, type ThemeState } from "./theme";
 export type { TodoItem, TodosResponse } from "./todos";
+export type { UpdateState } from "./update";
 export {
   type BackgroundCheck,
   type BackgroundMode,

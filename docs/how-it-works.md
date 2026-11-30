@@ -10,7 +10,7 @@ This page holds the detail that the README leaves out: what runs on your Mac, wh
 | **Listens on** | `127.0.0.1:5050` only. Nothing on your network can reach it. |
 | **Files** | Data in `~/Library/Application Support/portyx`. Your look and widgets in `~/.config/portyx`. Icon cache in `~/Library/Caches/portyx`. Log in `$(brew --prefix)/var/log/portyx.log`. |
 | **Runs** | `lsof` (ports), `open` (apps), `osascript` (Reminders), `sips` (wallpapers), `media-control` (Now Playing). |
-| **Outbound** | Open-Meteo (weather and city search, coordinates rounded to 2 decimals). `ipwho.is`, only if you click Detect my location or switch on auto-update. The site of each shortcut you add (title and icon), a CDN that site names, or an icon address you set. The HTTPS hosts a widget lists, only if you add a widget that reads data. Your own AI endpoint, only if you set one. No analytics, no telemetry, no update checks. |
+| **Outbound** | Open-Meteo (weather and city search, coordinates rounded to 2 decimals). `ipwho.is`, only if you click Detect my location or switch on auto-update. The site of each shortcut you add (title and icon), a CDN that site names, or an icon address you set. The HTTPS hosts a widget lists, only if you add a widget that reads data. Your own AI endpoint, only if you set one. No analytics, no telemetry. `api.github.com`, once a day, to ask if a new version is out (turn it off in Settings). |
 
 Websites cannot reach the helper: it checks the host and origin of every request ([how](../SECURITY.md#what-the-daemon-defends-against)). There is no password. A program that you run on this Mac can use the API, like any app you install.
 

@@ -125,6 +125,13 @@ export interface Settings {
    * nothing is hidden (the Full look), so existing configs and old exports show no change.
    */
   hiddenTiles?: HideableTile[];
+  /**
+   * Whether portyx asks GitHub once a day if a new version is out. ABSENT means on. Setting it
+   * to false stops the check (no request is made).
+   */
+  updateCheck?: boolean;
+  /** The version whose update notice the user closed (`0.1.1`). The notice returns only for a newer one. */
+  dismissedUpdate?: string;
 }
 
 /** The whole persisted document. */
@@ -159,4 +166,6 @@ export type SettingsPatch = Partial<{
   onboarded: boolean;
   disabledWidgets: string[];
   hiddenTiles: HideableTile[];
+  updateCheck: boolean;
+  dismissedUpdate: string;
 }>;

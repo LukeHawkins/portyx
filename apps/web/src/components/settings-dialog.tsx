@@ -238,6 +238,30 @@ function EffectsSection({
   );
 }
 
+/** The "Check for updates" switch (`settings.updateCheck`, absent means on). Saved through PATCH. */
+function UpdateCheckSection({
+  configData,
+  onPatch,
+}: {
+  configData: PortyxConfig | undefined;
+  onPatch: (patch: Parameters<typeof patchConfig>[0]) => void;
+}) {
+  const enabled = configData?.settings.updateCheck !== false;
+  return (
+    <div>
+      <SectionLabel>Updates</SectionLabel>
+      <ToggleRow
+        label="Check for updates"
+        checked={enabled}
+        onToggle={() => onPatch({ updateCheck: !enabled })}
+      />
+      <p className="mt-1.5 px-1 text-[0.65rem] text-muted-foreground/50">
+        Once a day, portyx asks GitHub if a new version is out.
+      </p>
+    </div>
+  );
+}
+
 /** Collapsible wrapper around Intervals + AI backend — low-traffic settings. */
 function AdvancedSection({
   configData,
@@ -270,6 +294,8 @@ function AdvancedSection({
           <IntervalsSection configData={configData} onPatch={onPatch} pending={pending} />
           <div className="border-t border-border" />
           <AiBackendSection configData={configData} onPatch={onPatch} pending={pending} />
+          <div className="border-t border-border" />
+          <UpdateCheckSection configData={configData} onPatch={onPatch} />
         </div>
       )}
     </div>

@@ -19,6 +19,7 @@ import {
   systemRoutes,
   themeRoutes,
   todoRoutes,
+  updateRoutes,
   validateConfigExport,
   wallpaperRoutes,
   weatherRoutes,
@@ -44,6 +45,7 @@ import {
   ThemeService,
   TodoStore,
   TodoSync,
+  UpdateCheck,
   WallpaperStore,
   WeatherService,
   WidgetStore,
@@ -107,6 +109,11 @@ export interface AppOptions {
    * tests never subscribe or write); tests inject one with a throwaway folder.
    */
   backup?: BackupService;
+  /**
+   * Daily update check. Defaults to one over the real GitHub request (inert until `start()`);
+   * tests inject one with a fake fetch.
+   */
+  updateCheck?: UpdateCheck;
   /** AI token store. Defaults to one next to `config.json`; tests inject a throwaway one. */
   aiTokens?: AiTokenStore;
   /** `fetch` used by the AI proxy. Defaults to the global `fetch`; tests may inject. */
@@ -206,6 +213,7 @@ export function createApp(store: ConfigStore, bus: EventBus, options: AppOptions
   const weather = options.weather ?? new WeatherService(store, bus);
   const todos = options.todos ?? new TodoSync(new TodoStore(), bus);
   const history = options.history ?? new HistoryStore();
+  const updateCheck = options.updateCheck ?? new UpdateCheck(store);
   const theme = options.theme ?? new ThemeService();
   const aiTokens = options.aiTokens ?? new AiTokenStore();
   const widgetRuntime = options.widgetRuntime ?? defaultRuntimeLoader();
@@ -312,6 +320,7 @@ export function createApp(store: ConfigStore, bus: EventBus, options: AppOptions
   app.route("/api/system", systemRoutes(options.spawn, options.dialogTimeoutMs));
   app.route("/api", themeRoutes(theme, options.spawn));
   app.route("/api/todos", todoRoutes(todos));
+  app.route("/api/update", updateRoutes(updateCheck));
   app.route("/api/wallpapers", wallpaperRoutes(wallpapers));
   app.route("/api/weather", weatherRoutes(weather));
   app.route("/api/widgets", widgetRoutes(widgets));
@@ -394,6 +403,12 @@ export const todos = new TodoSync(todoStore, bus);
 export const backup = createBackupService(store);
 
 /**
+ * The running daemon's daily update check. The server entry calls `start()` after binding; inert
+ * until then (no timer, no request), so importing this module in tests never calls GitHub.
+ */
+export const updateCheck = new UpdateCheck(store);
+
+/**
  * The running daemon's theme file service (`<rice dir>/theme.css`). The server entry calls
  * `start()` after binding (one watcher) and publishes each change as a `theme` event.
  */
@@ -446,6 +461,7 @@ export const app = createApp(store, bus, {
   weather,
   todos,
   backup,
+  updateCheck,
   theme,
   widgets,
   webDist: isProduction ? webDist : undefined,

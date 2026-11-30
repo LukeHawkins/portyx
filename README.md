@@ -137,7 +137,7 @@ Most software is built for millions of people. Your homepage can hold your thing
 
 ## Safe to trust
 
-- **Local only.** A small helper serves the page at `http://localhost:5050`. It listens on `127.0.0.1` only, so nothing on your network can reach it. No analytics, no telemetry, no update checks.
+- **Local only.** A small helper serves the page at `http://localhost:5050`. It listens on `127.0.0.1` only, so nothing on your network can reach it. No analytics, no telemetry. One check a day asks GitHub for a new version; turn it off in Settings.
 - **What leaves your Mac.** Weather and city search go to Open-Meteo, with coordinates rounded to 2 decimals. Each shortcut you add fetches the title and icon of its site. A widget reads only the hosts it lists. Your own AI endpoint is used only if you set one. The full list is in [Privacy](docs/privacy.md).
 - **Sandboxed widgets.** Each widget runs in its own sandboxed frame with no network of its own. It reads data only through portyx, from the hosts it lists. It cannot touch the page, your settings, the portyx API or other widgets. A widget from an import or a restore starts off.
 - **Light and open.** MIT licence. It uses under 100 MB of memory and about 0% CPU at idle.

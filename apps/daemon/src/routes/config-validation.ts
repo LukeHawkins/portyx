@@ -323,6 +323,18 @@ export function validateSettingsPatch(body: unknown): SettingsPatch {
       case "hiddenTiles":
         patch.hiddenTiles = validateHiddenTiles(body.hiddenTiles);
         break;
+      case "updateCheck":
+        patch.updateCheck = validateBoolean(body.updateCheck, "updateCheck");
+        break;
+      case "dismissedUpdate":
+        if (
+          typeof body.dismissedUpdate !== "string" ||
+          !/^[0-9A-Za-z.+-]{1,40}$/.test(body.dismissedUpdate)
+        ) {
+          throw new ValidationError("dismissedUpdate must be a version such as 0.1.1");
+        }
+        patch.dismissedUpdate = body.dismissedUpdate;
+        break;
       default:
         throw new ValidationError(`unknown settings field: ${key}`);
     }

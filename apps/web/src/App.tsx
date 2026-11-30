@@ -5,6 +5,7 @@ import { HealthBanner } from "@web/components/health-banner";
 import { OfflineIndicator } from "@web/components/offline-indicator";
 import { RestoreNotice } from "@web/components/restore-notice";
 import { OPEN_SETTINGS_EVENT } from "@web/components/tiles/weather-tile";
+import { UpdateNotice } from "@web/components/update-notice";
 import { Wallpaper } from "@web/components/wallpaper";
 import { lazyWithReload } from "@web/lib/lazy-reload";
 import { useAiAvailable } from "@web/lib/use-ai-available";
@@ -104,6 +105,7 @@ export function App() {
       <OfflineIndicator />
       <HealthBanner />
       <RestoreNotice />
+      <UpdateNotice />
       {/* Shows once on a fresh install (settings.onboarded === false). */}
       <FirstRunWelcome />
       <Dashboard onSettingsOpen={openSettings} />

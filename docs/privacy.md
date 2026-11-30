@@ -2,7 +2,7 @@
 
 The short version: portyx runs on your Mac, listens on `127.0.0.1` only, and has no account and no tracking.
 
-portyx runs on your Mac. It has no account, no analytics, no telemetry and no update checks. It loads no fonts and uses no CDNs. It does not read your Safari history or bookmarks.
+portyx runs on your Mac. It has no account, no analytics and no telemetry. One check a day asks GitHub if a new version is out; you can turn it off in Settings. It loads no fonts and uses no CDNs. It does not read your Safari history or bookmarks.
 
 ## What leaves your Mac
 
@@ -11,6 +11,7 @@ portyx runs on your Mac. It has no account, no analytics, no telemetry and no up
 | Weather | Open-Meteo, with your coordinates rounded to 2 decimals | Every 15 minutes by default, while the daemon runs. Change it in Settings > Advanced > Intervals (minimum 60 seconds). |
 | Place search | Open-Meteo geocoding (`geocoding-api.open-meteo.com`), over HTTPS | Only when you press Search for a city. The query is 2 to 100 characters. |
 | IP auto-detect | `ipwho.is`, over HTTPS. That service sees your public IP address. | **Off by default.** "Detect my location" (welcome card or Settings) sends one request per click. Only "Keep my location up to date from my IP address" in Settings > Weather Location repeats it, once at each daemon start, and it stays off until you switch it on. |
+| Update check | `api.github.com`, over HTTPS, one anonymous request (no cookie, no account, no data about you except what any web request carries) | Once a day, starting a few minutes after the daemon starts. **On by default.** Turn it off in Settings > Advanced > Check for updates, or start the daemon with `PORTYX_UPDATE_CHECK=off`. portyx never installs anything by itself: it shows a notice with the command `portyx update`. |
 | Shortcut titles and icons | The shortcut's own site, a CDN it names, or an `iconUrl` you set | When you add a shortcut. The daemon fetches the page and its favicon. It follows up to 3 redirects and never follows one to a private address on another origin. The browser loads no remote images. |
 | Widget data | The HTTPS hosts that a widget lists in its `widget.json`, read by the daemon for the widget | Only when you add a widget that reads outside data and it is on. portyx ships no widget. Each widget has its own refresh time. |
 | AI requests | The endpoint you chose | Only if you connect an [AI backend](ai-backend.md). The opt-in Claude Code gateway passes your prompts to Anthropic. |

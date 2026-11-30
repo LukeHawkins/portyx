@@ -532,6 +532,11 @@ function withDefaults(parsed: PersistedConfig): PortyxConfig {
       onboarded: typeof s.onboarded === "boolean" ? s.onboarded : true,
       // Absent stays absent: it means nothing hidden, and no default is written into old configs.
       ...(Array.isArray(s.hiddenTiles) ? { hiddenTiles: knownHiddenTiles(s.hiddenTiles) } : {}),
+      // Absent stays absent: the update check is on.
+      ...(typeof s.updateCheck === "boolean" ? { updateCheck: s.updateCheck } : {}),
+      ...(typeof s.dismissedUpdate === "string" && /^[0-9A-Za-z.+-]{1,40}$/.test(s.dismissedUpdate)
+        ? { dismissedUpdate: s.dismissedUpdate }
+        : {}),
     },
   };
 }
@@ -564,6 +569,13 @@ export function mergeSettings(current: Settings, patch: SettingsPatch): Settings
       : current.hiddenTiles
         ? { hiddenTiles: current.hiddenTiles }
         : {}),
+    // Absent stays absent: the update check is on.
+    ...((patch.updateCheck ?? current.updateCheck) !== undefined
+      ? { updateCheck: patch.updateCheck ?? current.updateCheck }
+      : {}),
+    ...((patch.dismissedUpdate ?? current.dismissedUpdate) !== undefined
+      ? { dismissedUpdate: patch.dismissedUpdate ?? current.dismissedUpdate }
+      : {}),
   };
 }
 

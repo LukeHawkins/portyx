@@ -10,6 +10,7 @@ import {
   store,
   theme,
   todos,
+  updateCheck,
   weather,
   widgets,
 } from "@daemon/app";
@@ -49,6 +50,10 @@ gateOnActivity(bus, {
 // fresh conditions over SSE; inert until started, so tests fire no real requests.
 weather.start();
 
+// Update check: one GitHub request a day at most, the first a few minutes after start. Unref'd
+// timer; no request when settings.updateCheck is false or PORTYX_UPDATE_CHECK=off.
+updateCheck.start();
+
 // Config backup: subscribe to config writes and run one start-up check. Failures are
 // recorded in the backup status and never crash the daemon.
 backup.start();
@@ -77,6 +82,7 @@ for (const signal of ["SIGTERM", "SIGINT"] as const) {
   process.on(signal, () => {
     theme.stop();
     widgets.stop();
+    updateCheck.stop();
     configWatcher.stop();
     void backup.flush().finally(() => process.exit(0));
   });

@@ -79,6 +79,7 @@ export { deriveShortcutName, ShortcutMonitor } from "./shortcut-monitor";
 export { defaultRiceDir, ThemeService, type ThemeServiceOptions } from "./theme-service";
 export { type TodoPatch, TodoStore } from "./todo-store";
 export { TodoSync, type TodoSyncOptions } from "./todo-sync";
+export { isNewer, parseVersion, UpdateCheck, type UpdateCheckOptions } from "./update-check";
 export {
   defaultWallpaperCacheDir,
   defaultWallpapersDir,

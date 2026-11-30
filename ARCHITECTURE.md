@@ -22,6 +22,7 @@
 |  /api/config    (JSON store)   /api/todos (Reminders)        |
 |  /api/wallpapers (sips cache)  /api/theme, /api/theme.css    |
 |  /api/events    (SSE push)     /api/ai (token + proxy)       |
+|  /api/update    (daily GitHub release check, can be off)     |
 +------+--------------------------+---------------------------+
        | shell-outs / files       | forward + add the token
 +------v-----------------------+  +-------v-------------------+
