@@ -144,11 +144,13 @@ Then make a portyx tile that counts down the days to my next holiday.
 <tr>
 <td valign="top">
 
-I am a front-end developer, and I always have a few dev servers running. I wanted every local port in one place, one click from each, and a homepage with my own shortcuts. That is where the name comes from: ports.
+I am a front-end developer, and I always have a few dev servers running. portyx started as a homepage that showed my open ports, one click from each. That is where the name comes from: ports.
 
-The ports tile is optional.
+Then it grew: my links, my to-dos, the weather, what is playing, a tile for whatever I was working on. It stopped being a dashboard. It became my starting point for every task, the hub for everything I do in a day.
 
-AI made bespoke software possible for everyone. Most of us still use software built for millions of people. portyx is a small working example of the other way: real personal computing. My homepage has my ports, my links and a tile I asked for in one sentence. Yours can look and work the way you want, and nobody else's has to.
+Along the way I saw that I no longer changed it by hand. I asked my AI, and it changed the files. So I built portyx further to make that easy: plain files, small parts that an AI can change one at a time, a guide written for AIs, and widgets that run in a sandbox. Then I released it, so you can make yours.
+
+Most of us still use software built for millions of people. portyx is a small example of the other way: real personal computing. The ports tile is optional. Your homepage can hold your things and work the way you want, and nobody else's has to.
 
 </td>
 <td width="300" valign="top"><img src="docs/screenshots/why-ports.jpg" width="300" alt="Every port, one click away: the Localhost tile in a light look, listing demo dev servers with their ports, next to the Weather and Now Playing tiles"></td>
