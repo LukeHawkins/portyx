@@ -18,7 +18,12 @@ export const TAB_TARGETS = [
 export type TabTarget = (typeof TAB_TARGETS)[number];
 
 /** The original portyx order (search, Quick Launch, Shortcuts), then the dashboard controls, so Settings is reachable early. */
-export const DEFAULT_TAB_PRIORITY: readonly TabTarget[] = ["search", "quick-launch", "shortcuts", "controls"];
+export const DEFAULT_TAB_PRIORITY: readonly TabTarget[] = [
+  "search",
+  "quick-launch",
+  "shortcuts",
+  "controls",
+];
 
 /** True when `value` is a list of distinct, known Tab targets. */
 export function isTabPriority(value: unknown): value is TabTarget[] {

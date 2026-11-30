@@ -61,7 +61,9 @@ export interface OptimisedWallpaper {
 
 /** Absolute path of macOS `sips`: a bare name would resolve through the daemon's PATH. */
 export { SIPS_BIN } from "./macos-tools";
+
 import { SIPS_BIN } from "./macos-tools";
+
 /** Kill a conversion that runs longer than this. */
 const SIPS_TIMEOUT_MS = 30_000;
 

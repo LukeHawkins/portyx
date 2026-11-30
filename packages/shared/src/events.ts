@@ -2,8 +2,8 @@ import type { PortyxConfig } from "./config";
 import type { NowPlayingState } from "./nowplaying";
 import type { ServicesResponse } from "./services";
 import type { ShortcutsResponse } from "./shortcuts";
-import type { TodosResponse } from "./todos";
 import type { ThemeState } from "./theme";
+import type { TodosResponse } from "./todos";
 import type { WeatherState } from "./weather";
 import type { WidgetsResponse } from "./widgets";
 
