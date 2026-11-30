@@ -20,6 +20,8 @@ Source of truth for the visual identity. Update it in the same commit as any cha
 
 The full guide is [`docs/brand/README.md`](docs/brand/README.md). Mono first, orange accent. Ink `#111111` and paper `#F2F2F2` carry the brand. Orange `#FF5A1F` is only the port cell and the period. Grey `#8A8A8A` is secondary text. Ghost `#DEDEDE` is for empty tiles. The type is Geist Mono Medium. The name is always lowercase: portyx.
 
+Typography and tone of voice for brand surfaces are in the same guide. In the app, the native Mac stack in section 3 stays. Brand typefaces are for brand surfaces only.
+
 ---
 
 ## 1. Identity in one paragraph
