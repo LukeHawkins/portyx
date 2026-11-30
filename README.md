@@ -7,7 +7,7 @@
 
 <p align="center"><strong>Your homepage, made by asking.</strong></p>
 
-Software for an audience of one. A free homepage for your Mac that fits you.
+<p align="center">Software for an audience of one. A free homepage for your Mac that fits you.</p>
 
 <p align="center">
   <a href="LICENSE"><img alt="MIT licence" src="https://img.shields.io/badge/licence-MIT-111111"></a>
