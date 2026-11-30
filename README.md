@@ -30,7 +30,7 @@ You decide what is on it and how it looks. You do not hunt through settings or a
 
 ## Make it yours by asking
 
-Use the AI you already have: Claude Code, Codex or any agent that can write files. portyx is built open so an AI can change it easily. It also puts a guide written for AIs in the same folder.
+Use the AI you already have: Claude Code, Codex or any agent that can write files. A ChatGPT chat works too: it writes the file, and you save it. portyx has no AI inside. It is built open so your AI can change it easily, and it puts a guide written for AIs in the same folder.
 
 <p align="center">
   <img src="docs/screenshots/ask-write-see.jpg" width="900" alt="Three steps. One: you ask your AI for a tile that counts down to your trip to Lisbon. Two: it writes plain files in the portyx config folder. Three: the countdown tile appears on your homepage.">
@@ -103,11 +103,11 @@ brew install lukehawkins/tap/portyx
 brew services start portyx
 ```
 
-Open <http://localhost:5050>. A short welcome card asks for your name, your city, a background and a look. It takes about 2 minutes. Nothing builds on your Mac: Homebrew checks the SHA-256 of the prebuilt [release](https://github.com/LukeHawkins/portyx/releases) binary.
+Open <http://localhost:5050>. A short welcome card asks for your name, your city, a background and a look. It takes about 2 minutes. Nothing builds on your Mac: Homebrew checks the SHA-256 of the prebuilt [release](https://github.com/LukeHawkins/portyx/releases) binary. The binary is signed ad hoc; a Homebrew install does not need notarisation.
 
 **3. Make it your homepage.** In Safari: **Settings** > **General**. Set **Homepage** to `http://localhost:5050`, and set **New windows open with** and **New tabs open with** to **Homepage**. Press ⌘T. Run `portyx doctor` to check the setup. It changes nothing.
 
-**Chrome, Edge, Brave, Firefox or Arc:** set `http://localhost:5050` as the homepage or startup page ([steps](docs/install.md#other-browsers)). Safari is the one browser that can also open it in every new tab. To update or remove portyx, see [Install](docs/install.md).
+**Chrome, Edge, Brave, Firefox or Arc:** set `http://localhost:5050` as the homepage or startup page ([steps](docs/install.md#other-browsers)). Safari is the one browser that can also open it in every new tab. To remove it: `brew services stop portyx && brew uninstall portyx` ([full removal and updates](docs/install.md#stop-or-uninstall)).
 
 **4. Ask for your first change.** Give this to your AI:
 
@@ -137,9 +137,9 @@ Most software is built for millions of people. Your homepage can hold your thing
 
 ## Safe to trust
 
-- **Local only.** A small helper serves the page at `http://localhost:5050`. Nothing on your network can reach it. No analytics, no telemetry, no update checks.
+- **Local only.** A small helper serves the page at `http://localhost:5050`. It listens on `127.0.0.1` only, so nothing on your network can reach it. No analytics, no telemetry, no update checks.
 - **What leaves your Mac.** Weather and city search go to Open-Meteo, with coordinates rounded to 2 decimals. Each shortcut you add fetches the title and icon of its site. A widget reads only the hosts it lists. Your own AI endpoint is used only if you set one. The full list is in [Privacy](docs/privacy.md).
-- **Sandboxed widgets.** Each widget runs in its own frame. It cannot touch the page, your settings, the portyx API or other widgets. A widget from an import or a restore starts off.
+- **Sandboxed widgets.** Each widget runs in its own sandboxed frame with no network of its own. It reads data only through portyx, from the hosts it lists. It cannot touch the page, your settings, the portyx API or other widgets. A widget from an import or a restore starts off.
 - **Light and open.** MIT licence. It uses under 100 MB of memory and about 0% CPU at idle.
 
 Widgets are still code, so add only widgets you trust. The [honest limits](#honest-limits) and [SECURITY.md](SECURITY.md) say what the sandbox does and does not stop.
