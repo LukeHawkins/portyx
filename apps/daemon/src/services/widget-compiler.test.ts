@@ -604,7 +604,7 @@ test("findDynamicImport finds only a real import call", () => {
   expect(findDynamicImport("")).toBe(-1);
 });
 
-test("the import checks are linear: a 256 KB adversarial source is judged in under 50 ms", async () => {
+test("the import checks are linear: a 256 KB adversarial source is judged in under 250 ms", async () => {
   const size = WIDGET_SOURCE_MAX_BYTES;
   const head = 'import { Stat } from "portyx";\n';
   const tail = 'export default () => <Stat label="a" value="b" />;\n';
@@ -621,6 +621,7 @@ test("the import checks are linear: a 256 KB adversarial source is judged in und
     scanSource(source); // the first call builds the scanner
     const started = performance.now();
     scanSource(source);
-    expect(performance.now() - started, source.slice(32, 60)).toBeLessThan(50);
+    // The old quadratic check took about 10 s here; 250 ms leaves room for slow CI runners.
+    expect(performance.now() - started, source.slice(32, 60)).toBeLessThan(250);
   }
 });

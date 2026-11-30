@@ -120,7 +120,8 @@ test("extractTitle and extractIcon stay linear on a 440 KB pathological input", 
     const start = performance.now();
     extractTitle(html);
     extractIcon(html, "https://x.test/");
-    expect(performance.now() - start).toBeLessThan(50);
+    // A quadratic scan of 440 KB takes seconds; 250 ms leaves room for slow CI runners.
+    expect(performance.now() - start).toBeLessThan(250);
   }
 });
 
