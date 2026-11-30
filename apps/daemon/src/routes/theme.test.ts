@@ -112,31 +112,38 @@ async function writeAtomic(path: string, text: string): Promise<void> {
   await rename(tmp, path);
 }
 
-test("a change publishes a theme event (rename replace, delete, folder created later)", async () => {
-  const events: ThemeState[] = [];
-  bus.subscribe((e) => {
-    if (e.type === "theme") events.push(e.data);
-  });
-  theme.start();
-  await theme.state();
+test(
+  "a change publishes a theme event (rename replace, delete, folder created later)",
+  async () => {
+    const events: ThemeState[] = [];
+    bus.subscribe((e) => {
+      if (e.type === "theme") events.push(e.data);
+    });
+    theme.start();
+    await theme.state();
 
-  // The folder does not exist yet: it appears later with the file inside. Wait for a
-  // state, not an event count: load can add or merge events.
-  await mkdir(rice, { recursive: true });
-  await writeAtomic(join(rice, "theme.css"), "a{}");
-  await waitFor(() => events.at(-1)?.exists === true);
-  const first = events.at(-1)?.version;
+    // The folder does not exist yet: it appears later with the file inside. Wait for a
+    // state, not an event count: load can add or merge events.
+    await mkdir(rice, { recursive: true });
+    await writeAtomic(join(rice, "theme.css"), "a{}");
+    await waitFor(() => events.at(-1)?.exists === true);
+    const first = events.at(-1)?.version;
 
-  // An editor replaces the file by rename.
-  await writeAtomic(join(rice, "theme.css"), "b{}");
-  await waitFor(() => events.at(-1)?.exists === true && events.at(-1)?.version !== first);
+    // An editor replaces the file by rename.
+    await writeAtomic(join(rice, "theme.css"), "b{}");
+    await waitFor(() => events.at(-1)?.exists === true && events.at(-1)?.version !== first);
 
-  // Deleted.
-  await rm(join(rice, "theme.css"));
-  await waitFor(() => events.at(-1)?.exists === false);
-  expect(events.at(-1)).toMatchObject({ exists: false, version: null, error: null });
-  expect((await state()).exists).toBe(false);
-});
+    // Deleted.
+    await rm(join(rice, "theme.css"));
+    await waitFor(() => events.at(-1)?.exists === false);
+    expect(events.at(-1)).toMatchObject({ exists: false, version: null, error: null });
+    expect((await state()).exists).toBe(false);
+    // macOS file events on shared CI runners are sometimes very late or lost for a folder that is
+    // created during the test (seen on GitHub's macos-15 runner). Retry, so one lost event does not
+    // fail the run; a watcher that never works still fails every try.
+  },
+  { retry: 2 },
+);
 
 test("a symlinked theme.css updates live when its target changes", async () => {
   const dotfiles = join(root, "dotfiles");
