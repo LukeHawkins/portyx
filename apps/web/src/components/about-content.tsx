@@ -1,18 +1,8 @@
 import { BrandLockup } from "@web/components/brand-mark";
-import { focusRing } from "@web/components/ui/settings-primitives";
-
-const linkCls = `rounded-md px-2.5 py-1 font-medium text-foreground/70 text-xs transition-colors hover:bg-foreground/[0.06] hover:text-foreground ${focusRing}`;
-
-function ExternalLink({ href, children }: { href: string; children: string }) {
-  return (
-    <a href={href} target="_blank" rel="noopener noreferrer" className={linkCls}>
-      {children}
-    </a>
-  );
-}
+import { ExternalLink } from "@web/components/external-link";
 
 /**
- * The About content, shared by the About modal and the Settings About section.
+ * The About content, used by the About modal.
  * `titleId` lets the modal name its dialog after the "portyx" lockup.
  */
 export function AboutContent({ titleId }: { titleId?: string }) {

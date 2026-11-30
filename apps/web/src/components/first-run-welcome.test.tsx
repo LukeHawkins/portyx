@@ -91,10 +91,10 @@ function renderCard(c: PortyxConfig = current, seedHealth = true) {
 }
 /** Poll until the card is gone. (RTL waitFor on a removed dialog is very slow in happy-dom.) */
 async function gone() {
-  for (let i = 0; i < 40 && screen.queryByText("Welcome to portyx"); i++) {
+  for (let i = 0; i < 40 && screen.queryByText("Welcome. Make it yours."); i++) {
     await new Promise((r) => setTimeout(r, 25));
   }
-  expect(screen.queryByText("Welcome to portyx")).toBeNull();
+  expect(screen.queryByText("Welcome. Make it yours.")).toBeNull();
 }
 const patches = () => calls.filter((c) => c.method === "PATCH");
 
@@ -103,12 +103,12 @@ test("shows nothing when onboarded is true or absent", () => {
   expect(screen.queryByRole("dialog", { hidden: true })).toBeNull();
   cleanup();
   renderCard(config({ onboarded: undefined }));
-  expect(screen.queryByText("Welcome to portyx")).toBeNull();
+  expect(screen.queryByText("Welcome. Make it yours.")).toBeNull();
 });
 
 test("shows the card on a fresh install with the name prefilled and sends no IP lookup", () => {
   renderCard();
-  expect(screen.getByText("Welcome to portyx")).toBeTruthy();
+  expect(screen.getByText("Welcome. Make it yours.")).toBeTruthy();
   expect((screen.getByLabelText("Your name") as HTMLInputElement).value).toBe("Sam");
   expect(screen.getByText(/Sends one request to an IP lookup service/)).toBeTruthy();
   expect(calls.some((c) => c.url.endsWith("/detect-location"))).toBe(false);
@@ -155,7 +155,10 @@ test("Skip PATCHes onboarded true and the pre-selected look, and closes the card
   fireEvent.click(screen.getByRole("button", { name: "Skip" }));
   await gone();
   expect(patches()).toHaveLength(1);
-  expect(patches()[0].body).toEqual({ onboarded: true, hiddenTiles: ["localhost", "now-playing", "quick-launch"] });
+  expect(patches()[0].body).toEqual({
+    onboarded: true,
+    hiddenTiles: ["localhost", "now-playing", "quick-launch"],
+  });
 });
 
 test("Done saves a changed name with onboarded true", async () => {
@@ -163,7 +166,11 @@ test("Done saves a changed name with onboarded true", async () => {
   fireEvent.change(screen.getByLabelText("Your name"), { target: { value: " Alex " } });
   fireEvent.click(screen.getByRole("button", { name: "Done" }));
   await gone();
-  expect(patches()[0].body).toEqual({ onboarded: true, displayName: "Alex", hiddenTiles: ["localhost", "now-playing", "quick-launch"] });
+  expect(patches()[0].body).toEqual({
+    onboarded: true,
+    displayName: "Alex",
+    hiddenTiles: ["localhost", "now-playing", "quick-launch"],
+  });
 });
 
 test("Add your first shortcut saves, closes, then fires portyx:add-shortcut", async () => {
@@ -173,8 +180,11 @@ test("Add your first shortcut saves, closes, then fires portyx:add-shortcut", as
     renderCard();
     fireEvent.click(screen.getByRole("button", { name: "Add your first shortcut" }));
     await waitFor(() => expect(heard).toHaveBeenCalledTimes(1));
-    expect(screen.queryByText("Welcome to portyx")).toBeNull();
-    expect(patches()[0].body).toEqual({ onboarded: true, hiddenTiles: ["localhost", "now-playing", "quick-launch"] });
+    expect(screen.queryByText("Welcome. Make it yours.")).toBeNull();
+    expect(patches()[0].body).toEqual({
+      onboarded: true,
+      hiddenTiles: ["localhost", "now-playing", "quick-launch"],
+    });
   } finally {
     window.removeEventListener("portyx:add-shortcut", heard);
   }
@@ -185,7 +195,7 @@ test("a failed save keeps the card open and shows an inline alert", async () => 
   globalThis.fetch = mock(() => Promise.resolve(json({ error: "Disk is full" }, 500))) as never;
   fireEvent.click(screen.getByRole("button", { name: "Done" }));
   expect((await screen.findByRole("alert")).textContent).toBe("Disk is full");
-  expect(screen.getByText("Welcome to portyx")).toBeTruthy();
+  expect(screen.getByText("Welcome. Make it yours.")).toBeTruthy();
 });
 
 test("a backup restore is offered first, as the primary action, with its date", async () => {
@@ -273,6 +283,23 @@ test("the body scrolls inside the card and Skip and Done sit outside the scrolle
   expect(body.contains(screen.getByRole("button", { name: "Done" }))).toBe(false);
 });
 
+test("the card is a mini About: the lockup, the description and the 2 links", () => {
+  renderCard();
+  const dlg = within(screen.getByRole("dialog", { hidden: true }));
+  expect(dlg.getByRole("img", { name: "portyx", hidden: true })).toBeTruthy();
+  expect(dlg.getByText(/Your homepage, made by asking\./)).toBeTruthy();
+  expect(dlg.getByText("Made by Luke Hawkins")).toBeTruthy();
+  const links = dlg.getAllByRole("link", { hidden: true });
+  expect(links.map((a) => a.getAttribute("href"))).toEqual([
+    "https://lukehawkins.eu",
+    "https://github.com/LukeHawkins/portyx",
+  ]);
+  for (const a of links) {
+    expect(a.getAttribute("target")).toBe("_blank");
+    expect(a.getAttribute("rel")).toBe("noopener noreferrer");
+  }
+});
+
 test("no card when the data folder is read-only", async () => {
   healthBody = { warnings: [{ code: "config_read_only", message: "Cannot save." }] };
   renderCard();
@@ -304,7 +331,7 @@ test("nothing shows while the health query is pending", async () => {
   globalThis.fetch = mock(() => new Promise<Response>(() => {})) as never;
   renderCard(current, false);
   await new Promise((r) => setTimeout(r, 50));
-  expect(screen.queryByText("Welcome to portyx")).toBeNull();
+  expect(screen.queryByText("Welcome. Make it yours.")).toBeNull();
 });
 
 test("a failed Add your first shortcut does not open the form on a later unmount", async () => {
@@ -326,7 +353,14 @@ test("a failed Add your first shortcut does not open the form on a later unmount
 // --- Pick a look ---------------------------------------------------------------------------
 
 const BALANCED: HideableTile[] = ["localhost", "now-playing", "quick-launch"];
-const ALL: HideableTile[] = ["todo", "localhost", "quick-launch", "weather", "now-playing", "shortcuts"];
+const ALL: HideableTile[] = [
+  "todo",
+  "localhost",
+  "quick-launch",
+  "weather",
+  "now-playing",
+  "shortcuts",
+];
 const lookButton = (name: RegExp) => screen.getByRole("button", { name });
 
 test("Pick a look shows three choices with Balanced pre-selected", () => {
