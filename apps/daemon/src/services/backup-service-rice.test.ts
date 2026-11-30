@@ -42,6 +42,11 @@ async function put(relative: string, content: string): Promise<void> {
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
+/** Polls until the backup folder holds `n` files (at most 5 s), for slow CI runners. */
+async function untilFiles(n: number): Promise<void> {
+  for (let i = 0; i < 100 && (await files()).length < n; i++) await wait(50);
+}
+
 /** Wait until the start-up check has written its first backup. A fixed wait is too short on a slow runner. */
 async function firstBackup(): Promise<void> {
   const end = Date.now() + 4000;
@@ -135,8 +140,9 @@ test("noteRiceChange writes one backup after the debounce time, for a burst of c
   await put("theme.css", "a");
   for (let i = 0; i < 5; i++) s.noteRiceChange();
   expect(await files()).toHaveLength(base); // not yet: it waits for the debounce time
-  await wait(150);
-  expect(await files()).toHaveLength(base + 1);
+  await untilFiles(base + 1); // poll, so a slow CI runner does not fail a fixed wait
+  await wait(100);
+  expect(await files()).toHaveLength(base + 1); // still one: the burst made one backup
 });
 
 test("rice backups are never closer than the minimum interval", async () => {
@@ -146,7 +152,7 @@ test("rice backups are never closer than the minimum interval", async () => {
   const base = (await files()).length;
   await put("theme.css", "a");
   s.noteRiceChange();
-  await wait(80);
+  await untilFiles(base + 1);
   expect(await files()).toHaveLength(base + 1);
   // A second change right away: its backup waits for the interval to pass. The clock moves on
   // by more than the replace window, so the second backup is a new file.
