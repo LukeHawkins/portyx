@@ -49,9 +49,34 @@ async function until(check: () => boolean, ms = 2000) {
   while (!check() && Date.now() < end) await settle();
 }
 
-/** Render, then let the frame's own first load event pass (it sends init), so a test sees only what it causes. */
+const realSetTimeout = globalThis.setTimeout;
+
+/**
+ * Render, then let each frame's own first load pass, so a test sees only what it causes. happy-dom
+ * loads a frame in its own time, and a slow runner takes longer than a fixed wait. A frame that
+ * finishes in the middle of a test would add an `init` to what it watches. So wait for the end of
+ * the first load itself, not for a fixed time. Here that end is the `error` event: `test-setup.ts`
+ * refuses every fetch, so the frame document never loads. `load` is handled too. After 5 s the
+ * mount fails. If `disableIframePageLoading` is turned on, happy-dom fires `error` at once, before
+ * these listeners exist, and every mount fails after 5 s: change this wait then.
+ */
 async function mount(ui: ReactElement) {
   const view = render(ui);
+  const loads = [...view.container.querySelectorAll("iframe")].map(
+    (frame) =>
+      new Promise<void>((resolve, reject) => {
+        const stop = realSetTimeout(() => reject(new Error("frame did not load")), 5000);
+        const done = () => {
+          clearTimeout(stop);
+          resolve();
+        };
+        frame.addEventListener("load", done, { once: true });
+        frame.addEventListener("error", done, { once: true });
+      }),
+  );
+  await act(async () => {
+    await Promise.all(loads);
+  });
   await settle();
   return view;
 }
