@@ -112,38 +112,79 @@ async function writeAtomic(path: string, text: string): Promise<void> {
   await rename(tmp, path);
 }
 
-test(
-  "a change publishes a theme event (rename replace, delete, folder created later)",
-  async () => {
-    const events: ThemeState[] = [];
-    bus.subscribe((e) => {
-      if (e.type === "theme") events.push(e.data);
-    });
-    theme.start();
-    await theme.state();
+test("a change publishes a theme event (rename replace, delete, folder created later)", async () => {
+  const events: ThemeState[] = [];
+  bus.subscribe((e) => {
+    if (e.type === "theme") events.push(e.data);
+  });
+  theme.start();
+  await theme.state();
 
-    // The folder does not exist yet: it appears later with the file inside. Wait for a
-    // state, not an event count: load can add or merge events.
-    await mkdir(rice, { recursive: true });
-    await writeAtomic(join(rice, "theme.css"), "a{}");
-    await waitFor(() => events.at(-1)?.exists === true);
-    const first = events.at(-1)?.version;
+  // The watcher sits on the nearest existing ancestor until the folder appears, then moves into
+  // the folder. On macOS an OS watch starts asynchronously, so a change made right after a watch
+  // starts can be lost (seen on a slow runner). That is a start-up race of the OS, not of the
+  // daemon, which starts its watch long before the folder appears. So repeat the change, a few
+  // times, until the watch is live. A watcher that never works still fails: no event ever arrives.
+  // Each try starts clean: wait out the 20 ms debounce, drop the events, then change. A slow
+  // macOS file event from an earlier try can still arrive late, so the step after the first
+  // also checks that the state it compares against is a real version. The budget
+  // (4 x 2.1 s, 3 x 1.6 s, 5 s) fits inside the 30 s test timeout, so a real failure shows as a
+  // failed expect.
+  async function untilSeen(
+    tries: number,
+    waitMs: number,
+    act: (attempt: number) => Promise<void>,
+    check: () => boolean,
+  ): Promise<boolean> {
+    for (let attempt = 0; attempt < tries; attempt++) {
+      await Bun.sleep(100);
+      events.length = 0;
+      await act(attempt);
+      try {
+        await waitFor(check, waitMs);
+        return true;
+      } catch {
+        // The event was lost: try again.
+      }
+    }
+    return false;
+  }
 
-    // An editor replaces the file by rename.
-    await writeAtomic(join(rice, "theme.css"), "b{}");
-    await waitFor(() => events.at(-1)?.exists === true && events.at(-1)?.version !== first);
+  // The folder does not exist yet: it appears later with the file inside. Wait for a
+  // state, not an event count: load can add or merge events.
+  expect(
+    await untilSeen(
+      4,
+      2000,
+      async () => {
+        await rm(join(root, "rice"), { recursive: true, force: true });
+        await mkdir(rice, { recursive: true });
+        await writeAtomic(join(rice, "theme.css"), "a{}");
+      },
+      () => events.at(-1)?.exists === true,
+    ),
+  ).toBe(true);
+  const first = (await state()).version;
+  // A late event during a retry could leave the state empty: then the next check would pass on
+  // any later file event.
+  expect(first).toMatch(/^[0-9a-f]{16}$/);
 
-    // Deleted.
-    await rm(join(rice, "theme.css"));
-    await waitFor(() => events.at(-1)?.exists === false);
-    expect(events.at(-1)).toMatchObject({ exists: false, version: null, error: null });
-    expect((await state()).exists).toBe(false);
-    // macOS file events on shared CI runners are sometimes very late or lost for a folder that is
-    // created during the test (seen on GitHub's macos-15 runner). Retry, so one lost event does not
-    // fail the run; a watcher that never works still fails every try.
-  },
-  { retry: 2 },
-);
+  // An editor replaces the file by rename. Each try writes new content, so a retry is a real change.
+  expect(
+    await untilSeen(
+      3,
+      1500,
+      (attempt) => writeAtomic(join(rice, "theme.css"), `b${attempt}{}`),
+      () => events.at(-1)?.exists === true && events.at(-1)?.version !== first,
+    ),
+  ).toBe(true);
+
+  // Deleted.
+  await rm(join(rice, "theme.css"));
+  await waitFor(() => events.at(-1)?.exists === false, 5000);
+  expect(events.at(-1)).toMatchObject({ exists: false, version: null, error: null });
+  expect((await state()).exists).toBe(false);
+});
 
 test("a symlinked theme.css updates live when its target changes", async () => {
   const dotfiles = join(root, "dotfiles");
