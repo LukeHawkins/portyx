@@ -107,21 +107,45 @@ test("probePort falls back to IPv6 when IPv4 refuses", async () => {
 });
 
 test("extractTitle and extractIcon stay linear on a 440 KB pathological input", () => {
-  const inputs = [
-    `<link rel="icon" ${"x ".repeat(220_000)}`, // unterminated tag
-    `<link ${'rel="a" '.repeat(55_000)}`,
-    "<link rel=icon".repeat(30_000),
-    `<title ${"<".repeat(440_000)}`,
-    "<link ".repeat(73_000),
-    `<a ${'"'.repeat(440_000)}`,
+  const rep = (unit: string, bytes: number) => unit.repeat(Math.ceil(bytes / unit.length));
+  const inputs: Array<(bytes: number) => string> = [
+    (n) => `<link rel="icon" ${rep("x ", n)}`, // unterminated tag
+    (n) => `<link ${rep('rel="a" ', n)}`,
+    (n) => rep("<link rel=icon", n),
+    (n) => `<title ${rep("<", n)}`,
+    (n) => rep("<link ", n),
+    (n) => `<a ${rep('"', n)}`,
   ];
-  for (const html of inputs) {
-    expect(html.length).toBeGreaterThan(400_000);
-    const start = performance.now();
-    extractTitle(html);
-    extractIcon(html, "https://x.test/");
-    // A quadratic scan of 440 KB takes seconds; 250 ms leaves room for slow CI runners.
-    expect(performance.now() - start).toBeLessThan(250);
+  // Best of 3 runs: a pause (GC, a busy runner) only ever adds time, so the minimum is the cost.
+  const cost = (html: string): number => {
+    let best = Number.POSITIVE_INFINITY;
+    for (let i = 0; i < 3; i++) {
+      const start = performance.now();
+      extractTitle(html);
+      extractIcon(html, "https://x.test/");
+      best = Math.min(best, performance.now() - start);
+      if (best > 2000) break; // clearly not linear: stop repeating
+    }
+    return best;
+  };
+  const small = 110_000;
+  const large = 440_000; // 4x the small input
+  // Time every small input first. A quadratic break then shows up here, in a few hundred ms, and
+  // a clearly quadratic small run (more than 2 s for 110 KB) fails at once, before any large run.
+  const smallTimes: number[] = [];
+  for (const make of inputs) {
+    const t = cost(make(small));
+    expect(t).toBeLessThan(2000);
+    smallTimes.push(t);
+  }
+  for (const [i, make] of inputs.entries()) {
+    const b = make(large);
+    expect(b.length).toBeGreaterThan(400_000);
+    // Compare with the same machine at 1/4 the size, so the runner speed cancels out. Linear time
+    // gives a ratio near 4, quadratic near 16. The limit 10 sits between them with room for noise.
+    // The floor keeps a sub-millisecond small run from inflating the ratio.
+    const ratio = cost(b) / Math.max(smallTimes[i] as number, 1);
+    expect(ratio).toBeLessThan(10);
   }
 });
 
