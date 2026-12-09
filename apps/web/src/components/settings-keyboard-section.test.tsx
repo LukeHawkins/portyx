@@ -43,9 +43,16 @@ function setup(tabPriority: string[]) {
   );
 }
 
-const settle = () => new Promise((r) => setTimeout(r, 30));
 const patches = () => calls.filter((c) => c.method === "PATCH");
 const btn = (name: string) => screen.getByRole("button", { name });
+// Never poll `expect(element).toBe(other)` or `expect(element).toBeNull()` in a `waitFor`. While it
+// fails, the matcher formats the happy-dom element for its error message, and that costs seconds
+// per poll (measured here: about 1.9 s for a failed `toBe(element)`, about 1 s for a failed
+// `toBeNull()` on a small tree). A slow runner multiplies it, and one test ran 43 s. A role query
+// is cheap (20 calls took 6 ms). So compare strings and booleans in the poll.
+const focused = () => document.activeElement?.getAttribute("aria-label");
+const idle = (name: string) =>
+  screen.getByLabelText(name).getAttribute("aria-disabled") === "false";
 
 test("renders the list in order with the help line", () => {
   setup(["shortcuts", "search"]);
@@ -107,26 +114,26 @@ test("focus follows the moved row to the same button", async () => {
   setup(["search", "quick-launch", "shortcuts", "todos"]);
   btn("Move down Quick Launch").focus();
   fireEvent.click(btn("Move down Quick Launch"));
-  await waitFor(() => expect(document.activeElement).toBe(btn("Move down Quick Launch")));
+  await waitFor(() => expect(focused()).toBe("Move down Quick Launch"));
   expect(screen.getAllByRole("listitem")[2].textContent).toContain("Quick Launch");
 });
-
-// These two take 2 to 4 s even on an idle machine (many role queries in happy-dom), so the 5 s
-// default fails them on a slow CI runner.
-const SLOW_TEST_MS = 30_000;
 
 test("at the new edge focus moves to the row's other move button", async () => {
   setup(["search", "quick-launch", "shortcuts"]);
   fireEvent.click(btn("Move down Quick Launch"));
-  await waitFor(() => expect(document.activeElement).toBe(btn("Move up Quick Launch")));
-  await settle();
+  await waitFor(() => expect(focused()).toBe("Move up Quick Launch"));
+  // The save is over when the button is enabled again: a click before that is ignored.
+  await waitFor(() => expect(idle("Move up Quick Launch")).toBe(true));
   fireEvent.click(btn("Move up Quick Launch"));
   await waitFor(() => expect(patches()).toHaveLength(2));
-  await settle();
+  // The new order is on screen (the save is over): Quick Launch is the second row.
+  await waitFor(() =>
+    expect(screen.getAllByRole("listitem")[1].textContent).toContain("Quick Launch"),
+  );
+  await waitFor(() => expect(idle("Move up Quick Launch")).toBe(true));
   fireEvent.click(btn("Move up Quick Launch"));
-  await settle();
-  await waitFor(() => expect(document.activeElement).toBe(btn("Move down Quick Launch")));
-}, SLOW_TEST_MS);
+  await waitFor(() => expect(focused()).toBe("Move down Quick Launch"));
+});
 
 test("buttons stay enabled (focusable) while a save is pending", async () => {
   setup(["search", "quick-launch", "shortcuts"]);
@@ -171,11 +178,11 @@ test("an Add that uses the last option moves focus to the added row", async () =
   setup(all.slice(0, -1));
   screen.getByLabelText("Add area").focus();
   fireEvent.change(screen.getByLabelText("Add area"), { target: { value: last } });
-  await waitFor(() => expect(screen.queryByLabelText("Add area")).toBeNull());
+  await waitFor(() => expect(screen.queryByLabelText("Add area") === null).toBe(true));
   const remove = screen
     .getAllByRole("button")
     .find((b) => b.getAttribute("aria-label")?.startsWith("Remove"));
   expect(remove).toBeTruthy();
   const rows = screen.getAllByRole("listitem");
   expect(rows[rows.length - 1]?.contains(document.activeElement)).toBe(true);
-}, SLOW_TEST_MS);
+});
