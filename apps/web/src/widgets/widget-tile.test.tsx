@@ -269,6 +269,8 @@ test("a theme change pushes tokens and the color scheme to every frame, once, an
   const b = watch(frameOf("b"));
   await settle();
   expect(a).toHaveLength(0);
+  // A GC must not end the observer. happy-dom 20.10.6 lost it on a GC (a random failure); 20.14.6 fixed it.
+  Bun.gc(true);
   document.documentElement.style.setProperty("--foreground", "rgb(9, 9, 9)");
   document.documentElement.classList.add("light");
   await until(() => a.length > 0 && b.length > 0);
