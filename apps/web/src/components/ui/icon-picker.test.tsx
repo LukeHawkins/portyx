@@ -117,6 +117,28 @@ test("the picker searches through the daemon endpoint and renders served SVG URL
   expect(picked).toEqual({ icon: "lucide:SkipForward", iconUrl: null });
 });
 
+test("in Safari a pick inside a dialog lands: focus moving to the dialog keeps the picker open", async () => {
+  let picked: unknown = null;
+  render(
+    <dialog open data-testid="form-dialog">
+      <IconPicker
+        onChange={(v) => {
+          picked = v;
+        }}
+      />
+    </dialog>,
+  );
+  fireEvent.click(screen.getByRole("button", { name: /Choose icon/ }));
+  const brand = await screen.findByRole("button", { name: "GitHub" });
+  // Safari (WebKit) focuses the open dialog on the mouse down, before the click event.
+  fireEvent.focusOut(screen.getByLabelText("Search brands"), {
+    relatedTarget: screen.getByTestId("form-dialog"),
+  });
+  expect(screen.queryByLabelText("Search brands")).toBeTruthy();
+  fireEvent.click(brand);
+  expect(picked).toEqual({ icon: "si:github", iconUrl: null });
+});
+
 test("typing keeps the old results on screen while the new search loads", async () => {
   let release: (() => void) | null = null;
   globalThis.fetch = (async (input: RequestInfo | URL) => {
